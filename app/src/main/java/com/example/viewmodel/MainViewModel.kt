@@ -169,6 +169,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         loadProducts()
         auth.currentUser?.let { user ->
+            if (!user.isEmailVerified) {
+                auth.signOut()
+                return@let
+            }
             _customerEmail.value = user.email ?: ""
             _customerName.value = user.displayName ?: user.email?.substringBefore("@") ?: "User"
             loadUserProfile(user.uid)
@@ -394,10 +398,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .addOnCompleteListener { task ->
                 if (task.isSuccessful) {
                     val user = auth.currentUser
-                    if (user != null) { user.reload() }; if (user != null && !user.isEmailVerified) {
-                        user.sendEmailVerification()
-                        auth.signOut()
-                        onError(if (_isBangla.value) "আপনার ইমেইল এখনো ভেরিফাই করা হয়নি! জিমেইলে পাঠানো লিংকে ক্লিক করে ভেরিফাই করুন।" else "Your email is not verified yet! Please click the link sent to your Gmail.")
+                    if (user != null) {
+                        user.reload().addOnCompleteListener {
+                            if (!user.isEmailVerified) {
+                                user.sendEmailVerification()
+                                auth.signOut()
+                                onError(if (_isBangla.value) "আপনার ইমেইল এখনো ভেরিফাই করা হয়নি! জিমেইলে পাঠানো লিংকে ক্লিক করে ভেরিফাই করুন।" else "Your email is not verified yet! Please click the link sent to your Gmail.")
+                            } else {
+                                _customerEmail.value = user.email ?: ""
+                                _customerName.value = user.displayName ?: email.substringBefore("@")
+                                loadUserProfile(user.uid)
+                                loadUserData(user.uid)
+                                _currentScreen.value = Screen.Home
+                                showToast(if (_isBangla.value) "সফলভাবে সাইন ইন হয়েছে!" else "Signed in successfully!")
+                                onSuccess()
+                            }
+                        }
                         return@addOnCompleteListener
                     }
                     if (user != null) {
