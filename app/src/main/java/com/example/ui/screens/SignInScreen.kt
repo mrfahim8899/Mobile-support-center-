@@ -148,10 +148,10 @@ fun SignInScreen(
                         val currentUser = FirebaseAuth.getInstance().currentUser
                         currentUser?.reload()?.addOnCompleteListener {
                             if (currentUser.isEmailVerified) {
-                                viewModel.showToast(if (isBangla) "ইমেইল ভেরিফাই সফল হয়েছে! স্বাগতম!" else "Email verified! Welcome!")
-                                viewModel.navigateTo(Screen.Home)
+                                vm.showToast(if (isBangla) "ইমেইল ভেরিফাই সফল হয়েছে! স্বাগতম!" else "Email verified! Welcome!")
+                                vm.navigateTo(Screen.Home)
                             } else {
-                                viewModel.showToast(if (isBangla) "এখনো লিংকে ক্লিক করা হয়নি! আগে জিমেইলের লিংকে ক্লিক করুন।" else "Not verified yet! Please click the link in your Gmail first.")
+                                vm.showToast(if (isBangla) "এখনো লিংকে ক্লিক করা হয়নি! আগে জিমেইলের লিংকে ক্লিক করুন।" else "Not verified yet! Please click the link in your Gmail first.")
                             }
                         }
                     },
@@ -168,7 +168,7 @@ fun SignInScreen(
                 OutlinedButton(
                     onClick = {
                         FirebaseAuth.getInstance().currentUser?.sendEmailVerification()
-                        viewModel.showToast(if (isBangla) "পুনরায় ভেরিফিকেশন লিংক পাঠানো হয়েছে!" else "Verification link resent!")
+                        vm.showToast(if (isBangla) "পুনরায় ভেরিফিকেশন লিংক পাঠানো হয়েছে!" else "Verification link resent!")
                     },
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(14.dp)
