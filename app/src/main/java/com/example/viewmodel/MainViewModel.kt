@@ -72,7 +72,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val savedAddresses: StateFlow<List<String>> = _savedAddresses.asStateFlow()
 
     private val _currentScreen = MutableStateFlow<Screen>(
-        if (auth.currentUser != null) Screen.Home else Screen.SignIn
+        if (auth.currentUser != null && auth.currentUser!!.isEmailVerified) Screen.Home else Screen.SignIn
     )
     val currentScreen: StateFlow<Screen> = _currentScreen.asStateFlow()
 

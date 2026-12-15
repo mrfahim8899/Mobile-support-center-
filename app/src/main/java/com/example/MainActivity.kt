@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainApp(viewModel: MainViewModel) {
     val currentScreen by viewModel.currentScreen.collectAsStateWithLifecycle()
-    BackHandler(enabled = currentScreen != Screen.Home) {
+    BackHandler(enabled = currentScreen != Screen.Home && currentScreen !is Screen.SignIn) {
         if (!viewModel.goBack()) {
             viewModel.navigateTo(Screen.Home)
         }
@@ -128,7 +128,7 @@ fun MainApp(viewModel: MainViewModel) {
             }
         },
         bottomBar = {
-            if (currentScreen !is Screen.OrderComplete && currentScreen !is Screen.Menu) {
+            if (currentScreen !is Screen.OrderComplete && currentScreen !is Screen.Menu && currentScreen !is Screen.SignIn) {
                 AppBottomNavBar(
                     currentTab = currentTab,
                     onTabSelected = { tab ->
