@@ -356,6 +356,11 @@ fun SignInScreen(
                 singleLine = true
             )
             Spacer(modifier = Modifier.height(12.dp))
+            if (false) Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(
                     value = verificationCode,
                     onValueChange = { verificationCode = it.filter(Char::isDigit).take(6) },
