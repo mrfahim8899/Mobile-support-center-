@@ -207,7 +207,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }.getOrNull()
             }
-            _products.value = loaded
+            if (loaded.isNotEmpty()) _products.value = loaded
             auth.currentUser?.uid?.let { loadUserData(it) }
         }.addOnFailureListener { showToast(it.localizedMessage ?: "Products could not be loaded") }
     }
@@ -394,6 +394,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .addOnCompleteListener { task ->
                 if (task.isSuccessful) {
                     val user = auth.currentUser
+                    if (user != null && !user.isEmailVerified) {
+                        user.sendEmailVerification()
+                        auth.signOut()
+                        onError(if (_isBangla.value) "আপনার ইমেইল এখনো ভেরিফাই করা হয়নি! জিমেইলে পাঠানো লিংকে ক্লিক করে ভেরিফাই করুন।" else "Your email is not verified yet! Please click the link sent to your Gmail.")
+                        return@addOnCompleteListener
+                    }
                     if (user != null) {
                         _customerEmail.value = user.email ?: email
                         _customerName.value = user.displayName ?: email.substringBefore("@")

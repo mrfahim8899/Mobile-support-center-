@@ -472,7 +472,12 @@ fun SignInScreen(
                     } else {
                         onSignUp(name, email, password, phone) { err ->
                             isLoading = false
-                            if (err != null) errorMessage = err
+                            if (err != null) {
+                                errorMessage = err
+                            } else {
+                                sentEmailAddress = email.trim()
+                                showVerificationPage = true
+                            }
                         }
                     }
                 } else {
