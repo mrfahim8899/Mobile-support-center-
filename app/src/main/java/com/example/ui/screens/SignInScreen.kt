@@ -57,6 +57,8 @@ fun SignInScreen(
     var otpForPassword by remember { mutableStateOf("") }
     var resendSeconds by remember { mutableIntStateOf(0) }
     var isSendingOtp by remember { mutableStateOf(false) }
+    var showVerificationPage by remember { mutableStateOf(false) }
+    var sentEmailAddress by remember { mutableStateOf("") }
 
     LaunchedEffect(resendSeconds) {
         if (resendSeconds > 0) {
@@ -65,6 +67,114 @@ fun SignInScreen(
         }
     }
 
+    if (showVerificationPage) {
+        val infiniteTransition = rememberInfiniteTransition(label = "pulse")
+        val scale by infiniteTransition.animateFloat(
+            initialValue = 0.92f,
+            targetValue = 1.08f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "scale"
+        )
+        AnimatedVisibility(
+            visible = true,
+            enter = fadeIn(animationSpec = tween(500)) + slideInVertically(initialOffsetY = { 80 })
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(110.dp).scale(scale)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.MarkEmailRead,
+                            contentDescription = "Email Sent",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(56.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+                Text(
+                    text = if (isBangla) "ভেরিফিকেশন লিংক পাঠানো হয়েছে!" else "Verification Link Sent!",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (isBangla)
+                            "আপনার জিমেইলে ($sentEmailAddress) একটি ভেরিফিকেশন লিংক পাঠানো হয়েছে। অনুগ্রহ করে আপনার জিমেইল ইনবক্স অথবা স্প্যাম (Spam) ফোল্ডার চেক করে লিংকটিতে ক্লিক করুন।"
+                        else
+                            "A verification link has been sent to your Gmail ($sentEmailAddress). Please check your Inbox or Spam folder and click the link to verify.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(16.dp),
+                        lineHeight = 22.sp
+                    )
+                }
+                Spacer(modifier = Modifier.height(28.dp))
+                Button(
+                    onClick = {
+                        val user = FirebaseAuth.getInstance().currentUser
+                        user?.reload()?.addOnCompleteListener {
+                            if (user.isEmailVerified) {
+                                viewModel.showToast(if (isBangla) "ইমেইল ভেরিফাই সফল হয়েছে! স্বাগতম!" else "Email verified! Welcome!")
+                                viewModel.navigateTo(Screen.Home)
+                            } else {
+                                viewModel.showToast(if (isBangla) "এখনো লিংকে ক্লিক করা হয়নি! আগে জিমেইলের লিংকে ক্লিক করুন।" else "Not verified yet! Please click the link in your Gmail first.")
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(
+                        text = if (isBangla) "আমি ভেরিফাই করেছি • প্রবেশ করুন" else "I Have Verified • Continue",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = {
+                        FirebaseAuth.getInstance().currentUser?.sendEmailVerification()
+                        viewModel.showToast(if (isBangla) "পুনরায় ভেরিফিকেশন লিংক পাঠানো হয়েছে!" else "Verification link resent!")
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(
+                        text = if (isBangla) "পুনরায় লিংক পাঠান (Resend)" else "Resend Verification Link",
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                TextButton(onClick = {
+                    showVerificationPage = false
+                    isRegisterMode = false
+                }) {
+                    Text(if (isBangla) "লগইন পেজে ফিরে যান" else "Back to Login")
+                }
+            }
+        }
+        return
+    }
     val scrollState = rememberScrollState()
 
     Column(

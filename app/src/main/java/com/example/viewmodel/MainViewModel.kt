@@ -473,10 +473,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                     _customerEmail.value = user.email ?: email.trim()
                                     _customerName.value = name.trim()
                                     _customerPhone.value = phone.trim()
-                                    loadUserProfile(uid)
-                                    loadUserData(uid)
-                                    _currentScreen.value = Screen.Home
-                                    val successMsg = if (_isBangla.value) "ইমেইল যাচাই ও রেজিস্ট্রেশন সফল হয়েছে!" else "Email verified and registration completed!"
+                                    user.sendEmailVerification()
+                                        loadUserProfile(uid)
+                                        loadUserData(uid)
+                                        val successMsg = if (_isBangla.value) "আপনার জিমেইলে ভেরিফিকেশন লিংক পাঠানো হয়েছে!" else "Verification link sent to your Gmail!"
                                     onSuccess()
                                     showToast(successMsg)
                                 } else {
