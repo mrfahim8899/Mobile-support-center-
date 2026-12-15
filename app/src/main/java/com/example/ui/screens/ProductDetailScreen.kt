@@ -167,27 +167,7 @@ fun ProductDetailScreen(
             Divider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Color Selection
-            Text(text = if (isBangla) "কালার" else "Color", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                colors.forEachIndexed { index, hex ->
-                    val isSelected = selectedColorIndex == index
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .background(Color(hex.toColorInt()), CircleShape)
-                            .border(
-                                width = if (isSelected) 2.5.dp else 1.dp,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else Color.LightGray,
-                                shape = CircleShape
-                            )
-                            .clickable { selectedColorIndex = index }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
+            
 
             // Quantity & Wishlist & Add to Cart
             Row(
