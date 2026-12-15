@@ -154,7 +154,7 @@ fun SignInScreen(
                         currentUser?.reload()?.addOnCompleteListener {
                             if (currentUser.isEmailVerified) {
                                 Toast.makeText(appContext, if (isBangla) "ইমেইল ভেরিফাই সফল হয়েছে! স্বাগতম!" else "Email verified! Welcome!", Toast.LENGTH_SHORT).show()
-                                onSignInSuccess()
+                                showVerificationPage = false; isRegisterMode = false
                             } else {
                                 Toast.makeText(appContext, if (isBangla) "এখনো লিংকে ক্লিক করা হয়নি! আগে জিমেইলের লিংকে ক্লিক করুন।" else "Not verified yet! Please click the link in your Gmail first.", Toast.LENGTH_LONG).show()
                             }
