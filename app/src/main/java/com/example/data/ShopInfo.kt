@@ -2,8 +2,8 @@ package com.example.data
 
 /** Single source of truth for the shop's public branding and contact details. */
 object ShopInfo {
-    const val APP_NAME = "Mobile Service Center"
-    const val SHOP_NAME = "Mobile Service Center"
+    const val APP_NAME = "Mobile Support Centre"
+    const val SHOP_NAME = "Mobile Support Centre"
     const val OWNER_NAME = "Faizur Rahman Fahim"
     const val TAGLINE = "Your Trusted Mobile Solution"
     const val BUSINESS = "Mobile Accessories & Repair Services"

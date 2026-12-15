@@ -49,7 +49,7 @@ fun MenuScreen(
             .padding(20.dp)
     ) {
         Text(
-            text = if (isBangla) "মোবাইল সার্ভিস সেন্টার মেনু" else "Mobile Service Center Menu",
+            text = if (isBangla) "মোবাইল সার্ভিস সেন্টার মেনু" else "Mobile Support Centre Menu",
             style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(bottom = 20.dp)

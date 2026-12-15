@@ -356,6 +356,7 @@ fun SignInScreen(
                 singleLine = true
             )
             Spacer(modifier = Modifier.height(12.dp))
+                    if (false) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -417,6 +418,7 @@ fun SignInScreen(
                     }
                 }
             }
+                    }
         } else {
             // Remember Me & Forgot Password
             Row(

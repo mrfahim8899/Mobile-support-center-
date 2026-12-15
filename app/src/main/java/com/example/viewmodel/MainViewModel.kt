@@ -127,7 +127,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _isDarkMode = MutableStateFlow(false)
     val isDarkMode: StateFlow<Boolean> = _isDarkMode.asStateFlow()
 
-    private val _products = MutableStateFlow<List<Product>>(emptyList())
+    private val _products = MutableStateFlow<List<Product>>(listOf(
+        Product(
+            id = 99901,
+            name = "Original 33W Fast Charger & Type-C Cable",
+            price = 850.0,
+            originalPrice = 1100.0,
+            category = "Chargers",
+            badge = "Demo Item",
+            description = "High-speed 33W SuperVOOC / PD fast charger with durable Type-C cable. You can delete this demo item anytime from Admin Panel.",
+            type = "chg"
+        )
+    ))
     val products: StateFlow<List<Product>> = _products.asStateFlow()
 
     private val _cartItems = MutableStateFlow<List<CartItem>>(emptyList())
