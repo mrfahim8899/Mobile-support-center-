@@ -394,7 +394,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .addOnCompleteListener { task ->
                 if (task.isSuccessful) {
                     val user = auth.currentUser
-                    if (user != null && !user.isEmailVerified) {
+                    if (user != null) { user.reload() }; if (user != null && !user.isEmailVerified) {
                         user.sendEmailVerification()
                         auth.signOut()
                         onError(if (_isBangla.value) "আপনার ইমেইল এখনো ভেরিফাই করা হয়নি! জিমেইলে পাঠানো লিংকে ক্লিক করে ভেরিফাই করুন।" else "Your email is not verified yet! Please click the link sent to your Gmail.")
