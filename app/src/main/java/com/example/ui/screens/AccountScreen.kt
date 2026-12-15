@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+
+import android.widget.Toast
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -494,7 +496,26 @@ fun AccountScreen(
                 text = { Text(if (isBangla) "আপনি কি নিশ্চিত যে আপনি আপনার অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলতে চান?" else "Are you sure you want to permanently delete your customer account and data?") },
                 confirmButton = {
                     Button(
-                        onClick = { onNavigate(Screen.SignIn) },
+                        onClick = {
+                                val currentUser = FirebaseAuth.getInstance().currentUser
+                                val uid = currentUser?.uid
+                                if (currentUser != null && uid != null) {
+                                    FirebaseFirestore.getInstance().collection("users").document(uid).delete()
+                                    currentUser.delete().addOnCompleteListener { task ->
+                                        activeDialog = null
+                                        if (task.isSuccessful) {
+                                            FirebaseAuth.getInstance().signOut()
+                                            onNavigate(Screen.SignIn)
+                                        } else {
+                                            FirebaseAuth.getInstance().signOut()
+                                            onNavigate(Screen.SignIn)
+                                        }
+                                    }
+                                } else {
+                                    activeDialog = null
+                                    onNavigate(Screen.SignIn)
+                                }
+                            },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
                         Text(if (isBangla) "হ্যাঁ, মুছে ফেলুন" else "Delete")

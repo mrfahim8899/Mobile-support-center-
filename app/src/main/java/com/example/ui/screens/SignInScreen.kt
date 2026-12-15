@@ -124,8 +124,10 @@ fun SignInScreen(
                 }
                 Spacer(modifier = Modifier.height(24.dp))
                 Text(
-                    text = if (isBangla) "ভেরিফিকেশন লিংক পাঠানো হয়েছে!" else "Verification Link Sent!",
-                    style = MaterialTheme.typography.headlineSmall,
+                    text = if (isBangla) "Verify Your Email\nভেরিফিকেশন লিংক পাঠানো হয়েছে!" else "Verify Your Email!",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontSize = 26.sp,
+                    lineHeight = 34.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center
