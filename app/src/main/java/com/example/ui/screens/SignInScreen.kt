@@ -2,6 +2,8 @@ package com.example.ui.screens
 
 
 
+
+import androidx.compose.ui.platform.LocalContext
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -83,6 +85,7 @@ fun SignInScreen(
         }
     }
 
+    val appContext = LocalContext.current
     if (showVerificationPage) {
         val infiniteTransition = rememberInfiniteTransition(label = "pulse")
         val scale by infiniteTransition.animateFloat(
@@ -150,10 +153,10 @@ fun SignInScreen(
                         val currentUser = FirebaseAuth.getInstance().currentUser
                         currentUser?.reload()?.addOnCompleteListener {
                             if (currentUser.isEmailVerified) {
-                                Toast.makeText(context, if (isBangla) "ইমেইল ভেরিফাই সফল হয়েছে! স্বাগতম!" else "Email verified! Welcome!", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(appContext, if (isBangla) "ইমেইল ভেরিফাই সফল হয়েছে! স্বাগতম!" else "Email verified! Welcome!", Toast.LENGTH_SHORT).show()
                                 onSignInSuccess()
                             } else {
-                                Toast.makeText(context, if (isBangla) "এখনো লিংকে ক্লিক করা হয়নি! আগে জিমেইলের লিংকে ক্লিক করুন।" else "Not verified yet! Please click the link in your Gmail first.", Toast.LENGTH_LONG).show()
+                                Toast.makeText(appContext, if (isBangla) "এখনো লিংকে ক্লিক করা হয়নি! আগে জিমেইলের লিংকে ক্লিক করুন।" else "Not verified yet! Please click the link in your Gmail first.", Toast.LENGTH_LONG).show()
                             }
                         }
                     },
@@ -170,7 +173,7 @@ fun SignInScreen(
                 OutlinedButton(
                     onClick = {
                         FirebaseAuth.getInstance().currentUser?.sendEmailVerification()
-                        Toast.makeText(context, if (isBangla) "পুনরায় ভেরিফিকেশন লিংক পাঠানো হয়েছে!" else "Verification link resent!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(appContext, if (isBangla) "পুনরায় ভেরিফিকেশন লিংক পাঠানো হয়েছে!" else "Verification link resent!", Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(14.dp)
