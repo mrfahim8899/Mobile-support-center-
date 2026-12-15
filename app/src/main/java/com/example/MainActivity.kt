@@ -115,7 +115,7 @@ fun MainApp(viewModel: MainViewModel) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
-            if (currentScreen !is Screen.OrderComplete) {
+            if (currentScreen !is Screen.OrderComplete && currentScreen !is Screen.SignIn) {
                 AppTopBar(
                     isBangla = isBangla,
                     isDarkMode = isDarkMode,
