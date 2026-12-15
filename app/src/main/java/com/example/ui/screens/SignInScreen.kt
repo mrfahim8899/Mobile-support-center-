@@ -1,5 +1,19 @@
 package com.example.ui.screens
 
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.text.style.TextAlign
+import com.google.firebase.auth.FirebaseAuth
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -131,9 +145,9 @@ fun SignInScreen(
                 Spacer(modifier = Modifier.height(28.dp))
                 Button(
                     onClick = {
-                        val user = FirebaseAuth.getInstance().currentUser
-                        user?.reload()?.addOnCompleteListener {
-                            if (user.isEmailVerified) {
+                        val currentUser = FirebaseAuth.getInstance().currentUser
+                        currentUser?.reload()?.addOnCompleteListener {
+                            if (currentUser.isEmailVerified) {
                                 viewModel.showToast(if (isBangla) "ইমেইল ভেরিফাই সফল হয়েছে! স্বাগতম!" else "Email verified! Welcome!")
                                 viewModel.navigateTo(Screen.Home)
                             } else {
