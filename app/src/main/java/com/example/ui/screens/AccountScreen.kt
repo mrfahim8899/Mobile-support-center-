@@ -345,7 +345,7 @@ fun AccountScreen(
                                     Column(modifier = Modifier.padding(12.dp)) {
                                         Text("${ord.orderId} - ${ord.deviceBrand} ${ord.deviceModel}", fontWeight = FontWeight.Bold)
                                         Text("Issue: ${ord.issueType}", fontSize = 12.sp)
-                                        Text("Status: ${ord.status} | Cost: $${ord.estimatedCost.toInt()}", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                        Text("Status: ${ord.status} | Cost: ৳${ord.estimatedCost.toInt()}", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
                                     }
                                 }
                             }
@@ -403,7 +403,7 @@ fun AccountScreen(
                             wishProds.forEach { prod ->
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(prod.name, fontWeight = FontWeight.SemiBold)
-                                    Text("$${prod.price.toInt()}", color = MaterialTheme.colorScheme.primary)
+                                    Text("৳${prod.price.toInt()}", color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }

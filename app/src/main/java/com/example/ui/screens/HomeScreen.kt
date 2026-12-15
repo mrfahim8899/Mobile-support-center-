@@ -101,7 +101,7 @@ fun HomeScreen(
                             Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(prod.name, fontWeight = FontWeight.Bold)
-                                    Text("$${prod.price.toInt()} | ${prod.category}", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                                    Text("৳${prod.price.toInt()} | ${prod.category}", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                                 }
                                 Icon(Icons.Default.ChevronRight, contentDescription = null)
                             }

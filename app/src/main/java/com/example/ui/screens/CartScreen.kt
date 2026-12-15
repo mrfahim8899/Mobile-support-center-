@@ -156,7 +156,7 @@ fun CartScreen(
                                 }
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text(text = "$${(item.product.price * item.quantity).toInt()}", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text(text = "৳${(item.product.price * item.quantity).toInt()}", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 IconButton(
                                     onClick = { onRemoveItem(item.product.id) },
                                     modifier = Modifier.size(32.dp).testTag("remove_item_${item.product.id}")
@@ -199,13 +199,13 @@ fun CartScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(if (isBangla) "সাবটোটাল" else "Subtotal", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("$${subtotal.toInt()}", fontWeight = FontWeight.Bold)
+                        Text("৳${subtotal.toInt()}", fontWeight = FontWeight.Bold)
                     }
                     if (couponDiscount > 0.0) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(if (isBangla) "ডিসকাউন্ট (১০%)" else "Discount (10%)", color = Color(0xFF38CB89))
-                            Text("-$${(subtotal * couponDiscount).toInt()}", fontWeight = FontWeight.Bold, color = Color(0xFF38CB89))
+                            Text("-৳${(subtotal * couponDiscount).toInt()}", fontWeight = FontWeight.Bold, color = Color(0xFF38CB89))
                         }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
@@ -218,7 +218,7 @@ fun CartScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(if (isBangla) "মোট" else "Total", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text("$${total.toInt()}", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                        Text("৳${total.toInt()}", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
                     }
                     Spacer(modifier = Modifier.height(16.dp))
                     Button(

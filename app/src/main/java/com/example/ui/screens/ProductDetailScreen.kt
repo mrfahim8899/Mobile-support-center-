@@ -147,7 +147,7 @@ fun ProductDetailScreen(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "$${product.price.toInt()}",
+                    text = "৳${product.price.toInt()}",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -155,7 +155,7 @@ fun ProductDetailScreen(
                 if (product.originalPrice != null) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "$${product.originalPrice!!.toInt()}",
+                        text = "৳${product.originalPrice!!.toInt()}",
                         fontSize = 16.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textDecoration = TextDecoration.LineThrough
@@ -234,7 +234,7 @@ fun ProductDetailScreen(
                 Icon(Icons.Outlined.ShoppingBag, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (isBangla) "কার্টে যোগ করুন - $${(product.price * quantity).toInt()}" else "Add to Cart - $${String.format(java.util.Locale.US, "%.2f", product.price * quantity)}",
+                    text = if (isBangla) "কার্টে যোগ করুন - ৳${(product.price * quantity).toInt()}" else "Add to Cart - ৳${String.format(java.util.Locale.US, "%.2f", product.price * quantity)}",
                     fontWeight = FontWeight.Bold
                 )
             }

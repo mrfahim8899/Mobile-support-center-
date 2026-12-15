@@ -299,7 +299,7 @@ fun ProductCard(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "$${product.price.toInt()}",
+                    text = "৳${product.price.toInt()}",
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
                     color = MaterialTheme.colorScheme.primary
@@ -307,7 +307,7 @@ fun ProductCard(
                 if (product.originalPrice != null) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "$${product.originalPrice!!.toInt()}",
+                        text = "৳${product.originalPrice!!.toInt()}",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textDecoration = TextDecoration.LineThrough

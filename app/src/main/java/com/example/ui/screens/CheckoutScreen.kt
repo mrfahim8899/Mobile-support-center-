@@ -247,7 +247,7 @@ fun CheckoutScreen(
                 .testTag("place_order_btn"),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Text(if (isBangla) "অর্ডার কনফার্ম করুন - $${total.toInt()}" else "Place Order - $${String.format(java.util.Locale.US, "%.2f", total)}", fontWeight = FontWeight.Bold)
+            Text(if (isBangla) "অর্ডার কনফার্ম করুন - ৳${total.toInt()}" else "Place Order - ৳${String.format(java.util.Locale.US, "%.2f", total)}", fontWeight = FontWeight.Bold)
         }
     }
 }
