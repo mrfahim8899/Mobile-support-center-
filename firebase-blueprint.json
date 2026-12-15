@@ -1,0 +1,60 @@
+{
+  "entities": {
+    "User": {
+      "path": "users/{userId}",
+      "properties": {
+        "userId": {"type": "string"},
+        "name": {"type": "string"},
+        "email": {"type": "string"},
+        "phone": {"type": "string"},
+        "createdAt": {"type": "timestamp"}
+      }
+    },
+    "CartItem": {
+      "path": "users/{userId}/cartItems/{itemId}",
+      "properties": {
+        "itemId": {"type": "string"},
+        "productId": {"type": "number"},
+        "productName": {"type": "string"},
+        "price": {"type": "number"},
+        "quantity": {"type": "number"},
+        "selectedColor": {"type": "string"},
+        "imageUrl": {"type": "string"}
+      }
+    },
+    "RepairOrder": {
+      "path": "users/{userId}/repairOrders/{orderId}",
+      "properties": {
+        "orderId": {"type": "string"},
+        "deviceBrand": {"type": "string"},
+        "deviceModel": {"type": "string"},
+        "repairCategory": {"type": "string"},
+        "issueType": {"type": "string"},
+        "customDescription": {"type": "string"},
+        "serviceMode": {"type": "string"},
+        "pickupAddress": {"type": "string"},
+        "preferredDate": {"type": "string"},
+        "preferredTime": {"type": "string"},
+        "paymentMethod": {"type": "string"},
+        "estimatedCost": {"type": "number"},
+        "status": {"type": "string"},
+        "dateCreated": {"type": "string"}
+      }
+    },
+    "Product": {
+      "path": "products/{productId}",
+      "properties": {
+        "id": {"type": "number"},
+        "name": {"type": "string"},
+        "price": {"type": "number"},
+        "originalPrice": {"type": "number"},
+        "category": {"type": "string"},
+        "badge": {"type": "string"},
+        "description": {"type": "string"},
+        "imageUrl": {"type": "string"},
+        "rating": {"type": "number"},
+        "type": {"type": "string"}
+      }
+    }
+  }
+}

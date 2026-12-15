@@ -1,0 +1,432 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.*
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.DataSource
+import com.example.data.ShopInfo
+import com.example.model.Product
+import com.example.ui.components.ProductCard
+import com.example.viewmodel.Screen
+import kotlinx.coroutines.delay
+
+@Composable
+fun HomeScreen(
+    wishlistIds: Set<Int>,
+    isBangla: Boolean,
+    products: List<Product>,
+    onNavigate: (Screen) -> Unit,
+    onToggleWishlist: (Int) -> Unit,
+    onSetCategory: (String) -> Unit
+) {
+    val scrollState = rememberScrollState()
+
+    // Auto-rotating banner slide index (0, 1, 2)
+    var bannerIndex by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(3500)
+            bannerIndex = (bannerIndex + 1) % 3
+        }
+    }
+
+    // Customer Review Carousel Index
+    var reviewIndex by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(4000)
+            reviewIndex = (reviewIndex + 1) % DataSource.customerReviews.size
+        }
+    }
+
+    var searchQuery by remember { mutableStateOf("") }
+    val searchResults = if (searchQuery.isBlank()) emptyList() else products.filter { it.name.contains(searchQuery, ignoreCase = true) || it.description.contains(searchQuery, ignoreCase = true) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(scrollState)
+            .padding(bottom = 32.dp)
+    ) {
+        // Search bar at top
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text(if (isBangla) "পণ্য বা এক্সেসরিজ খুঁজুন..." else "Search products or accessories...") },
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            shape = RoundedCornerShape(12.dp),
+            singleLine = true
+        )
+
+        if (searchQuery.isNotBlank()) {
+            // Show Search Results
+            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                Text(text = if (isBangla) "অনুসন্ধান ফলাফল (${searchResults.size})" else "Search Results (${searchResults.size})", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(modifier = Modifier.height(12.dp))
+                if (searchResults.isEmpty()) {
+                    Text(text = if (isBangla) "কোনো পণ্য পাওয়া যায়নি।" else "No products found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    searchResults.forEach { prod ->
+                        Card(
+                            onClick = { onNavigate(Screen.ProductDetail(prod)) },
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        ) {
+                            Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(prod.name, fontWeight = FontWeight.Bold)
+                                    Text("$${prod.price.toInt()} | ${prod.category}", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                                }
+                                Icon(Icons.Default.ChevronRight, contentDescription = null)
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(20.dp))
+        }
+        // Auto-animated Banner Slideshow for Authentic iPhone & Accessories
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp)
+                .background(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.primaryContainer,
+                            MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    ),
+                    shape = RoundedCornerShape(20.dp)
+                )
+                .padding(24.dp)
+        ) {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = if (isBangla) "✨ ১০০% অরিজিনাল অ্যাপল গ্যাজেট" else "✨ 100% Authentic Apple Gear",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                    // Banner Dots indicator
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        repeat(3) { idx ->
+                            Box(
+                                modifier = Modifier
+                                    .size(if (idx == bannerIndex) 14.dp else 6.dp, 6.dp)
+                                    .background(
+                                        color = if (idx == bannerIndex) MaterialTheme.colorScheme.primary else Color.LightGray,
+                                        shape = RoundedCornerShape(3.dp)
+                                    )
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Animated Banner Content per slide
+                when (bannerIndex) {
+                    0 -> {
+                        Column {
+                            Text(
+                                text = if (isBangla) "iPhone 16 Pro Max\nম্যাগসেফ কেস ও এক্সেসরিজ" else "iPhone 16 Pro Max\nMagSafe Cases & Gear",
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                lineHeight = 34.sp
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = if (isBangla) "আসল সিলিকন কেস এবং টেম্পার্ড গ্লাস এখন স্টকএ।" else "Silky touch silicone cases & camera lens protection.",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    1 -> {
+                        Column {
+                            Text(
+                                text = if (isBangla) "AirPods Pro (2nd Gen)\nও বেটস স্টুডিও বাডস" else "AirPods Pro (2nd Gen)\nSpatial Audio & ANC",
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                lineHeight = 34.sp
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = if (isBangla) "অ্যাক্টিভ নয়েজ ক্যান্সেলেশন এবং দুর্দান্ত অডিও কোয়ালিটি।" else "Active noise cancellation with rich adaptive sound.",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    else -> {
+                        Column {
+                            Text(
+                                text = if (isBangla) "অ্যাপল ফাস্ট চার্জার\nও ম্যাগসেফ পাওয়ার ব্যাংক" else "Apple 35W Dual Charger\n& MagSafe Battery Pack",
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                lineHeight = 34.sp
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = if (isBangla) "নিরাপদ ও দ্রুত চার্জিংয়ের জন্য অরিজিনাল অ্যাডাপ্টার।" else "Original power adapters with smart thermal protection.",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = { onSetCategory("All"); onNavigate(Screen.Shop) },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.testTag("shop_now_btn")
+                    ) {
+                        Text(if (isBangla) "শপ দেখুন" else "Shop Now")
+                    }
+                    OutlinedButton(
+                        onClick = { onNavigate(Screen.RepairBooking) },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.testTag("repair_cta_btn")
+                    ) {
+                        Icon(Icons.Outlined.Build, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (isBangla) "রিপেয়ার বুক করুন" else "Book Repair")
+                    }
+                }
+            }
+        }
+
+        // Repair Service 3D Banner Card
+        Card(
+            onClick = { onNavigate(Screen.RepairBooking) },
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
+            shape = RoundedCornerShape(16.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .testTag("repair_banner_card")
+        ) {
+            Row(
+                modifier = Modifier.padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.White,
+                    modifier = Modifier.size(50.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.PhoneIphone, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+                    }
+                }
+                Spacer(modifier = Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isBangla) "মোবাইল সাপোর্ট ও রিপেয়ার সেন্টার" else "Mobile Support & Repair Centre",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = Color.White
+                    )
+                    Text(
+                        text = if (isBangla) "স্ক্রিন ও ব্যাটারি পরিবর্তন, ফ্রী হোম পিকআপ।" else "OLED Screen & Battery fix, Free Pickup & Warranty.",
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.85f)
+                    )
+                }
+                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.White)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // Category Chips
+        val categories = listOf("All", "Audio", "Charging", "Cases", "Wearables")
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            categories.forEach { cat ->
+                FilterChip(
+                    selected = false,
+                    onClick = { onSetCategory(cat); onNavigate(Screen.Shop) },
+                    label = { Text(if (isBangla && cat == "All") "সকল" else cat) }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // New Arrivals Header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (isBangla) "নতুন কালেকশন" else "New Arrivals",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            TextButton(onClick = { onSetCategory("All"); onNavigate(Screen.Shop) }) {
+                Text(if (isBangla) "সব দেখুন" else "See All")
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // New Arrivals Row (using mutable products from ViewModel)
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            products.take(6).forEach { product ->
+                ProductCard(
+                    product = product,
+                    isWishlisted = wishlistIds.contains(product.id),
+                    isBangla = isBangla,
+                    onProductClick = { onNavigate(Screen.ProductDetail(product)) },
+                    onWishlistClick = { onToggleWishlist(product.id) }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(28.dp))
+
+        // Animated Customer Reviews Section
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isBangla) "গ্রাহকদের রিভিউ" else "Customer Reviews",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    DataSource.customerReviews.indices.forEach { idx ->
+                        Box(
+                            modifier = Modifier
+                                .size(if (idx == reviewIndex) 16.dp else 6.dp, 6.dp)
+                                .background(
+                                    color = if (idx == reviewIndex) MaterialTheme.colorScheme.primary else Color.LightGray,
+                                    shape = RoundedCornerShape(3.dp)
+                                )
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            val (name, comment, rating) = DataSource.customerReviews[reviewIndex]
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("animated_review_card")
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(text = name.take(1), color = Color.White, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(text = name, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text(text = rating, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        Icon(Icons.Default.FormatQuote, contentDescription = null, tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "\"$comment\"",
+                        fontSize = 13.sp,
+                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 18.sp
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(20.dp)) {
+            Text(ShopInfo.SHOP_NAME, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            Text(ShopInfo.TAGLINE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(ShopInfo.BUSINESS, style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(4.dp))
+            Text("${ShopInfo.PHONE}  •  ${ShopInfo.EMAIL}", style = MaterialTheme.typography.bodySmall)
+            Text(ShopInfo.ADDRESS, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("© ${ShopInfo.SHOP_NAME}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        }
+    }
+}

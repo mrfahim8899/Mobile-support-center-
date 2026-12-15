@@ -1,0 +1,507 @@
+package com.example.ui.screens
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
+import java.io.ByteArrayOutputStream
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.model.Product
+import com.example.model.RepairOrder
+import com.example.viewmodel.Screen
+import com.example.data.ShopInfo
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AccountScreen(
+    wishlistIds: Set<Int>,
+    products: List<Product>,
+    orderHistory: List<Map<String, Any>>,
+    repairOrders: List<RepairOrder>,
+    customerName: String,
+    customerPhone: String,
+    customerEmail: String,
+    savedAddresses: List<String>,
+    isBangla: Boolean,
+    onNavigate: (Screen) -> Unit,
+    onToggleWishlist: (Int) -> Unit,
+    onUpdateProfile: (String, String, String) -> Unit,
+    onAddAddress: (String) -> Unit,
+    onSignOut: () -> Unit
+) {
+    var activeDialog by remember { mutableStateOf<String?>(null) } // "EditProfile", "Orders", "RepairBookings", "Addresses", "Wishlist", "Reviews", "Payment", "Coupons", "Notifications", "Support", "Security", "DeleteConfirm" }
+
+    var editName by remember(customerName) { mutableStateOf(customerName) }
+    var editPhone by remember(customerPhone) { mutableStateOf(customerPhone) }
+    var editEmail by remember(customerEmail) { mutableStateOf(customerEmail) }
+    var newAddressInput by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(20.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 32.dp)
+    ) {
+        // Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (isBangla) "আমার একাউন্ট (কাস্টমার প্যানেল)" else "Customer My Account",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+            OutlinedButton(
+                onClick = { onNavigate(Screen.Contact) },
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Icon(Icons.Outlined.SupportAgent, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(if (isBangla) "সাপোর্ট" else "Support")
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Profile Information Card
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val context = LocalContext.current
+                    val uid = FirebaseAuth.getInstance().currentUser?.uid
+                    var profileBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+                    LaunchedEffect(uid) {
+                        if (uid != null) {
+                            FirebaseFirestore.getInstance().collection("users").document(uid).get()
+                                .addOnSuccessListener { doc ->
+                                    val b64 = doc.getString("profilePhotoBase64")
+                                    if (!b64.isNullOrEmpty()) {
+                                        try {
+                                            val bytes = Base64.decode(b64, Base64.DEFAULT)
+                                            profileBitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                        } catch (_: Exception) {}
+                                    }
+                                }
+                        }
+                    }
+
+                    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                        if (uri != null && uid != null) {
+                            try {
+                                val stream = context.contentResolver.openInputStream(uri)
+                                val orig = BitmapFactory.decodeStream(stream)
+                                if (orig != null) {
+                                    val scaled = Bitmap.createScaledBitmap(orig, 250, 250, true)
+                                    profileBitmap = scaled
+                                    val out = ByteArrayOutputStream()
+                                    scaled.compress(Bitmap.CompressFormat.JPEG, 75, out)
+                                    val b64 = Base64.encodeToString(out.toByteArray(), Base64.DEFAULT)
+                                    FirebaseFirestore.getInstance().collection("users").document(uid)
+                                        .set(mapOf("profilePhotoBase64" to b64), SetOptions.merge())
+                                }
+                            } catch (_: Exception) {}
+                        }
+                    }
+
+                    Box(modifier = Modifier.size(60.dp).clickable { imagePicker.launch("image/*") }) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(56.dp)
+                        ) {
+                            if (profileBitmap != null) {
+                                Image(
+                                    bitmap = profileBitmap!!.asImageBitmap(),
+                                    contentDescription = "Profile Photo",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                )
+                            } else {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(text = customerName.take(1).uppercase(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(20.dp).align(Alignment.BottomEnd)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CameraAlt,
+                                contentDescription = "Change Photo",
+                                tint = Color.White,
+                                modifier = Modifier.padding(3.dp)
+                            )
+                        }
+                    }
+                Spacer(modifier = Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = customerName, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(text = customerPhone, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(text = customerEmail, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = { activeDialog = "EditProfile" }) {
+                    Icon(Icons.Default.Edit, contentDescription = "Edit Profile", tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp)) {
+                Text(ShopInfo.SHOP_NAME, fontWeight = FontWeight.Bold)
+                Text(ShopInfo.TAGLINE, style = MaterialTheme.typography.bodySmall)
+                Text((if (isBangla) "স্বত্বাধিকারী: " else "Owner: ") + ShopInfo.OWNER_NAME, style = MaterialTheme.typography.bodySmall)
+                Text(ShopInfo.PHONE + "  •  " + ShopInfo.EMAIL, style = MaterialTheme.typography.bodySmall)
+                Text(ShopInfo.ADDRESS, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(text = if (isBangla) "কাস্টমার মেনু ও ফিচারসমূহ" else "Customer Features", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Feature Items List
+        val features = listOf(
+            Triple("My Orders & Tracking", if (isBangla) "আমার অর্ডার ও ট্র্যাকিং" else "My Orders & Tracking", Icons.Outlined.ShoppingBag),
+            Triple("My Repair Bookings", if (isBangla) "মোবাইল রিপেয়ার বুকিং ও স্ট্যাটাস" else "Repair Bookings & Tracking", Icons.Outlined.Build),
+            Triple("Saved Addresses", if (isBangla) "সংরক্ষিত ঠিকানা (${savedAddresses.size})" else "Saved Addresses (${savedAddresses.size})", Icons.Outlined.LocationOn),
+            Triple("Wishlist", if (isBangla) "পছন্দের পণ্য (${wishlistIds.size})" else "Wishlist (${wishlistIds.size})", Icons.Outlined.Favorite),
+            Triple("Reviews & Ratings", if (isBangla) "আমার রিভিউ ও রেটিং" else "My Reviews & Ratings", Icons.Outlined.Star),
+            Triple("Payment Methods", if (isBangla) "পেমেন্ট পদ্ধতি (বিকাশ/নগদ/কার্ড)" else "Payment Methods (bKash/Nagad/COD)", Icons.Outlined.Payment),
+            Triple("Coupons & Offers", if (isBangla) "কুপন ও ডিসকাউন্ট অফার" else "Coupons & Offers (SAVE10)", Icons.Outlined.LocalOffer),
+            Triple("Notifications", if (isBangla) "অর্ডার ও রিপেয়ার নোটিফিকেশন" else "Notifications & Alerts", Icons.Outlined.Notifications),
+            Triple("Support & Help", if (isBangla) "কাস্টমার সাপোর্ট ও হেল্প সেন্টার" else "Support & Help Center", Icons.Outlined.SupportAgent),
+            Triple("Privacy & Security", if (isBangla) "পাসওয়ার্ড ও অ্যাকাউন্ট নিরাপত্তা" else "Privacy & Security", Icons.Outlined.Lock),
+            Triple("Logout", if (isBangla) "একাউন্ট থেকে লগআউট" else "Logout", Icons.Outlined.Logout),
+            Triple("Delete Account", if (isBangla) "স্থায়ীভাবে অ্যাকাউন্ট মুছে ফেলা" else "Delete Account", Icons.Outlined.DeleteForever)
+        )
+
+        features.forEach { (key, title, icon) ->
+            Card(
+                onClick = {
+                    when (key) {
+                        "My Orders & Tracking" -> activeDialog = "Orders"
+                        "My Repair Bookings" -> activeDialog = "RepairBookings"
+                        "Saved Addresses" -> activeDialog = "Addresses"
+                        "Wishlist" -> activeDialog = "Wishlist"
+                        "Reviews & Ratings" -> activeDialog = "Reviews"
+                        "Payment Methods" -> activeDialog = "Payment"
+                        "Coupons & Offers" -> activeDialog = "Coupons"
+                        "Notifications" -> activeDialog = "Notifications"
+                        "Support & Help" -> onNavigate(Screen.Contact)
+                        "Privacy & Security" -> activeDialog = "Security"
+                        "Logout" -> onSignOut()
+                        "Delete Account" -> activeDialog = "DeleteConfirm"
+                    }
+                },
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(12.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .padding(14.dp)
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (key == "DeleteAccount" || key == "Logout") MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = if (key == "DeleteAccount" || key == "Logout") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = title,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                            color = if (key == "DeleteAccount") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+
+    // Dialogs for Features
+    when (activeDialog) {
+        "EditProfile" -> {
+            AlertDialog(
+                onDismissRequest = { activeDialog = null },
+                title = { Text(if (isBangla) "ব্যক্তিগত তথ্য পরিবর্তন" else "Edit Profile") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = editName, onValueChange = { editName = it }, label = { Text("Full Name") })
+                        OutlinedTextField(value = editPhone, onValueChange = { editPhone = it }, label = { Text("Mobile Number") })
+                        OutlinedTextField(value = editEmail, onValueChange = { editEmail = it }, label = { Text("Email Address") })
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        onUpdateProfile(editName, editPhone, editEmail)
+                        activeDialog = null
+                    }) {
+                        Text(if (isBangla) "সংরক্ষণ" else "Save")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { activeDialog = null }) { Text(if (isBangla) "বাতিল" else "Cancel") }
+                }
+            )
+        }
+        "Orders" -> {
+            AlertDialog(
+                onDismissRequest = { activeDialog = null },
+                title = { Text(if (isBangla) "আমার অর্ডার তালিকা ও ট্র্যাকিং" else "My Orders & Tracking") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (orderHistory.isEmpty()) {
+                            Text(if (isBangla) "এখনো কোনো অর্ডার নেই।" else "No orders yet.")
+                        } else orderHistory.forEach { order ->
+                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text("#${order["orderId"]}", fontWeight = FontWeight.Bold)
+                                    Text((if (isBangla) "স্ট্যাটাস: " else "Status: ") + order["status"].toString(), color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                                    Text("Total: ৳${order["total"]} | ${order["paymentMethod"]}", fontSize = 11.sp)
+                                    Text(order["createdAt"].toString(), fontSize = 10.sp)
+                                    Text(if (isBangla) "ট্র্যাকিং: অর্ডার গ্রহণ করা হয়েছে; স্ট্যাটাস পরিবর্তন হলে এখানে দেখাবে।" else "Tracking: Order received. Status updates appear here.", fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { Button(onClick = { activeDialog = null }) { Text("Close") } }
+            )
+        }
+        "RepairBookings" -> {
+            AlertDialog(
+                onDismissRequest = { activeDialog = null },
+                title = { Text(if (isBangla) "মোবাইল রিপেয়ার বুকিং ও স্ট্যাটাস" else "Repair Bookings & Tracking") },
+                text = {
+                    if (repairOrders.isEmpty()) {
+                        Text(if (isBangla) "কোনো রিপেয়ার বুকিং নেই।" else "No repair bookings.")
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            repairOrders.forEach { ord ->
+                                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        Text("${ord.orderId} - ${ord.deviceBrand} ${ord.deviceModel}", fontWeight = FontWeight.Bold)
+                                        Text("Issue: ${ord.issueType}", fontSize = 12.sp)
+                                        Text("Status: ${ord.status} | Cost: $${ord.estimatedCost.toInt()}", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { Button(onClick = { activeDialog = null }) { Text("Close") } }
+            )
+        }
+        "Addresses" -> {
+            AlertDialog(
+                onDismissRequest = { activeDialog = null },
+                title = { Text(if (isBangla) "একাধিক ঠিকানা সংরক্ষণ" else "Saved Addresses") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        savedAddresses.forEach { addr ->
+                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                Row(modifier = Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(addr, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                    Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        OutlinedTextField(
+                            value = newAddressInput,
+                            onValueChange = { newAddressInput = it },
+                            label = { Text(if (isBangla) "নতুন ঠিকানা যোগ করুন" else "Add new address") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        onAddAddress(newAddressInput)
+                        newAddressInput = ""
+                        activeDialog = null
+                    }) {
+                        Text(if (isBangla) "যোগ করুন" else "Add Address")
+                    }
+                },
+                dismissButton = { TextButton(onClick = { activeDialog = null }) { Text("Cancel") } }
+            )
+        }
+        "Wishlist" -> {
+            AlertDialog(
+                onDismissRequest = { activeDialog = null },
+                title = { Text(if (isBangla) "পছন্দের পণ্য সংরক্ষণ (Wishlist)" else "Saved Wishlist Products") },
+                text = {
+                    val wishProds = products.filter { wishlistIds.contains(it.id) }
+                    if (wishProds.isEmpty()) {
+                        Text(if (isBangla) "উইশলিস্টে কোনো পণ্য নেই।" else "No items in wishlist.")
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            wishProds.forEach { prod ->
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(prod.name, fontWeight = FontWeight.SemiBold)
+                                    Text("$${prod.price.toInt()}", color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { Button(onClick = { activeDialog = null }) { Text("Close") } }
+            )
+        }
+        "Reviews" -> {
+            AlertDialog(
+                onDismissRequest = { activeDialog = null },
+                title = { Text(if (isBangla) "পণ্য ও সার্ভিসের রিভিউ ও রেটিং" else "My Reviews & Ratings") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(if (isBangla) "আপনার কোনো রিভিউ এখনো সংরক্ষিত নেই। কেনা পণ্য বা সম্পন্ন সার্ভিসের জন্য রিভিউ সুবিধা শিগগির যুক্ত হবে।" else "You have no saved reviews yet. Review submission for purchased products and completed services is not enabled in this build.", fontSize = 13.sp)
+                    }
+                },
+                confirmButton = { Button(onClick = { activeDialog = null }) { Text("Close") } }
+            )
+        }
+        "Payment" -> {
+            AlertDialog(
+                onDismissRequest = { activeDialog = null },
+                title = { Text(if (isBangla) "সংরক্ষিত পেমেন্ট পদ্ধতি" else "Saved Payment Methods") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("bKash: ${ShopInfo.BKASH} (Default)", fontWeight = FontWeight.SemiBold)
+                        Text("Nagad: ${ShopInfo.NAGAD}", fontWeight = FontWeight.SemiBold)
+                        Text(ShopInfo.PAYMENT_COD, fontWeight = FontWeight.SemiBold)
+                    }
+                },
+                confirmButton = { Button(onClick = { activeDialog = null }) { Text("Close") } }
+            )
+        }
+        "Coupons" -> {
+            AlertDialog(
+                onDismissRequest = { activeDialog = null },
+                title = { Text(if (isBangla) "কুপন ও ডিসকাউন্ট অফার" else "Coupons & Offers") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text("SAVE10 (10% OFF)", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text("Use at checkout for 10% discount on all accessories & repair orders.", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                },
+                confirmButton = { Button(onClick = { activeDialog = null }) { Text("Close") } }
+            )
+        }
+        "Notifications" -> {
+            AlertDialog(
+                onDismissRequest = { activeDialog = null },
+                title = { Text(if (isBangla) "নোটিফিকেশন ও অ্যালার্ট" else "Notifications") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (orderHistory.isEmpty() && repairOrders.isEmpty()) {
+                            Text(if (isBangla) "এখনো কোনো অর্ডার বা রিপেয়ার নোটিফিকেশন নেই।" else "No order or repair notifications yet.")
+                        }
+                        orderHistory.forEach { Text("📦 ${orderHistory.size} order • #${it["orderId"]} • ${it["status"]}", fontSize = 13.sp) }
+                        repairOrders.forEach { Text("🔧 ${it.orderId} • ${it.status}", fontSize = 13.sp) }
+                    }
+                },
+                confirmButton = { Button(onClick = { activeDialog = null }) { Text("Close") } }
+            )
+        }
+        "Security" -> {
+            var oldPass by remember { mutableStateOf("") }
+            var newPass by remember { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { activeDialog = null },
+                title = { Text(if (isBangla) "পাসওয়ার্ড ও অ্যাকাউন্ট নিরাপত্তা" else "Privacy & Security") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = oldPass, onValueChange = { oldPass = it }, label = { Text("Current Password") }, visualTransformation = PasswordVisualTransformation())
+                        OutlinedTextField(value = newPass, onValueChange = { newPass = it }, label = { Text("New Password") }, visualTransformation = PasswordVisualTransformation())
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = { activeDialog = null }) { Text(if (isBangla) "পাসওয়ার্ড পরিবর্তন" else "Update Password") }
+                },
+                dismissButton = { TextButton(onClick = { activeDialog = null }) { Text("Cancel") } }
+            )
+        }
+        "DeleteConfirm" -> {
+            AlertDialog(
+                onDismissRequest = { activeDialog = null },
+                title = { Text(if (isBangla) "অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলা" else "Delete Account") },
+                text = { Text(if (isBangla) "আপনি কি নিশ্চিত যে আপনি আপনার অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলতে চান?" else "Are you sure you want to permanently delete your customer account and data?") },
+                confirmButton = {
+                    Button(
+                        onClick = { onNavigate(Screen.SignIn) },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    ) {
+                        Text(if (isBangla) "হ্যাঁ, মুছে ফেলুন" else "Delete")
+                    }
+                },
+                dismissButton = { TextButton(onClick = { activeDialog = null }) { Text("Cancel") } }
+            )
+        }
+    }
+}

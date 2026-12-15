@@ -1,0 +1,656 @@
+package com.example.viewmodel
+
+import android.app.Application
+import android.os.Handler
+import android.os.Looper
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import androidx.lifecycle.AndroidViewModel
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FieldValue
+import com.example.data.DataSource
+import com.example.model.Article
+import com.example.model.CartItem
+import com.example.model.Product
+import com.example.model.RepairOrder
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import org.json.JSONObject
+import java.io.IOException
+import androidx.lifecycle.viewModelScope
+import android.content.Context
+
+private val Context.settingsStore by preferencesDataStore(name = "app_settings")
+
+sealed class Screen {
+    object Home : Screen()
+    object Shop : Screen()
+    data class ProductDetail(val product: Product) : Screen()
+    object RepairBooking : Screen()
+    object RepairTracking : Screen()
+    object Cart : Screen()
+    object Checkout : Screen()
+    object OrderComplete : Screen()
+    object Account : Screen()
+    object Blog : Screen()
+    data class BlogPost(val article: Article) : Screen()
+    object Contact : Screen()
+    object SignIn : Screen()
+    object Menu : Screen()
+}
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val auth = FirebaseAuth.getInstance()
+    private val db = FirebaseFirestore.getInstance(application.getString(com.example.R.string.firestore_database_id))
+
+    private val _customerName = MutableStateFlow("")
+    val customerName: StateFlow<String> = _customerName.asStateFlow()
+
+    private val _customerPhone = MutableStateFlow("")
+    val customerPhone: StateFlow<String> = _customerPhone.asStateFlow()
+
+    private val _customerEmail = MutableStateFlow("")
+    val customerEmail: StateFlow<String> = _customerEmail.asStateFlow()
+
+    private val _savedAddresses = MutableStateFlow<List<String>>(emptyList())
+    val savedAddresses: StateFlow<List<String>> = _savedAddresses.asStateFlow()
+
+    private val _currentScreen = MutableStateFlow<Screen>(
+        if (auth.currentUser != null) Screen.Home else Screen.SignIn
+    )
+    val currentScreen: StateFlow<Screen> = _currentScreen.asStateFlow()
+
+    private val _screenHistory = mutableListOf<Screen>()
+
+    private val _selectedCategory = MutableStateFlow("All")
+    val selectedCategory: StateFlow<String> = _selectedCategory.asStateFlow()
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun updateProfile(name: String, phone: String, email: String) {
+        val user = auth.currentUser ?: return showToast(if (_isBangla.value) "প্রথমে লগইন করুন" else "Please sign in first")
+        fun saveProfile() {
+            val data = mapOf("name" to name.trim(), "phone" to phone.trim(), "email" to (auth.currentUser?.email ?: email.trim()), "updatedAt" to FieldValue.serverTimestamp())
+            db.collection("users").document(user.uid).set(data, com.google.firebase.firestore.SetOptions.merge())
+                .addOnSuccessListener {
+                    _customerName.value = name.trim(); _customerPhone.value = phone.trim(); _customerEmail.value = auth.currentUser?.email ?: email.trim()
+                    showToast(if (_isBangla.value) "প্রোফাইল আপডেট সফল হয়েছে!" else "Profile updated successfully!")
+                }.addOnFailureListener { showToast(it.localizedMessage ?: "Profile update failed") }
+        }
+        val requestedEmail = email.trim()
+        if (requestedEmail.isNotBlank() && !requestedEmail.equals(user.email, ignoreCase = true)) {
+            user.updateEmail(requestedEmail).addOnSuccessListener { saveProfile() }
+                .addOnFailureListener { showToast(it.localizedMessage ?: if (_isBangla.value) "ইমেইল পরিবর্তন করা যায়নি। পুনরায় লগইন প্রয়োজন হতে পারে।" else "Email update failed; recent sign-in may be required.") }
+        } else saveProfile()
+    }
+
+    fun addAddress(address: String) {
+        if (address.isNotBlank()) {
+            val user = auth.currentUser ?: return showToast(if (_isBangla.value) "প্রথমে লগইন করুন" else "Please sign in first")
+            db.collection("users").document(user.uid).update("addresses", FieldValue.arrayUnion(address.trim()))
+                .addOnSuccessListener { _savedAddresses.update { current -> current + address.trim() }; showToast(if (_isBangla.value) "নতুন ঠিকানা সংরক্ষিত হয়েছে" else "New address saved") }
+                .addOnFailureListener { error ->
+                    if (error is com.google.firebase.firestore.FirebaseFirestoreException && error.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.NOT_FOUND) {
+                        db.collection("users").document(user.uid).set(mapOf("addresses" to listOf(address.trim())), com.google.firebase.firestore.SetOptions.merge())
+                            .addOnSuccessListener { _savedAddresses.update { it + address.trim() } }
+                            .addOnFailureListener { showToast(it.localizedMessage ?: "Address save failed") }
+                    } else showToast(error.localizedMessage ?: "Address save failed")
+                }
+        }
+    }
+
+    private val _isBangla = MutableStateFlow(false)
+    val isBangla: StateFlow<Boolean> = _isBangla.asStateFlow()
+
+    // Always light mode by default unless user toggles dark mode
+    private val _isDarkMode = MutableStateFlow(false)
+    val isDarkMode: StateFlow<Boolean> = _isDarkMode.asStateFlow()
+
+    private val _products = MutableStateFlow<List<Product>>(emptyList())
+    val products: StateFlow<List<Product>> = _products.asStateFlow()
+
+    private val _cartItems = MutableStateFlow<List<CartItem>>(emptyList())
+    val cartItems: StateFlow<List<CartItem>> = _cartItems.asStateFlow()
+
+    private val _wishlistIds = MutableStateFlow<Set<Int>>(emptySet())
+    val wishlistIds: StateFlow<Set<Int>> = _wishlistIds.asStateFlow()
+
+    private val _repairOrders = MutableStateFlow<List<RepairOrder>>(emptyList())
+    val repairOrders: StateFlow<List<RepairOrder>> = _repairOrders.asStateFlow()
+
+    private val _couponDiscount = MutableStateFlow(0.0)
+    val couponDiscount: StateFlow<Double> = _couponDiscount.asStateFlow()
+
+    private val _toastMessage = MutableStateFlow<String?>(null)
+    val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
+
+    private val _lastCompletedOrder = MutableStateFlow<Triple<Double, List<Product>, String>?>(null)
+    private val _orderHistory = MutableStateFlow<List<Map<String, Any>>>(emptyList())
+    val orderHistory: StateFlow<List<Map<String, Any>>> = _orderHistory.asStateFlow()
+    val lastCompletedOrder: StateFlow<Triple<Double, List<Product>, String>?> = _lastCompletedOrder.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val prefs = getApplication<Application>().settingsStore.data.first()
+            _isBangla.value = prefs[booleanPreferencesKey("language_bangla")] ?: false
+            _isDarkMode.value = prefs[booleanPreferencesKey("dark_mode")] ?: false
+        }
+        loadProducts()
+        auth.currentUser?.let { user ->
+            _customerEmail.value = user.email ?: ""
+            _customerName.value = user.displayName ?: user.email?.substringBefore("@") ?: "User"
+            loadUserProfile(user.uid)
+            loadUserData(user.uid)
+        }
+    }
+
+    fun toggleLanguage() {
+        _isBangla.update { !it }
+        viewModelScope.launch { getApplication<Application>().settingsStore.edit { it[booleanPreferencesKey("language_bangla")] = _isBangla.value } }
+        showToast(if (_isBangla.value) "বাংলা ভাষা সক্রিয় করা হয়েছে" else "English language activated")
+    }
+
+    fun toggleDarkMode() {
+        _isDarkMode.update { !it }
+        viewModelScope.launch { getApplication<Application>().settingsStore.edit { it[booleanPreferencesKey("dark_mode")] = _isDarkMode.value } }
+    }
+
+    private fun loadProducts() {
+        db.collection("products").get().addOnSuccessListener { snapshot ->
+            val loaded = snapshot.documents.mapNotNull { doc ->
+                runCatching {
+                    Product(
+                        id = ((doc.get("id") as? Number)?.toInt() ?: doc.id.toIntOrNull() ?: return@runCatching null),
+                        name = doc.getString("name") ?: return@runCatching null,
+                        price = doc.getDouble("price") ?: 0.0,
+                        originalPrice = doc.getDouble("originalPrice"),
+                        category = doc.getString("category") ?: "Other",
+                        badge = doc.getString("badge"),
+                        colors = (doc.get("colors") as? List<*>)?.mapNotNull { it as? String } ?: listOf("#2B2F33"),
+                        description = doc.getString("description") ?: "",
+                        rating = (doc.getDouble("rating") ?: 4.8).toFloat(),
+                        reviewsCount = (doc.getLong("reviewsCount") ?: 0L).toInt(),
+                        type = doc.getString("type") ?: "bud",
+                        imageUrl = doc.getString("imageUrl") ?: ""
+                    )
+                }.getOrNull()
+            }
+            _products.value = loaded
+            auth.currentUser?.uid?.let { loadUserData(it) }
+        }.addOnFailureListener { showToast(it.localizedMessage ?: "Products could not be loaded") }
+    }
+
+    fun navigateTo(screen: Screen) {
+        if (auth.currentUser == null && screen !is Screen.SignIn) {
+            _currentScreen.value = Screen.SignIn
+            showToast(if (_isBangla.value) "প্রথমে লগইন করুন" else "Please sign in first")
+            return
+        }
+        if (_currentScreen.value != screen) {
+            _screenHistory.add(_currentScreen.value)
+            _currentScreen.value = screen
+        }
+    }
+
+    fun goBack(): Boolean {
+        if (_screenHistory.isNotEmpty()) {
+            _currentScreen.value = _screenHistory.removeAt(_screenHistory.size - 1)
+            return true
+        }
+        return false
+    }
+
+    fun setCategory(category: String) {
+        _selectedCategory.value = category
+    }
+
+    fun toggleWishlist(productId: Int) {
+        _wishlistIds.update { current ->
+            val updated = current.toMutableSet()
+            if (updated.contains(productId)) {
+                updated.remove(productId)
+                showToast(if (_isBangla.value) "পছন্দের তালিকা থেকে সরানো হয়েছে" else "Removed from wishlist")
+            } else {
+                updated.add(productId)
+                showToast(if (_isBangla.value) "পছন্দের তালিকায় সংরক্ষিত" else "Saved to wishlist")
+            }
+            auth.currentUser?.uid?.let { uid ->
+                db.collection("users").document(uid).set(mapOf("wishlistIds" to updated.toList()), com.google.firebase.firestore.SetOptions.merge())
+                    .addOnFailureListener { showToast(it.localizedMessage ?: "Wishlist sync failed") }
+            }
+            updated
+        }
+    }
+
+    fun addToCart(product: Product, quantity: Int = 1, color: String = "#2B2F33") {
+        _cartItems.update { current ->
+            val list = current.toMutableList()
+            val existing = list.find { it.product.id == product.id && it.selectedColor == color }
+            if (existing != null) {
+                existing.quantity += quantity
+            } else {
+                list.add(CartItem(product, quantity, color))
+            }
+            showToast(if (_isBangla.value) "${product.name} কার্টে যোগ করা হয়েছে" else "Added ${product.name} to cart")
+            persistCart(list)
+            list
+        }
+    }
+
+    fun updateCartQuantity(productId: Int, delta: Int) {
+        _cartItems.update { current ->
+            current.mapNotNull { item ->
+                if (item.product.id == productId) {
+                    val newQty = item.quantity + delta
+                    if (newQty > 0) item.copy(quantity = newQty) else null
+                } else item
+            }.also { persistCart(it) }
+        }
+    }
+
+    fun removeFromCart(productId: Int) {
+        _cartItems.update { current -> current.filter { it.product.id != productId }.also { persistCart(it) } }
+        showToast(if (_isBangla.value) "কার্ট থেকে আইটেম সরানো হয়েছে" else "Removed item from cart")
+    }
+
+    fun applyCoupon(code: String) {
+        if (code.trim().uppercase() == "SAVE10" || code.trim().uppercase() == "3LEGANT") {
+            _couponDiscount.value = 0.1
+            showToast(if (_isBangla.value) "১০% ডিসকাউন্ট কুপন প্রয়োগ করা হয়েছে!" else "10% discount coupon applied!")
+        } else {
+            showToast(if (_isBangla.value) "অবৈধ কুপন কোড (SAVE10 দিন)" else "Invalid coupon code (Try SAVE10)")
+        }
+    }
+
+    fun placeOrder(paymentMethod: String) {
+        val user = auth.currentUser ?: return showToast(if (_isBangla.value) "প্রথমে লগইন করুন" else "Please sign in first")
+        val items = _cartItems.value
+        if (items.isEmpty()) return showToast(if (_isBangla.value) "আপনার কার্ট খালি" else "Your cart is empty")
+        val subtotal = items.sumOf { it.product.price * it.quantity }
+        val total = subtotal * (1.0 - _couponDiscount.value)
+        val productsList = items.map { it.product }
+        val orderId = UUID.randomUUID().toString()
+        val orderData = hashMapOf<String, Any>(
+            "orderId" to orderId, "userId" to user.uid, "items" to items.map { mapOf("productId" to it.product.id, "name" to it.product.name, "price" to it.product.price, "quantity" to it.quantity, "color" to it.selectedColor) },
+            "subtotal" to subtotal, "total" to total, "paymentMethod" to paymentMethod,
+            "status" to "Pending", "trackingStatus" to "Order placed",
+            "statusHistory" to listOf(mapOf("status" to "Pending", "note" to "Order placed", "at" to System.currentTimeMillis())),
+            "createdAt" to FieldValue.serverTimestamp()
+        )
+        db.collection("orders").document(orderId).set(orderData)
+            .addOnSuccessListener {
+                db.collection("users").document(user.uid).collection("orders").document(orderId).set(orderData)
+                _orderHistory.update { listOf(mapOf("orderId" to orderId, "status" to "Pending", "total" to total, "paymentMethod" to paymentMethod, "createdAt" to "", "items" to orderData["items"]!!) ) + it }
+                _lastCompletedOrder.value = Triple(total, productsList, paymentMethod)
+                _cartItems.value = emptyList(); persistCart(emptyList()); _couponDiscount.value = 0.0
+                _currentScreen.value = Screen.OrderComplete
+                showToast(if (_isBangla.value) "অর্ডার সফলভাবে সম্পন্ন হয়েছে!" else "Order placed successfully!")
+            }
+            .addOnFailureListener { showToast(it.localizedMessage ?: if (_isBangla.value) "অর্ডার সংরক্ষণ করা যায়নি" else "Could not save order") }
+    }
+
+    fun createRepairOrder(
+        brand: String,
+        model: String,
+        repairCategory: String,
+        issue: String,
+        description: String,
+        photoUri: String?,
+        serviceMode: String,
+        pickupAddress: String,
+        date: String,
+        time: String,
+        paymentMethod: String,
+        cost: Double
+    ) {
+        val dateFormat = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+        val currentDate = dateFormat.format(Date())
+        val randomId = "REP-${UUID.randomUUID().toString().take(8).uppercase(Locale.ROOT)}"
+
+        val newOrder = RepairOrder(
+            orderId = randomId,
+            deviceBrand = brand,
+            deviceModel = model,
+            repairCategory = repairCategory,
+            issueType = issue,
+            customDescription = description,
+            photoUri = photoUri,
+            serviceMode = serviceMode,
+            pickupAddress = pickupAddress,
+            preferredDate = date,
+            preferredTime = time,
+            paymentMethod = paymentMethod,
+            estimatedCost = cost,
+            status = "Pending",
+            dateCreated = currentDate
+        )
+
+        val user = auth.currentUser ?: return showToast(if (_isBangla.value) "প্রথমে লগইন করুন" else "Please sign in first")
+        db.collection("users").document(user.uid).collection("repairOrders").document(randomId).set(newOrder.toFirestoreMap())
+            .addOnSuccessListener {
+                _repairOrders.update { listOf(newOrder) + it }
+                showToast(if (_isBangla.value) "রিপেয়ার বুকিং সফল! আইডি: $randomId" else "Repair booking successful! ID: $randomId")
+                navigateTo(Screen.RepairTracking)
+            }
+            .addOnFailureListener { showToast(it.localizedMessage ?: "Repair booking failed") }
+    }
+
+    fun cancelRepairOrder(orderId: String) {
+        val user = auth.currentUser ?: return
+        db.collection("users").document(user.uid).collection("repairOrders").document(orderId)
+            .update("status", "Cancelled")
+            .addOnSuccessListener {
+                _repairOrders.update { orders -> orders.map { if (it.orderId == orderId) it.copy(status = "Cancelled") else it } }
+                showToast(if (_isBangla.value) "রিপেয়ার বুকিং বাতিল করা হয়েছে" else "Repair booking cancelled")
+            }.addOnFailureListener { showToast(it.localizedMessage ?: "Could not cancel booking") }
+    }
+
+    fun showToast(message: String) {
+        _toastMessage.value = message
+    }
+
+    fun clearToast() {
+        _toastMessage.value = null
+    }
+
+    fun signIn(email: String, pass: String, rememberMe: Boolean, onSuccess: () -> Unit, onError: (String?) -> Unit) {
+        if (email.isBlank() || pass.isBlank()) {
+            onError(if (_isBangla.value) "ইমেইল এবং পাসওয়ার্ড দিন" else "Please enter email and password")
+            return
+        }
+        auth.signInWithEmailAndPassword(email.trim(), pass)
+            .addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    val user = auth.currentUser
+                    if (user != null) {
+                        _customerEmail.value = user.email ?: email
+                        _customerName.value = user.displayName ?: email.substringBefore("@")
+                        loadUserProfile(user.uid)
+                        loadUserData(user.uid)
+                        _currentScreen.value = Screen.Home
+                        showToast(if (_isBangla.value) "সফলভাবে সাইন ইন হয়েছে!" else "Signed in successfully!")
+                        onSuccess()
+                    }
+                } else {
+                    val rawMsg = task.exception?.localizedMessage ?: "Sign in failed"
+                    val msg = when {
+                        rawMsg.contains("password", ignoreCase = true) || rawMsg.contains("credential", ignoreCase = true) -> 
+                            if (_isBangla.value) "ভুল পাসওয়ার্ড বা ইমেইল! দয়া করে আবার চেষ্টা করুন।" else "Incorrect password or email! Please try again."
+                        rawMsg.contains("no user", ignoreCase = true) || rawMsg.contains("user-not-found", ignoreCase = true) -> 
+                            if (_isBangla.value) "এই ইমেইলে কোনো অ্যাকাউন্ট নেই। দয়া করে আগে রেজিস্ট্রেশন করুন।" else "No account found with this email. Please register first."
+                        else -> rawMsg
+                    }
+                    onError(msg)
+                    showToast(msg)
+                }
+            }
+    }
+
+    fun sendRegistrationOtp(email: String, otp: String, onResult: (Boolean, String) -> Unit) {
+        val payload = JSONObject().apply {
+            put("service_id", "service_8e0b6ko")
+            put("template_id", "template_qy0ofvg")
+            put("user_id", "rrM6Ymo9l0U32na8Zu")
+            put("template_params", JSONObject().apply {
+                put("to_email", email.trim())
+                put("otp_code", otp)
+            })
+        }
+        val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+        val request = Request.Builder()
+            .url("https://api.emailjs.com/api/v1.0/email/send")
+            .post(body)
+            .header("Content-Type", "application/json")
+            .build()
+        okhttp3.OkHttpClient().newCall(request).enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                Handler(Looper.getMainLooper()).post {
+                    onResult(false, if (_isBangla.value) "কোড পাঠানো যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।" else "Could not send the code. Check your internet connection and try again.")
+                }
+            }
+            override fun onResponse(call: Call, response: Response) {
+                response.use {
+                    if (it.isSuccessful) {
+                        Handler(Looper.getMainLooper()).post {
+                            onResult(true, if (_isBangla.value) "আপনার ইমেইলে ৬ সংখ্যার একটি ভেরিফিকেশন কোড পাঠানো হয়েছে।" else "A 6-digit verification code has been sent to your email.")
+                        }
+                    } else {
+                        Handler(Looper.getMainLooper()).post {
+                            onResult(false, if (_isBangla.value) "ইমেইলে কোড পাঠানো যায়নি। কিছুক্ষণ পর আবার চেষ্টা করুন।" else "Email delivery failed. Please try again later.")
+                        }
+                    }
+                }
+            }
+        })
+    }
+
+    fun signUp(name: String, email: String, pass: String, phone: String, onSuccess: () -> Unit, onError: (String?) -> Unit) {
+        if (email.isBlank() || pass.isBlank() || name.isBlank()) {
+            onError(if (_isBangla.value) "সব ফিল্ড পূরণ করুন" else "Please fill all required fields")
+            return
+        }
+        if (pass.length < 6) {
+            onError(if (_isBangla.value) "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে" else "Password must be at least 6 characters")
+            return
+        }
+        auth.createUserWithEmailAndPassword(email.trim(), pass)
+            .addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    val user = auth.currentUser
+                    if (user != null) {
+                        val uid = user.uid
+                        val profileMap = mapOf(
+                            "userId" to uid,
+                            "name" to name.trim(),
+                            "email" to email.trim(),
+                            "phone" to phone.trim(),
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                        db.collection("users").document(uid).set(profileMap)
+                            .addOnCompleteListener { profileTask ->
+                                if (profileTask.isSuccessful) {
+                                    _customerEmail.value = user.email ?: email.trim()
+                                    _customerName.value = name.trim()
+                                    _customerPhone.value = phone.trim()
+                                    loadUserProfile(uid)
+                                    loadUserData(uid)
+                                    _currentScreen.value = Screen.Home
+                                    val successMsg = if (_isBangla.value) "ইমেইল যাচাই ও রেজিস্ট্রেশন সফল হয়েছে!" else "Email verified and registration completed!"
+                                    onSuccess()
+                                    showToast(successMsg)
+                                } else {
+                                    val err = profileTask.exception?.localizedMessage ?: "Failed to save profile"
+                                    onError(err)
+                                    showToast(err)
+                                }
+                            }
+                    }
+                } else {
+                    val rawMsg = task.exception?.localizedMessage ?: "Registration failed"
+                    val msg = when {
+                        rawMsg.contains("password", ignoreCase = true) -> if (_isBangla.value) "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে" else "Password must be at least 6 characters"
+                        rawMsg.contains("email", ignoreCase = true) || rawMsg.contains("address", ignoreCase = true) -> if (_isBangla.value) "ইমেইল ঠিকানাটি সঠিক নয় অথবা ইতিমধ্যে ব্যবহৃত হয়েছে" else "Email is invalid or already in use"
+                        else -> rawMsg
+                    }
+                    onError(msg)
+                    showToast(msg)
+                }
+            }
+    }
+
+    fun forgotPassword(email: String, onComplete: (String) -> Unit) {
+        if (email.isBlank()) {
+            onComplete(if (_isBangla.value) "প্রথমে আপনার নিবন্ধিত ইমেইল লিখুন" else "Please enter your registered email first")
+            return
+        }
+        auth.sendPasswordResetEmail(email.trim())
+            .addOnCompleteListener { task ->
+                val msg = if (task.isSuccessful) {
+                    if (_isBangla.value) 
+                        "পাসওয়ার্ড রিসেট লিংক আপনার জিমেইল ইনবক্স (এবং স্প্যাম ফোল্ডার) এ পাঠানো হয়েছে। লিংকটিতে ক্লিক করে নতুন পাসওয়ার্ড সেট করুন।" 
+                        else "Password reset link has been sent to your Gmail inbox (and spam folder). Click the link to set a new password."
+                } else {
+                    task.exception?.localizedMessage ?: "Failed to send reset email"
+                }
+                onComplete(msg)
+                showToast(msg)
+            }
+    }
+
+    fun resendVerificationEmail(email: String, pass: String, onComplete: (String) -> Unit) {
+        if (email.isBlank() || pass.isBlank()) {
+            onComplete(if (_isBangla.value) "প্রথমে আপনার ইমেইল এবং পাসওয়ার্ড লিখুন" else "Please enter email and password first")
+            return
+        }
+        auth.signInWithEmailAndPassword(email.trim(), pass)
+            .addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    val user = auth.currentUser
+                    if (user != null) {
+                        user.sendEmailVerification().addOnCompleteListener { vTask ->
+                            auth.signOut()
+                            if (vTask.isSuccessful) {
+                                onComplete(if (_isBangla.value) "ভেরিফিকেশন ইমেইল পুনরায় পাঠানো হয়েছে! আপনার জিমেইল ইনবক্স ও স্প্যাম ফোল্ডার চেক করুন।" else "Verification email resent! Check your Gmail inbox and spam folder.")
+                            } else {
+                                onComplete(vTask.exception?.localizedMessage ?: "Failed to resend verification email")
+                            }
+                        }
+                    }
+                } else {
+                    onComplete(task.exception?.localizedMessage ?: "Authentication failed")
+                }
+            }
+    }
+
+    fun signOut() {
+        auth.signOut()
+        _screenHistory.clear()
+        _currentScreen.value = Screen.SignIn
+        showToast(if (_isBangla.value) "লগ আউট করা হয়েছে" else "Logged out successfully")
+    }
+
+    private fun persistCart(items: List<CartItem>) {
+        val uid = auth.currentUser?.uid ?: return
+        val cart = db.collection("users").document(uid).collection("cartItems")
+        cart.get().addOnSuccessListener { existing ->
+            val desired = items.associateBy { "${it.product.id}_${it.selectedColor.removePrefix("#")}" }
+            db.runBatch { batch ->
+                existing.documents.filter { it.id !in desired.keys }.forEach { batch.delete(it.reference) }
+                desired.forEach { (key, item) ->
+                    batch.set(cart.document(key), mapOf(
+                        "itemId" to key, "productId" to item.product.id, "productName" to item.product.name,
+                        "price" to item.product.price, "quantity" to item.quantity,
+                        "selectedColor" to item.selectedColor, "imageUrl" to item.product.imageUrl
+                    ))
+                }
+            }.addOnFailureListener { showToast(it.localizedMessage ?: "Cart sync failed") }
+        }.addOnFailureListener { showToast(it.localizedMessage ?: "Cart sync failed") }
+    }
+
+    private fun loadUserData(uid: String) {
+        db.collection("users").document(uid).get().addOnSuccessListener { doc ->
+            val addresses = doc.get("addresses") as? List<String>
+            if (addresses != null) _savedAddresses.value = addresses
+            val wishlist = (doc.get("wishlistIds") as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }?.toSet()
+            if (wishlist != null) _wishlistIds.value = wishlist
+        }
+        db.collection("users").document(uid).collection("cartItems").get().addOnSuccessListener { snapshot ->
+            val productsById = _products.value.associateBy { it.id }
+            val saved = snapshot.documents.mapNotNull { row ->
+                val id = (row.getLong("productId") ?: return@mapNotNull null).toInt()
+                val product = productsById[id] ?: return@mapNotNull null
+                CartItem(product, (row.getLong("quantity") ?: 1L).toInt().coerceAtLeast(1), row.getString("selectedColor") ?: "#2B2F33")
+            }
+            if (saved.isNotEmpty()) {
+                _cartItems.value = saved
+            } else {
+                // One-time compatibility for carts saved by older builds on users/{uid}.cartItems.
+                db.collection("users").document(uid).get().addOnSuccessListener { userDoc ->
+                    val legacy = (userDoc.get("cartItems") as? List<*>)?.mapNotNull { value ->
+                        val row = value as? Map<*, *> ?: return@mapNotNull null
+                        val id = (row["productId"] as? Number)?.toInt() ?: return@mapNotNull null
+                        val product = productsById[id] ?: return@mapNotNull null
+                        CartItem(product, (row["quantity"] as? Number)?.toInt()?.coerceAtLeast(1) ?: 1, row["color"] as? String ?: "#2B2F33")
+                    }.orEmpty()
+                    if (legacy.isNotEmpty()) {
+                        _cartItems.value = legacy
+                        persistCart(legacy)
+                    }
+                }
+            }
+        }
+        db.collection("orders").whereEqualTo("userId", uid).addSnapshotListener { snapshot, error ->
+            if (error != null || snapshot == null) return@addSnapshotListener
+            _orderHistory.value = snapshot.documents.map { d ->
+                mapOf("orderId" to (d.getString("orderId") ?: d.id), "status" to (d.getString("status") ?: "Pending"),
+                    "total" to (d.getDouble("total") ?: 0.0), "paymentMethod" to (d.getString("paymentMethod") ?: ""),
+                    "createdAt" to (d.getTimestamp("createdAt")?.toDate()?.toString() ?: ""),
+                    "items" to (d.get("items") ?: emptyList<Any>()))
+            }.sortedByDescending { it["createdAt"].toString() }
+        }
+        db.collection("users").document(uid).collection("repairOrders").addSnapshotListener { snapshot, error ->
+            if (error != null || snapshot == null) return@addSnapshotListener
+            _repairOrders.value = snapshot.documents.mapNotNull { doc ->
+                runCatching {
+                    RepairOrder(
+                        orderId = doc.getString("orderId") ?: doc.id,
+                        deviceBrand = doc.getString("deviceBrand") ?: "", deviceModel = doc.getString("deviceModel") ?: "",
+                        repairCategory = doc.getString("repairCategory") ?: "", issueType = doc.getString("issueType") ?: "",
+                        customDescription = doc.getString("customDescription") ?: "", photoUri = doc.getString("photoUri"),
+                        serviceMode = doc.getString("serviceMode") ?: "", pickupAddress = doc.getString("pickupAddress") ?: "",
+                        preferredDate = doc.getString("preferredDate") ?: "", preferredTime = doc.getString("preferredTime") ?: "",
+                        paymentMethod = doc.getString("paymentMethod") ?: "", estimatedCost = doc.getDouble("estimatedCost") ?: 0.0,
+                        status = doc.getString("status") ?: "Pending", dateCreated = doc.getString("dateCreated") ?: ""
+                    )
+                }.getOrNull()
+            }
+        }
+    }
+
+    private fun RepairOrder.toFirestoreMap(): Map<String, Any?> = mapOf(
+        "orderId" to orderId, "deviceBrand" to deviceBrand, "deviceModel" to deviceModel,
+        "repairCategory" to repairCategory, "issueType" to issueType, "customDescription" to customDescription,
+        "photoUri" to photoUri, "serviceMode" to serviceMode, "pickupAddress" to pickupAddress,
+        "preferredDate" to preferredDate, "preferredTime" to preferredTime, "paymentMethod" to paymentMethod,
+        "estimatedCost" to estimatedCost, "status" to status, "dateCreated" to dateCreated
+    )
+
+    private fun loadUserProfile(uid: String) {
+        db.collection("users").document(uid).get()
+            .addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    val doc = task.result
+                    if (doc != null && doc.exists()) {
+                        val name = doc.getString("name")
+                        val phone = doc.getString("phone")
+                        val email = doc.getString("email")
+                        if (!name.isNullOrBlank()) _customerName.value = name
+                        if (!phone.isNullOrBlank()) _customerPhone.value = phone
+                        if (!email.isNullOrBlank()) _customerEmail.value = email
+                    }
+                }
+            }
+    }
+}
+

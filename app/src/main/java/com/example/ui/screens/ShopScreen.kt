@@ -1,0 +1,135 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.model.Product
+import com.example.ui.components.ProductCard
+import com.example.viewmodel.Screen
+
+@Composable
+fun ShopScreen(
+    selectedCategory: String,
+    wishlistIds: Set<Int>,
+    isBangla: Boolean,
+    products: List<Product>,
+    onSetCategory: (String) -> Unit,
+    onNavigate: (Screen) -> Unit,
+    onToggleWishlist: (Int) -> Unit
+) {
+    var searchQuery by remember { mutableStateOf("") }
+
+    val filteredProducts = products.filter { product ->
+        val matchesCategory = selectedCategory == "All" || product.category == selectedCategory
+        val matchesQuery = searchQuery.isBlank() || product.name.contains(searchQuery, ignoreCase = true) || product.description.contains(searchQuery, ignoreCase = true)
+        matchesCategory && matchesQuery
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(bottom = 24.dp)
+    ) {
+        // Shop Header Box & Search Bar
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp, 16.dp, 20.dp, 8.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp))
+                .padding(16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(text = if (isBangla) "হোম › শপ" else "Home › Shop", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(text = if (isBangla) "আসল এক্সেসরিজ কালেকশন" else "Shop Collection", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                // Small Search Bar Icon / Input
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text(if (isBangla) "পণ্য খুঁজুন..." else "Search products...") },
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                    )
+                )
+            }
+        }
+
+        // Category Chips
+        val categories = listOf("All", "Audio", "Charging", "Cases", "Wearables")
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            categories.forEach { cat ->
+                FilterChip(
+                    selected = selectedCategory == cat,
+                    onClick = { onSetCategory(cat) },
+                    label = { Text(if (isBangla && cat == "All") "সকল" else cat) },
+                    modifier = Modifier.testTag("filter_chip_$cat")
+                )
+            }
+        }
+
+        // Bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(Icons.Outlined.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(text = if (isBangla) "ফিল্টার" else "Filter", fontWeight = FontWeight.Medium)
+            }
+            Text(text = "${filteredProducts.size} ${if (isBangla) "টি আইটেম" else "items"}", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        // Products Grid
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("shop_product_grid")
+        ) {
+            items(filteredProducts) { product ->
+                ProductCard(
+                    product = product,
+                    isWishlisted = wishlistIds.contains(product.id),
+                    isBangla = isBangla,
+                    onProductClick = { onNavigate(Screen.ProductDetail(product)) },
+                    onWishlistClick = { onToggleWishlist(product.id) }
+                )
+            }
+        }
+    }
+}

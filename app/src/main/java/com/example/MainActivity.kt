@@ -1,0 +1,297 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PhoneIphone
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
+import com.example.data.ShopInfo
+import kotlinx.coroutines.delay
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.components.AppBottomNavBar
+import com.example.ui.components.AppTopBar
+import androidx.activity.compose.BackHandler
+import com.example.ui.screens.*
+import com.example.ui.theme.MyApplicationTheme
+import com.example.viewmodel.MainViewModel
+import com.example.viewmodel.Screen
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    private val viewModel: MainViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
+            MyApplicationTheme(darkTheme = isDarkMode) {
+                MainApp(viewModel)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainApp(viewModel: MainViewModel) {
+    val currentScreen by viewModel.currentScreen.collectAsStateWithLifecycle()
+    BackHandler(enabled = currentScreen != Screen.Home) {
+        if (!viewModel.goBack()) {
+            viewModel.navigateTo(Screen.Home)
+        }
+    }
+    val cartItems by viewModel.cartItems.collectAsStateWithLifecycle()
+    val wishlistIds by viewModel.wishlistIds.collectAsStateWithLifecycle()
+    val repairOrders by viewModel.repairOrders.collectAsStateWithLifecycle()
+    val products by viewModel.products.collectAsStateWithLifecycle()
+    val orderHistory by viewModel.orderHistory.collectAsStateWithLifecycle()
+    val couponDiscount by viewModel.couponDiscount.collectAsStateWithLifecycle()
+    val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
+    val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
+    val lastOrder by viewModel.lastCompletedOrder.collectAsStateWithLifecycle()
+    val isBangla by viewModel.isBangla.collectAsStateWithLifecycle()
+    val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
+    val customerName by viewModel.customerName.collectAsStateWithLifecycle()
+    val customerPhone by viewModel.customerPhone.collectAsStateWithLifecycle()
+    val customerEmail by viewModel.customerEmail.collectAsStateWithLifecycle()
+    val savedAddresses by viewModel.savedAddresses.collectAsStateWithLifecycle()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var showSplash by remember { mutableStateOf(true) }
+    var logoRevealed by remember { mutableStateOf(false) }
+    val logoScale by animateFloatAsState(if (logoRevealed) 1f else 0.72f, animationSpec = tween(620), label = "logo_reveal_scale")
+    val logoTilt by animateFloatAsState(if (logoRevealed) 0f else -18f, animationSpec = tween(620), label = "logo_reveal_tilt")
+    LaunchedEffect(Unit) { logoRevealed = true; delay(1050); showSplash = false }
+
+    LaunchedEffect(toastMessage) {
+        toastMessage?.let { msg ->
+            scope.launch {
+                snackbarHostState.showSnackbar(msg)
+                viewModel.clearToast()
+            }
+        }
+    }
+
+    val cartCount = cartItems.sumOf { item -> item.quantity }
+
+    val currentTab = when (currentScreen) {
+        is Screen.Home -> "home"
+        is Screen.Shop, is Screen.ProductDetail -> "shop"
+        is Screen.RepairBooking, is Screen.RepairTracking -> "repair"
+        is Screen.Cart, is Screen.Checkout, is Screen.OrderComplete -> "cart"
+        is Screen.Account -> "account"
+        else -> ""
+    }
+
+    Box(Modifier.fillMaxSize()) {
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            if (currentScreen !is Screen.OrderComplete) {
+                AppTopBar(
+                    isBangla = isBangla,
+                    isDarkMode = isDarkMode,
+                    onToggleLanguage = { viewModel.toggleLanguage() },
+                    onToggleTheme = { viewModel.toggleDarkMode() },
+                    onMenuClick = { viewModel.navigateTo(Screen.Menu) },
+                    onCartClick = { viewModel.navigateTo(Screen.Cart) },
+                    cartCount = cartCount
+                )
+            }
+        },
+        bottomBar = {
+            if (currentScreen !is Screen.OrderComplete && currentScreen !is Screen.Menu) {
+                AppBottomNavBar(
+                    currentTab = currentTab,
+                    onTabSelected = { tab ->
+                        when (tab) {
+                            "home" -> viewModel.navigateTo(Screen.Home)
+                            "shop" -> { viewModel.setCategory("All"); viewModel.navigateTo(Screen.Shop) }
+                            "repair" -> viewModel.navigateTo(Screen.RepairBooking)
+                            "cart" -> viewModel.navigateTo(Screen.Cart)
+                            "account" -> viewModel.navigateTo(Screen.Account)
+                        }
+                    },
+                    isBangla = isBangla
+                )
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { innerPadding ->
+        Box(modifier = Modifier.padding(innerPadding)) {
+            AnimatedContent(
+                targetState = currentScreen,
+                transitionSpec = {
+                    (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 14 }) togetherWith
+                        (fadeOut(tween(160)))
+                },
+                label = "app_screen_transition"
+            ) { screen ->
+            when (screen) {
+                is Screen.Home -> HomeScreen(
+                    wishlistIds = wishlistIds,
+                    isBangla = isBangla,
+                    products = products,
+                    onNavigate = { viewModel.navigateTo(it) },
+                    onToggleWishlist = { viewModel.toggleWishlist(it) },
+                    onSetCategory = { viewModel.setCategory(it) }
+                )
+                is Screen.Shop -> ShopScreen(
+                    selectedCategory = selectedCategory,
+                    wishlistIds = wishlistIds,
+                    isBangla = isBangla,
+                    products = products,
+                    onSetCategory = { viewModel.setCategory(it) },
+                    onNavigate = { viewModel.navigateTo(it) },
+                    onToggleWishlist = { viewModel.toggleWishlist(it) }
+                )
+                is Screen.ProductDetail -> ProductDetailScreen(
+                    product = screen.product,
+                    relatedProducts = products,
+                    wishlistIds = wishlistIds,
+                    isBangla = isBangla,
+                    onBack = { viewModel.goBack() },
+                    onAddToCart = { prod, qty, col -> viewModel.addToCart(prod, qty, col) },
+                    onToggleWishlist = { viewModel.toggleWishlist(it) },
+                    onNavigate = { viewModel.navigateTo(it) }
+                )
+                is Screen.RepairBooking -> RepairBookingScreen(
+                    isBangla = isBangla,
+                    onNavigate = { viewModel.navigateTo(it) },
+                    onCreateRepairOrder = { brand, model, cat, issue, desc, photo, mode, address, date, time, payment, cost ->
+                        viewModel.createRepairOrder(brand, model, cat, issue, desc, photo, mode, address, date, time, payment, cost)
+                    }
+                )
+                is Screen.RepairTracking -> RepairTrackingScreen(
+                    repairOrders = repairOrders,
+                    isBangla = isBangla,
+                    onNavigate = { viewModel.navigateTo(it) },
+                    onCancelBooking = { viewModel.cancelRepairOrder(it) }
+                )
+                is Screen.Cart -> CartScreen(
+                    cartItems = cartItems,
+                    couponDiscount = couponDiscount,
+                    isBangla = isBangla,
+                    onNavigate = { viewModel.navigateTo(it) },
+                    onUpdateQuantity = { id, delta -> viewModel.updateCartQuantity(id, delta) },
+                    onRemoveItem = { viewModel.removeFromCart(it) },
+                    onApplyCoupon = { viewModel.applyCoupon(it) }
+                )
+                is Screen.Checkout -> CheckoutScreen(
+                    cartItems = cartItems,
+                    couponDiscount = couponDiscount,
+                    isBangla = isBangla,
+                    onBack = { viewModel.goBack() },
+                    onPlaceOrder = { payment -> viewModel.placeOrder(payment) }
+                )
+                is Screen.OrderComplete -> OrderCompleteScreen(
+                    orderData = lastOrder,
+                    isBangla = isBangla,
+                    onNavigate = { viewModel.navigateTo(it) }
+                )
+                is Screen.Account -> AccountScreen(
+                    wishlistIds = wishlistIds,
+                    products = products,
+                    orderHistory = orderHistory,
+                    repairOrders = repairOrders,
+                    customerName = customerName,
+                    customerPhone = customerPhone,
+                    customerEmail = customerEmail,
+                    savedAddresses = savedAddresses,
+                    isBangla = isBangla,
+                    onNavigate = { viewModel.navigateTo(it) },
+                    onToggleWishlist = { viewModel.toggleWishlist(it) },
+                    onUpdateProfile = { name, phone, email -> viewModel.updateProfile(name, phone, email) },
+                    onAddAddress = { addr -> viewModel.addAddress(addr) },
+                    onSignOut = { viewModel.signOut() }
+                )
+                is Screen.Blog -> BlogScreen(
+                    isBangla = isBangla,
+                    onNavigate = { viewModel.navigateTo(it) }
+                )
+                is Screen.BlogPost -> BlogPostScreen(
+                    article = screen.article,
+                    isBangla = isBangla,
+                    onBack = { viewModel.goBack() },
+                    onNavigate = { viewModel.navigateTo(it) }
+                )
+                is Screen.Contact -> ContactScreen(
+                    isBangla = isBangla,
+                    onShowToast = { viewModel.showToast(it) }
+                )
+                is Screen.SignIn -> SignInScreen(
+                    isBangla = isBangla,
+                    onSignIn = { email, pass, remember, onResult ->
+                        viewModel.signIn(email, pass, remember, onSuccess = { onResult(null) }, onError = { onResult(it) })
+                    },
+                    onSignUp = { name, email, pass, phone, onResult ->
+                        viewModel.signUp(name, email, pass, phone, onSuccess = { onResult(null) }, onError = { onResult(it) })
+                    },
+                    onSendRegistrationOtp = { email, otp, onResult ->
+                        viewModel.sendRegistrationOtp(email, otp, onResult)
+                    },
+                    onForgotPassword = { email, onComplete ->
+                        viewModel.forgotPassword(email, onComplete)
+                    },
+                    onResendVerification = { email, pass, onComplete ->
+                        viewModel.resendVerificationEmail(email, pass, onComplete)
+                    },
+                    onShowToast = { viewModel.showToast(it) }
+                )
+                is Screen.Menu -> MenuScreen(
+                    isBangla = isBangla,
+                    onNavigate = { viewModel.navigateTo(it) }
+                )
+            }
+            }
+        }
+    }
+    AnimatedVisibility(visible = showSplash, enter = fadeIn(tween(180)), exit = fadeOut(tween(350))) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Surface(shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(88.dp)) {
+                    Image(
+                        painter = painterResource(com.example.R.drawable.mobile_support_icon_1797242517806),
+                        contentDescription = ShopInfo.SHOP_NAME,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = logoScale; scaleY = logoScale; rotationY = logoTilt }
+                    )
+                }
+                Spacer(Modifier.height(18.dp))
+                Text(ShopInfo.SHOP_NAME, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                Text(ShopInfo.TAGLINE, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(18.dp))
+                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+            }
+        }
+    }
+    }
+}

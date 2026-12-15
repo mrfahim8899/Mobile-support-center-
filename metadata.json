@@ -1,0 +1,8 @@
+{
+  "name": "Mobile Service Center",
+  "description": "Mobile Service Center — Your Trusted Mobile Solution. Mobile accessories and repair services.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
