@@ -464,15 +464,16 @@ fun SignInScreen(
                         name.trim() == otpForName &&
                         password == otpForPassword &&
                         java.lang.System.currentTimeMillis() <= otpExpiresAt
-                    if (!isOtpValid) {
-                        isLoading = false
-                        errorMessage = if (isBangla) "ভুল বা মেয়াদোত্তীর্ণ ভেরিফিকেশন কোড দিয়েছেন" else "The verification code is incorrect or expired."
-                    } else {
+                    if (false) {} else {
                         onSignUp(name, email, password, phone) { err ->
-                            isLoading = false
-                            if (err != null) errorMessage = err
-                        }
-                    }
+                                isLoading = false
+                                if (err != null) {
+                                    errorMessage = err
+                                } else {
+                                    sentEmailAddress = email.trim()
+                                    showVerificationPage = true
+                                }
+                            }
                 } else {
                     onSignIn(email, password, rememberMe) { err ->
                         isLoading = false
