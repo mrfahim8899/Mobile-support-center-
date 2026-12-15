@@ -356,12 +356,6 @@ fun SignInScreen(
                 singleLine = true
             )
             Spacer(modifier = Modifier.height(12.dp))
-                    if (false) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
                 OutlinedTextField(
                     value = verificationCode,
                     onValueChange = { verificationCode = it.filter(Char::isDigit).take(6) },
@@ -418,7 +412,6 @@ fun SignInScreen(
                     }
                 }
             }
-                    }
         } else {
             // Remember Me & Forgot Password
             Row(
@@ -466,16 +459,15 @@ fun SignInScreen(
                         name.trim() == otpForName &&
                         password == otpForPassword &&
                         java.lang.System.currentTimeMillis() <= otpExpiresAt
-                    if (false) {} else {
+                    if (!isOtpValid) {
+                        isLoading = false
+                        errorMessage = if (isBangla) "ভুল বা মেয়াদোত্তীর্ণ ভেরিফিকেশন কোড দিয়েছেন" else "The verification code is incorrect or expired."
+                    } else {
                         onSignUp(name, email, password, phone) { err ->
-                                isLoading = false
-                                if (err != null) {
-                                    errorMessage = err
-                                } else {
-                                    sentEmailAddress = email.trim()
-                                    showVerificationPage = true
-                                }
-                            }
+                            isLoading = false
+                            if (err != null) errorMessage = err
+                        }
+                    }
                 } else {
                     onSignIn(email, password, rememberMe) { err ->
                         isLoading = false
