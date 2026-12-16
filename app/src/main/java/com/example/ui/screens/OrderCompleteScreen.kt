@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -14,22 +13,32 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.model.Product
+import com.example.viewmodel.OrderCompletionData
 import com.example.viewmodel.Screen
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun OrderCompleteScreen(
-    orderData: Triple<Double, List<Product>, String>?,
+    orderData: OrderCompletionData?,
     isBangla: Boolean,
     onNavigate: (Screen) -> Unit
 ) {
-    val total = orderData?.first ?: 0.0
-    val payment = orderData?.third ?: "bKash"
+    val order = orderData
+    val total = order?.total ?: 0.0
+    val payment = order?.paymentMethod ?: "—"
+    val paymentStatus = order?.paymentStatus ?: "—"
+    val orderId = order?.orderId ?: "—"
+    val date = order?.createdAtMillis?.let {
+        SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(it))
+    } ?: "—"
+    val isCod = paymentStatus == "Unpaid - Cash on Delivery" ||
+        payment.contains("Cash on Delivery", ignoreCase = true) ||
+        payment.contains("ক্যাশ অন ডেলিভারি")
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(20.dp),
+        modifier = Modifier.fillMaxSize().padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -45,17 +54,17 @@ fun OrderCompleteScreen(
         Text(text = if (isBangla) "আপনার অর্ডার গ্রহণ করা হয়েছে" else "Your order has been received", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = if (payment.contains("Cash on Delivery", ignoreCase = true) || payment.contains("ক্যাশ অন ডেলিভারি")) {
-                if (isBangla) "পেমেন্ট ডেলিভারির সময় নেওয়া হবে।" else "Payment will be collected on delivery."
-            } else {
-                if (isBangla) "পেমেন্ট যাচাই বাকি আছে। Admin যাচাই না করা পর্যন্ত Paid হিসেবে গণ্য হবে না।" else "Payment is pending verification. It will not be marked Paid until an admin verifies it."
+            text = when {
+                isCod -> if (isBangla) "পেমেন্ট ডেলিভারির সময় নেওয়া হবে।" else "Payment will be collected on delivery."
+                paymentStatus == "Verified" -> if (isBangla) "আপনার পেমেন্ট যাচাই করা হয়েছে।" else "Your payment has been verified."
+                paymentStatus == "Rejected" -> if (isBangla) "পেমেন্ট যাচাই করা যায়নি। Admin-এর সঙ্গে যোগাযোগ করুন।" else "Payment could not be verified. Please contact the admin."
+                else -> if (isBangla) "পেমেন্ট যাচাই বাকি আছে। Admin যাচাই না করা পর্যন্ত Paid হিসেবে গণ্য হবে না।" else "Payment is pending verification. It will not be marked Paid until an admin verifies it."
             },
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium
         )
 
         Spacer(modifier = Modifier.height(24.dp))
-
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             shape = RoundedCornerShape(16.dp),
@@ -63,13 +72,13 @@ fun OrderCompleteScreen(
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (isBangla) "অর্ডার কোড" else "Order code", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("#0123_45678", fontWeight = FontWeight.Bold)
+                    Text(if (isBangla) "অর্ডার কোড" else "Order ID", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(orderId, fontWeight = FontWeight.Bold)
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(if (isBangla) "তারিখ" else "Date", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("December 14, 2026", fontWeight = FontWeight.Bold)
+                    Text(date, fontWeight = FontWeight.Bold)
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -81,17 +90,18 @@ fun OrderCompleteScreen(
                     Text(if (isBangla) "পেমেন্ট মাধ্যম" else "Payment Method", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(payment, fontWeight = FontWeight.Bold)
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(if (isBangla) "পেমেন্ট অবস্থা" else "Payment Status", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(paymentStatus, fontWeight = FontWeight.Bold)
+                }
             }
         }
 
         Spacer(modifier = Modifier.height(24.dp))
-
         Button(
             onClick = { onNavigate(Screen.Home) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .testTag("back_to_home_btn"),
+            modifier = Modifier.fillMaxWidth().height(52.dp).testTag("back_to_home_btn"),
             shape = RoundedCornerShape(10.dp)
         ) {
             Text(if (isBangla) "হোমে ফিরে যান" else "Back to Home", fontWeight = FontWeight.Bold)

@@ -7,30 +7,29 @@ service cloud.firestore {
       return signedIn() && request.auth.token.admin == true;
     }
 
+    function validCustomerPaymentSubmission() {
+      return !('paymentStatus' in request.resource.data) ||
+        (
+          request.resource.data.paymentMethod == 'Cash on Delivery' &&
+          request.resource.data.paymentStatus == 'Unpaid - Cash on Delivery' &&
+          request.resource.data.transactionId == ''
+        ) ||
+        (
+          request.resource.data.paymentMethod in ['bKash', 'Nagad'] &&
+          request.resource.data.paymentStatus == 'Pending verification' &&
+          request.resource.data.transactionId is string &&
+          request.resource.data.transactionId.size() > 0 &&
+          request.resource.data.transactionId.size() <= 100
+        );
+    }
+
     // Product catalogue is public to read; only trusted admin claims can write.
     match /products/{productId} {
       allow read: if true;
       allow create, update, delete: if admin();
     }
 
-    match /users/{userId} {
-      // Admins may view customer profile documents; customers retain ownership of writes.
-      allow read: if owner(userId) || admin();
-      allow create, update, delete: if owner(userId);
-
-      // Admins may inspect repair bookings, but cannot modify customer-owned records.
-      match /repairOrders/{repairId} {
-        allow read: if owner(userId) || admin();
-      }
-
-      // Keep all other user subcollections private to their owner.
-      match /{document=**} {
-        allow read, write: if owner(userId);
-      }
-    }
-
-    // Publicly readable feedback; authenticated customers may create their own records.
-    // Existing feedback is immutable for customers and can only be moderated by admins.
+    // Product feedback: public read, owner create, admin moderation.
     match /products/{productId}/reviews/{reviewId} {
       allow read: if true;
       allow create: if signedIn() &&
@@ -51,26 +50,45 @@ service cloud.firestore {
       allow update, delete: if admin();
     }
 
-    // Customer-created wallet payments must remain pending until a trusted admin verifies them.
-    // Older app versions may omit paymentStatus; they cannot update an order after creation.
-    function validCustomerPaymentSubmission() {
-      return !('paymentStatus' in request.resource.data) ||
-        (
-          request.resource.data.paymentMethod == 'Cash on Delivery' &&
-          request.resource.data.paymentStatus == 'Unpaid - Cash on Delivery' &&
-          request.resource.data.transactionId == ''
-        ) ||
-        (
-          request.resource.data.paymentMethod in ['bKash', 'Nagad'] &&
-          request.resource.data.paymentStatus == 'Pending verification' &&
-          request.resource.data.transactionId is string &&
-          request.resource.data.transactionId.size() > 0 &&
-          request.resource.data.transactionId.size() <= 100
-        );
+    // Customer profile and address fields live on users/{userId}.
+    match /users/{userId} {
+      allow read: if owner(userId) || admin();
+      allow create, update, delete: if owner(userId);
+
+      match /cartItems/{itemId} {
+        allow read, write: if owner(userId);
+      }
+
+      match /repairOrders/{repairId} {
+        allow read: if owner(userId) || admin();
+        allow create: if owner(userId);
+        allow update, delete: if owner(userId) || admin();
+      }
+
+      // The mirrored order is readable by its owner/admin, but customers cannot
+      // modify payment verification fields in either order copy.
+      match /orders/{orderId} {
+        allow create: if owner(userId) &&
+          request.resource.data.userId == userId &&
+          validCustomerPaymentSubmission();
+        allow read: if owner(userId) || admin();
+        allow update, delete: if admin();
+      }
     }
 
-    // Customers can create their own orders and read them; only admins can change
-    // order/payment status or delete an order.
+    // Collection-group queries used by the Admin Panel.
+    match /{path=**}/repairOrders/{repairId} {
+      allow read: if admin();
+    }
+    match /{path=**}/reviews/{reviewId} {
+      allow read: if admin();
+      allow update, delete: if admin();
+    }
+    match /{path=**}/questions/{questionId} {
+      allow read: if admin();
+      allow update, delete: if admin();
+    }
+
     match /orders/{orderId} {
       allow create: if signedIn() &&
         request.resource.data.userId == request.auth.uid &&
