@@ -12,6 +12,7 @@ import androidx.lifecycle.AndroidViewModel
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.ListenerRegistration
 import com.example.data.DataSource
 import com.example.model.Article
 import com.example.model.CartItem
@@ -141,6 +142,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ))
     val products: StateFlow<List<Product>> = _products.asStateFlow()
 
+    private val _productReviews = MutableStateFlow<List<Map<String, Any>>>(emptyList())
+    val productReviews: StateFlow<List<Map<String, Any>>> = _productReviews.asStateFlow()
+    private val _productQuestions = MutableStateFlow<List<Map<String, Any>>>(emptyList())
+    val productQuestions: StateFlow<List<Map<String, Any>>> = _productQuestions.asStateFlow()
+    private var reviewsListener: ListenerRegistration? = null
+    private var questionsListener: ListenerRegistration? = null
+
     private val _cartItems = MutableStateFlow<List<CartItem>>(emptyList())
     val cartItems: StateFlow<List<CartItem>> = _cartItems.asStateFlow()
 
@@ -207,13 +215,79 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         rating = (doc.getDouble("rating") ?: 4.8).toFloat(),
                         reviewsCount = (doc.getLong("reviewsCount") ?: 0L).toInt(),
                         type = doc.getString("type") ?: "bud",
-                        imageUrl = doc.getString("imageUrl") ?: ""
+                        imageUrl = doc.getString("imageUrl") ?: "",
+                        brand = doc.getString("brand") ?: "",
+                        modelSku = doc.getString("modelSku") ?: doc.getString("sku") ?: "",
+                        warranty = doc.getString("warranty") ?: "",
+                        specifications = (doc.get("specifications") as? Map<*, *>)
+                            ?.mapNotNull { (key, value) ->
+                                val specKey = key as? String
+                                val specValue = value?.toString()
+                                if (specKey.isNullOrBlank() || specValue.isNullOrBlank()) null else specKey to specValue
+                            }?.toMap() ?: emptyMap()
                     )
                 }.getOrNull()
             }
             if (loaded.isNotEmpty()) _products.value = loaded
             auth.currentUser?.uid?.let { loadUserData(it) }
         }.addOnFailureListener { showToast(it.localizedMessage ?: "Products could not be loaded") }
+    }
+
+    fun loadProductFeedback(productId: Int) {
+        reviewsListener?.remove()
+        questionsListener?.remove()
+        _productReviews.value = emptyList()
+        _productQuestions.value = emptyList()
+        val productRef = db.collection("products").document(productId.toString())
+        reviewsListener = productRef.collection("reviews")
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    showToast(error.localizedMessage ?: "Reviews could not be loaded")
+                    return@addSnapshotListener
+                }
+                _productReviews.value = snapshot?.documents?.mapNotNull { doc ->
+                    val message = doc.getString("message") ?: return@mapNotNull null
+                    mapOf("message" to message, "userName" to (doc.getString("userName") ?: "Customer"),
+                        "createdAt" to (doc.getTimestamp("createdAt")?.toDate()?.toString() ?: ""))
+                } ?: emptyList()
+            }
+        questionsListener = productRef.collection("questions")
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    showToast(error.localizedMessage ?: "Questions could not be loaded")
+                    return@addSnapshotListener
+                }
+                _productQuestions.value = snapshot?.documents?.mapNotNull { doc ->
+                    val message = doc.getString("message") ?: return@mapNotNull null
+                    mapOf("message" to message, "userName" to (doc.getString("userName") ?: "Customer"),
+                        "createdAt" to (doc.getTimestamp("createdAt")?.toDate()?.toString() ?: ""))
+                } ?: emptyList()
+            }
+    }
+
+    fun submitProductFeedback(productId: Int, type: String, message: String) {
+        val user = auth.currentUser
+            ?: return showToast(if (_isBangla.value) "প্রথমে লগইন করুন" else "Please sign in first")
+        val collection = when (type) {
+            "review" -> "reviews"
+            "question" -> "questions"
+            else -> return
+        }
+        val cleanMessage = message.trim()
+        if (cleanMessage.isBlank()) return
+        val payload = mapOf(
+            "productId" to productId,
+            "userId" to user.uid,
+            "userName" to (user.displayName ?: user.email?.substringBefore("@") ?: "Customer"),
+            "userEmail" to (user.email ?: ""),
+            "message" to cleanMessage,
+            "createdAt" to FieldValue.serverTimestamp()
+        )
+        db.collection("products").document(productId.toString()).collection(collection).add(payload)
+            .addOnSuccessListener { showToast(if (_isBangla.value) "সফলভাবে Firestore-এ সংরক্ষিত হয়েছে" else "Your ${type} was saved") }
+            .addOnFailureListener { showToast(it.localizedMessage ?: if (_isBangla.value) "সংরক্ষণ করা যায়নি" else "Could not save ${type}") }
     }
 
     fun navigateTo(screen: Screen) {
@@ -659,6 +733,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }.getOrNull()
             }
         }
+    }
+
+    override fun onCleared() {
+        reviewsListener?.remove()
+        questionsListener?.remove()
+        super.onCleared()
     }
 
     private fun RepairOrder.toFirestoreMap(): Map<String, Any?> = mapOf(
