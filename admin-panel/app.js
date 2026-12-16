@@ -2,8 +2,8 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {getFirestore,collection,doc,onSnapshot,setDoc,updateDoc,deleteDoc,collectionGroup,query,serverTimestamp,deleteField,writeBatch} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import {getStorage,ref,uploadBytes,getDownloadURL,deleteObject} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-storage.js";
-const config={apiKey:"AIzaSyDLMfJjAVgoBHBPy68CDRH0ag-U_BdfGvU",authDomain:"gen-lang-client-0403862543.firebaseapp.com",projectId:"gen-lang-client-0403862543",storageBucket:"gen-lang-client-0403862543.firebasestorage.app",messagingSenderId:"335711932036",appId:"1:335711932036:web:12d10f0b19d895a3497cd1"};
-const DATABASE_ID="ai-studio-android-remixrem-b3dd7d0d-c03d-4f9e-97a4-96d9ffbe7aa2",app=initializeApp(config),auth=getAuth(app);
+const sharedConfig=await fetch("../firebase-config.json").then(r=>{if(!r.ok)throw new Error("Shared Firebase config could not be loaded.");return r.json();});
+const config=sharedConfig.firebaseConfig,DATABASE_ID=sharedConfig.firestoreDatabaseId,app=initializeApp(config),auth=getAuth(app);
 // Named Firestore Web SDK overload is currently Public Preview; see README before production use.
 const db=getFirestore(app,DATABASE_ID),storage=getStorage(app),$=id=>document.getElementById(id);
 const state={user:null,products:[],orders:[],customers:[],repairs:[],reviews:[],questions:[],unsubs:[],imageUrl:"",lang:localStorage.getItem("msc-lang")||"en",theme:localStorage.getItem("msc-theme")||"dark"};
