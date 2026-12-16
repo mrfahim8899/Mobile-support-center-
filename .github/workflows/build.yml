@@ -1,6 +1,8 @@
 name: Build and Validate Mobile Service Center
 on:
   workflow_dispatch:
+  push:
+    branches: [feature/firebase-admin-integration-audit-fixes]
   pull_request:
     branches: [main]
     paths:
