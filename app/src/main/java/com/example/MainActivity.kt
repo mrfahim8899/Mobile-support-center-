@@ -76,6 +76,8 @@ fun MainApp(viewModel: MainViewModel) {
     val wishlistIds by viewModel.wishlistIds.collectAsStateWithLifecycle()
     val repairOrders by viewModel.repairOrders.collectAsStateWithLifecycle()
     val products by viewModel.products.collectAsStateWithLifecycle()
+    val productReviews by viewModel.productReviews.collectAsStateWithLifecycle()
+    val productQuestions by viewModel.productQuestions.collectAsStateWithLifecycle()
     val orderHistory by viewModel.orderHistory.collectAsStateWithLifecycle()
     val couponDiscount by viewModel.couponDiscount.collectAsStateWithLifecycle()
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
@@ -196,7 +198,11 @@ fun MainApp(viewModel: MainViewModel) {
                     onBack = { viewModel.goBack() },
                     onAddToCart = { prod, qty, col -> viewModel.addToCart(prod, qty, col) },
                     onToggleWishlist = { viewModel.toggleWishlist(it) },
-                    onNavigate = { viewModel.navigateTo(it) }
+                    onNavigate = { viewModel.navigateTo(it) },
+                    reviews = productReviews,
+                    questions = productQuestions,
+                    onLoadFeedback = { viewModel.loadProductFeedback(it) },
+                    onSubmitFeedback = { id, type, message -> viewModel.submitProductFeedback(id, type, message) }
                 )
                 is Screen.RepairBooking -> RepairBookingScreen(
                     isBangla = isBangla,
