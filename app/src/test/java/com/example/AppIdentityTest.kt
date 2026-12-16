@@ -9,7 +9,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+// API 35 is used here because this is a resource-name test, and it avoids
+// depending on preview/minor SDK levels from the compile SDK configuration.
+@Config(sdk = [35])
 class AppIdentityTest {
 
   @Test
