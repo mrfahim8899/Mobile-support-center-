@@ -14,6 +14,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -27,7 +29,7 @@ fun CheckoutScreen(
     couponDiscount: Double,
     isBangla: Boolean,
     onBack: () -> Unit,
-    onPlaceOrder: (String) -> Unit
+    onPlaceOrder: (String, String?) -> Unit
 ) {
     var firstName by remember { mutableStateOf("") }
     var lastName by remember { mutableStateOf("") }
@@ -43,11 +45,17 @@ fun CheckoutScreen(
     val total = subtotal * (1.0 - couponDiscount)
 
     val scrollState = rememberScrollState()
+    val clipboardManager = LocalClipboardManager.current
 
     val paymentMethods = if (isBangla) {
-        listOf("বিকাশ (bKash) — ${ShopInfo.BKASH}", "নগদ (Nagad) — ${ShopInfo.NAGAD}", "ক্যাশ অন ডেলিভারি (COD)")
+        listOf("বিকাশ (bKash)", "নগদ (Nagad)", "ক্যাশ অন ডেলিভারি (COD)")
     } else {
-        listOf("bKash — ${ShopInfo.BKASH}", "Nagad — ${ShopInfo.NAGAD}", "Cash on Delivery (COD)")
+        listOf("bKash", "Nagad", "Cash on Delivery (COD)")
+    }
+    val paymentNumber = when (paymentMethodIndex) {
+        0 -> ShopInfo.BKASH
+        1 -> ShopInfo.NAGAD
+        else -> ""
     }
 
     Column(
@@ -219,11 +227,33 @@ fun CheckoutScreen(
                     }
                 }
                 if (paymentMethodIndex < 2) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        if (isBangla) "এই নম্বরে পেমেন্ট করুন" else "Send payment to this number",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(paymentNumber, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        TextButton(onClick = {
+                            clipboardManager.setText(AnnotatedString(paymentNumber))
+                        }) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null)
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (isBangla) "কপি করুন" else "Copy number")
+                        }
+                    }
                     OutlinedTextField(
                         value = transactionId,
-                        onValueChange = { transactionId = it },
-                        label = { Text(if (isBangla) "ট্রানজাকশন আইডি (TrxID)" else "Transaction ID (TrxID)") },
+                        onValueChange = { transactionId = it.take(100) },
+                        label = { Text(if (isBangla) "আপনার Transaction ID (TrxID)" else "Your Transaction ID (TrxID)") },
+                        supportingText = {
+                            Text(if (isBangla) "পেমেন্ট সম্পন্ন করে TrxID লিখুন। Admin যাচাই না করা পর্যন্ত পেমেন্ট Pending থাকবে।" else "Enter the TrxID after paying. Payment remains pending until the admin verifies it.")
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(8.dp),
                         singleLine = true
@@ -236,18 +266,26 @@ fun CheckoutScreen(
 
         Button(
             onClick = {
-                val paymentDetails = if (paymentMethodIndex < 2 && transactionId.isNotBlank()) {
-                    "${paymentMethods[paymentMethodIndex]} | TrxID: ${transactionId.trim()}"
-                } else paymentMethods[paymentMethodIndex]
-                onPlaceOrder(paymentDetails)
+                val isWalletPayment = paymentMethodIndex < 2
+                if (isWalletPayment && transactionId.isBlank()) {
+                    // The button remains disabled until a transaction reference is entered.
+                } else {
+                    val method = when (paymentMethodIndex) {
+                        0 -> "bKash"
+                        1 -> "Nagad"
+                        else -> "Cash on Delivery"
+                    }
+                    onPlaceOrder(method, if (isWalletPayment) transactionId.trim() else null)
+                }
             },
+            enabled = paymentMethodIndex == 2 || transactionId.isNotBlank(),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
                 .testTag("place_order_btn"),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Text(if (isBangla) "অর্ডার কনফার্ম করুন - ৳${total.toInt()}" else "Place Order - ৳${String.format(java.util.Locale.US, "%.2f", total)}", fontWeight = FontWeight.Bold)
+            Text(if (isBangla) "অর্ডার জমা দিন - ৳${total.toInt()}" else "Submit Order - ৳${String.format(java.util.Locale.US, "%.2f", total)}", fontWeight = FontWeight.Bold)
         }
     }
 }
