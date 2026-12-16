@@ -31,6 +31,20 @@ jobs:
         run: node --input-type=module --check < admin-panel/app.js
       - name: Validate Admin Panel HTML parsing
         run: python -c "from html.parser import HTMLParser; HTMLParser().feed(open('admin-panel/index.html', encoding='utf-8').read()); print('HTML parser: PASS')"
+      - name: Verify shared Firebase configuration
+        run: |
+          python - <<'PY'
+          import json
+          import xml.etree.ElementTree as ET
+          config = json.load(open("firebase-config.json", encoding="utf-8"))
+          firebase = json.load(open("firebase.json", encoding="utf-8"))
+          xml = ET.parse("app/src/main/res/values/firebase_applet_config.xml")
+          android_db = xml.find(".//string[@name='firestore_database_id']").text.strip()
+          assert config["firebaseConfig"]["projectId"] == config["projectId"]
+          assert firebase["firestore"][0]["database"] == config["firestoreDatabaseId"]
+          assert android_db == config["firestoreDatabaseId"]
+          print("Shared Firebase configuration: PASS")
+          PY
       - name: Validate Firebase Security Rules in emulators
         run: |
           npm install --global firebase-tools
