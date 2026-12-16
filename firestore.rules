@@ -14,7 +14,16 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow read, create, update, delete: if owner(userId);
+      // Admins may view customer profile documents; customers retain ownership of writes.
+      allow read: if owner(userId) || admin();
+      allow create, update, delete: if owner(userId);
+
+      // Admins may inspect repair bookings, but cannot modify customer-owned records.
+      match /repairOrders/{repairId} {
+        allow read: if owner(userId) || admin();
+      }
+
+      // Keep all other user subcollections private to their owner.
       match /{document=**} {
         allow read, write: if owner(userId);
       }
