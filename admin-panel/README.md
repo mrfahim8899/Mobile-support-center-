@@ -2,7 +2,10 @@
 
 This directory is a standalone browser application and does not replace or modify the Android customer app UI.
 
-## Shared Firebase configuration\nThe canonical project/database values live in the repository-root `firebase-config.json`. The Android resource and Firebase CLI configuration mirror its database ID; the PR CI checks that these values stay in sync.\n\n## Firebase target
+## Shared Firebase configuration
+The canonical project/database values live in the repository-root `firebase-config.json`. The Android resource and Firebase CLI configuration mirror its database ID; the PR CI checks that these values stay in sync.
+
+## Firebase target
 - Project: `gen-lang-client-0403862543`
 - Named Firestore database: `ai-studio-android-remixrem-b3dd7d0d-c03d-4f9e-97a4-96d9ffbe7aa2`
 - Storage bucket: `gen-lang-client-0403862543.firebasestorage.app`
