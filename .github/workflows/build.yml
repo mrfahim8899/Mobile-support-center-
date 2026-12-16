@@ -1,8 +1,8 @@
 name: Build and Validate Mobile Service Center
-on:
+'on':
   workflow_dispatch:
   push:
-    branches: [feature/firebase-admin-integration-audit-fixes]
+    branches: ["**"]
   pull_request:
     branches: [main]
     paths:
@@ -13,8 +13,11 @@ on:
       - "firebase.json"
       - "firestore.rules"
       - "storage.rules"
+      - "firebase-config.json"
       - "admin-panel/**"
       - ".github/workflows/build.yml"
+permissions:
+  contents: read
 jobs:
   validate-and-build:
     runs-on: ubuntu-latest
@@ -30,25 +33,34 @@ jobs:
       - name: Check Admin Panel JavaScript syntax
         run: node --input-type=module --check < admin-panel/app.js
       - name: Validate Admin Panel HTML parsing
-        run: python -c "from html.parser import HTMLParser; HTMLParser().feed(open('admin-panel/index.html', encoding='utf-8').read()); print('HTML parser: PASS')"
+        run: |
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          parser = HTMLParser()
+          parser.feed(Path("admin-panel/index.html").read_text(encoding="utf-8"))
+          print("HTML parser: PASS")
+          PY
       - name: Verify shared Firebase configuration
         run: |
           python - <<'PY'
           import json
           import xml.etree.ElementTree as ET
-          config = json.load(open("firebase-config.json", encoding="utf-8"))
-          firebase = json.load(open("firebase.json", encoding="utf-8"))
+          config = json.loads(open("firebase-config.json", encoding="utf-8").read())
+          firebase = json.loads(open("firebase.json", encoding="utf-8").read())
           xml = ET.parse("app/src/main/res/values/firebase_applet_config.xml")
           android_db = xml.find(".//string[@name='firestore_database_id']").text.strip()
           assert config["firebaseConfig"]["projectId"] == config["projectId"]
-          assert firebase["firestore"][0]["database"] == config["firestoreDatabaseId"]
+          assert config["firebaseConfig"]["storageBucket"] == config["storageBucket"]
+          assert any(db["database"] == config["firestoreDatabaseId"] for db in firebase["firestore"])
           assert android_db == config["firestoreDatabaseId"]
+          assert firebase["storage"]["rules"] == "storage.rules"
           print("Shared Firebase configuration: PASS")
           PY
-      - name: Validate Firebase Security Rules in emulators
+      - name: Start Firebase emulators and load configured rules
         run: |
           npm install --global firebase-tools
-          firebase emulators:exec --only firestore,storage --project demo-mobile-service-center "echo Firebase rules loaded"
+          firebase emulators:exec --only firestore,storage --project demo-mobile-service-center "echo Firestore and Storage emulators started with repository rules"
       - name: Run Android unit tests and build debug APK
         run: chmod +x gradlew && ./gradlew testDebugUnitTest assembleDebug
       - uses: actions/upload-artifact@v4
