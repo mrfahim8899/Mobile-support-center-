@@ -72,22 +72,6 @@ service cloud.firestore {
       allow update, delete: if admin();
     }
 
-    function validCustomerPaymentSubmission() {
-      return !('paymentStatus' in request.resource.data) ||
-        (
-          request.resource.data.paymentMethod == 'Cash on Delivery' &&
-          request.resource.data.paymentStatus == 'Unpaid - Cash on Delivery' &&
-          request.resource.data.transactionId == ''
-        ) ||
-        (
-          request.resource.data.paymentMethod in ['bKash', 'Nagad'] &&
-          request.resource.data.paymentStatus == 'Pending verification' &&
-          request.resource.data.transactionId is string &&
-          request.resource.data.transactionId.size() > 0 &&
-          request.resource.data.transactionId.size() <= 100
-        );
-    }
-
     match /orders/{orderId} {
       allow create: if signedIn() &&
         request.resource.data.userId == request.auth.uid &&
