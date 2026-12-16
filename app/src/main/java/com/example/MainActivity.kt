@@ -231,7 +231,7 @@ fun MainApp(viewModel: MainViewModel) {
                     couponDiscount = couponDiscount,
                     isBangla = isBangla,
                     onBack = { viewModel.goBack() },
-                    onPlaceOrder = { payment -> viewModel.placeOrder(payment) }
+                    onPlaceOrder = { payment, transactionId -> viewModel.placeOrder(payment, transactionId) }
                 )
                 is Screen.OrderComplete -> OrderCompleteScreen(
                     orderData = lastOrder,

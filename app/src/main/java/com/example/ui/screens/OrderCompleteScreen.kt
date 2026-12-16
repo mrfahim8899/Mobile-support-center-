@@ -42,8 +42,18 @@ fun OrderCompleteScreen(
         Spacer(modifier = Modifier.height(16.dp))
         Text(text = if (isBangla) "ধন্যবাদ! 🎉" else "Thank you! 🎉", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(modifier = Modifier.height(4.dp))
-        Text(text = if (isBangla) "আপনার অর্ডার সফলভাবে গ্রহণ করা হয়েছে" else "Your order has been received", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        
+        Text(text = if (isBangla) "আপনার অর্ডার গ্রহণ করা হয়েছে" else "Your order has been received", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = if (payment.contains("Cash on Delivery", ignoreCase = true) || payment.contains("ক্যাশ অন ডেলিভারি")) {
+                if (isBangla) "পেমেন্ট ডেলিভারির সময় নেওয়া হবে।" else "Payment will be collected on delivery."
+            } else {
+                if (isBangla) "পেমেন্ট যাচাই বাকি আছে। Admin যাচাই না করা পর্যন্ত Paid হিসেবে গণ্য হবে না।" else "Payment is pending verification. It will not be marked Paid until an admin verifies it."
+            },
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium
+        )
+
         Spacer(modifier = Modifier.height(24.dp))
 
         Card(
