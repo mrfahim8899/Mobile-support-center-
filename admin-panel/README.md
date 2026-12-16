@@ -29,7 +29,7 @@ The Firebase JavaScript API `getFirestore(app, databaseId)` is currently documen
 - Realtime listeners, manual refresh, responsive glass UI, Bengali/English labels and browser-local appearance settings.
 
 ## Current limitations
-- Customer profiles and repair bookings are currently displayed read-only.
+- Customer profiles are read-only; admins can update repair booking status.
 - Payment verification remains manual; a Transaction ID alone is not proof of payment.
 - No Firebase rules deployment is performed by this repository change.
 - Live Firebase integration and browser/device end-to-end tests are not yet verified.
