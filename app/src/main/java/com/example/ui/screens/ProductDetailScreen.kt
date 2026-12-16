@@ -28,15 +28,16 @@ import com.example.viewmodel.Screen
 fun ProductDetailScreen(
     product: Product, relatedProducts: List<Product>, wishlistIds: Set<Int>,
     isBangla: Boolean, onBack: () -> Unit, onAddToCart: (Product, Int, String) -> Unit,
-    onToggleWishlist: (Int) -> Unit, onNavigate: (Screen) -> Unit
+    onToggleWishlist: (Int) -> Unit, onNavigate: (Screen) -> Unit,
+    reviews: List<Map<String, Any>>, questions: List<Map<String, Any>>,
+    onLoadFeedback: (Int) -> Unit, onSubmitFeedback: (Int, String, String) -> Unit
 ) {
     val ctx = LocalContext.current
     var qty by remember { mutableStateOf(1) }
     var tab by remember { mutableStateOf(0) }
     var dlg by remember { mutableStateOf("") }
     var txt by remember { mutableStateOf("") }
-    val revs = remember { mutableStateListOf<String>() }
-    val ques = remember { mutableStateListOf<String>() }
+    LaunchedEffect(product.id) { onLoadFeedback(product.id) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
         TextButton(onClick = onBack, modifier = Modifier.padding(12.dp, 4.dp)) {
@@ -51,7 +52,7 @@ fun ProductDetailScreen(
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     repeat(5) { Icon(Icons.Filled.Star, null, tint = Color(0xFFFFB800), modifier = Modifier.size(15.dp)) }
-                    Spacer(Modifier.width(6.dp)); Text("${product.rating} (${product.reviewsCount + revs.size})", fontSize = 12.sp)
+                    Spacer(Modifier.width(6.dp)); Text("${product.rating} (${product.reviewsCount + reviews.size})", fontSize = 12.sp)
                 }
                 OutlinedButton(onClick = {
                     val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "${product.name} - ৳${product.price.toInt()} | Mobile Support Centre") }
@@ -115,19 +116,43 @@ fun ProductDetailScreen(
             when (tab) {
                 0 -> Surface(shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
-                        Text("Category: ${product.category}", fontSize = 13.sp); Divider(Modifier.padding(vertical = 6.dp))
-                        Text("Model / SKU: MSC-${product.id}", fontSize = 13.sp); Divider(Modifier.padding(vertical = 6.dp))
-                        Text("Warranty: 12 Months Official", fontSize = 13.sp)
+                        if (product.brand.isNotBlank()) {
+                            Text("Brand: ${product.brand}", fontSize = 13.sp)
+                            Divider(Modifier.padding(vertical = 6.dp))
+                        }
+                        Text("Category: ${product.category}", fontSize = 13.sp)
+                        Divider(Modifier.padding(vertical = 6.dp))
+                        Text("Model / SKU: ${product.modelSku.ifBlank { "MSC-${product.id}" }}", fontSize = 13.sp)
+                        if (product.warranty.isNotBlank()) {
+                            Divider(Modifier.padding(vertical = 6.dp))
+                            Text("Warranty: ${product.warranty}", fontSize = 13.sp)
+                        }
+                        product.specifications.forEach { (label, value) ->
+                            Divider(Modifier.padding(vertical = 6.dp))
+                            Text("$label: $value", fontSize = 13.sp)
+                        }
                     }
                 }
                 1 -> Text(product.description, fontSize = 14.sp, lineHeight = 20.sp)
                 2 -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(onClick = { dlg = "rev" }) { Text(if (isBangla) "রিভিউ লিখুন" else "Write a Review") }
-                    revs.forEach { Text("★ $it", Modifier.padding(top = 6.dp), fontSize = 13.sp) }
+                    if (reviews.isEmpty()) Text(if (isBangla) "এখনো কোনো রিভিউ নেই" else "No reviews yet", modifier = Modifier.padding(top = 8.dp), fontSize = 13.sp)
+                    reviews.forEach { review ->
+                        Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                            Text("★ ${review["userName"] ?: "Customer"}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(review["message"]?.toString().orEmpty(), fontSize = 13.sp)
+                        }
+                    }
                 }
                 3 -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(onClick = { dlg = "que" }) { Text(if (isBangla) "প্রশ্ন করুন" else "Ask a Question") }
-                    ques.forEach { Text("Q: $it", Modifier.padding(top = 6.dp), fontSize = 13.sp) }
+                    if (questions.isEmpty()) Text(if (isBangla) "এখনো কোনো প্রশ্ন নেই" else "No questions yet", modifier = Modifier.padding(top = 8.dp), fontSize = 13.sp)
+                    questions.forEach { question ->
+                        Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                            Text("Q: ${question["userName"] ?: "Customer"}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(question["message"]?.toString().orEmpty(), fontSize = 13.sp)
+                        }
+                    }
                 }
             }
         }
@@ -142,7 +167,13 @@ fun ProductDetailScreen(
     if (dlg.isNotEmpty()) {
         AlertDialog(onDismissRequest = { dlg = "" }, title = { Text(if (dlg == "rev") "Write a Review" else "Ask a Question") },
             text = { OutlinedTextField(txt, { txt = it }, modifier = Modifier.fillMaxWidth()) },
-            confirmButton = { Button(onClick = { if (txt.isNotBlank()) { if (dlg == "rev") revs.add(txt.trim()) else ques.add(txt.trim()); txt = ""; dlg = "" } }) { Text("Submit") } },
+            confirmButton = { Button(onClick = {
+                if (txt.isNotBlank()) {
+                    onSubmitFeedback(product.id, if (dlg == "rev") "review" else "question", txt.trim())
+                    txt = ""
+                    dlg = ""
+                }
+            }) { Text("Submit") } },
             dismissButton = { TextButton(onClick = { dlg = "" }) { Text("Cancel") } })
     }
 }

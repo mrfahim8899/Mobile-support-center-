@@ -20,6 +20,28 @@ service cloud.firestore {
       }
     }
 
+    // Publicly readable feedback; authenticated customers may create their own records.
+    // Existing feedback is immutable for customers and can only be moderated by admins.
+    match /products/{productId}/reviews/{reviewId} {
+      allow read: if true;
+      allow create: if signedIn() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() > 0 &&
+        request.resource.data.message.size() <= 3000;
+      allow update, delete: if admin();
+    }
+
+    match /products/{productId}/questions/{questionId} {
+      allow read: if true;
+      allow create: if signedIn() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() > 0 &&
+        request.resource.data.message.size() <= 3000;
+      allow update, delete: if admin();
+    }
+
     // Orders are private to their owner; admin access is claim-controlled.
     match /orders/{orderId} {
       allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
