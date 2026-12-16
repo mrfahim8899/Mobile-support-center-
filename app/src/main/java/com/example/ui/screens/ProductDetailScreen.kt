@@ -52,7 +52,7 @@ fun ProductDetailScreen(
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     repeat(5) { Icon(Icons.Filled.Star, null, tint = Color(0xFFFFB800), modifier = Modifier.size(15.dp)) }
-                    Spacer(Modifier.width(6.dp)); Text("${product.rating} (${product.reviewsCount + revs.size})", fontSize = 12.sp)
+                    Spacer(Modifier.width(6.dp)); Text("${product.rating} (${product.reviewsCount + reviews.size})", fontSize = 12.sp)
                 }
                 OutlinedButton(onClick = {
                     val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "${product.name} - ৳${product.price.toInt()} | Mobile Support Centre") }
