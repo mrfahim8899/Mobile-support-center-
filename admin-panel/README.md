@@ -1,9 +1,9 @@
 # Mobile Service Center — Separate Browser Admin Panel
 
-This directory is a standalone browser application and does not replace or modify the Android customer app UI.
+This directory is a standalone browser application. It does not replace or rebuild the Android customer app.
 
 ## Shared Firebase configuration
-The canonical project/database values live in the repository-root `firebase-config.json`. The Android resource and Firebase CLI configuration mirror its database ID; the PR CI checks that these values stay in sync.
+The canonical project and database values live in the repository-root `firebase-config.json`. The Android resource and Firebase CLI configuration use the same named Firestore database ID.
 
 ## Firebase target
 - Project: `gen-lang-client-0403862543`
@@ -11,25 +11,33 @@ The canonical project/database values live in the repository-root `firebase-conf
 - Storage bucket: `gen-lang-client-0403862543.firebasestorage.app`
 
 ## Important production limitation
-The Firebase JavaScript API `getFirestore(app, databaseId)` is currently documented as **Public Preview** and Firebase explicitly says not to use it in production. This panel uses the requested API for integration testing only. Do not publish it for real customer data until Firebase changes that status or the web data layer is migrated to a supported server/REST integration.
+The Firebase JavaScript API `getFirestore(app, databaseId)` is documented as **Public Preview**. Firebase says not to use it in production. The current panel uses it to target the requested named database, but must not be exposed to real customer data in production until the web data layer is migrated to a supported stable server-side integration or Firebase changes the API status.
 
-## Setup
-1. Serve this directory from a local web server; do not open via `file://`.
-2. Add the web app domain to Firebase Authentication authorized domains.
-3. Enable Email/Password sign-in and create an admin user.
-4. Set custom claim `admin: true` from a trusted server using Firebase Admin SDK. Never set claims in browser code.
-5. Do not put service-account keys, passwords or private credentials in this repository.
-6. Deploy Firestore/Storage rules only after review and explicit owner approval.
+## Run locally
+Run the server from the **repository root**, not from inside this directory, so the panel can load the shared root-level config file:
+
+```bash
+python3 -m http.server 8000
+``
+
+Then open `http://localhost:8000/admin-panel/`. Do not open the HTML file with `file://`.
+
+## Firebase setup
+1. Add the admin panel's hosted domain to Firebase Authentication authorized domains.
+2. Enable Email/Password sign-in and create the admin user.
+3. Set custom claim `admin: true` using a trusted server with Firebase Admin SDK. Never set claims in browser code.
+4. Never commit service-account keys, passwords, or private credentials.
+5. Firestore and Storage rules are not deployed by this project change. Deployment requires explicit owner approval because it overwrites the rules currently active in Firebase.
 
 ## Included
 - Claim-gated email/password sign-in.
-- Product add/edit/delete and Storage image upload using the documented Product Schema fields.
-- Orders list, Transaction ID display, manual Verified/Rejected payment workflow and order status updates.
-- Customer profile view, repair booking view, reviews/questions moderation.
-- Realtime listeners, manual refresh, responsive glass UI, Bengali/English labels and browser-local appearance settings.
+- Product add/edit/delete and Storage image upload using `ADMIN_PRODUCT_SCHEMA.md`.
+- Orders, transaction IDs, manual payment verification/rejection, and order status updates.
+- Customer profile view, repair booking status, reviews and questions moderation.
+- Realtime listeners, manual refresh, responsive UI, Bengali/English labels, and browser-local appearance settings.
 
 ## Current limitations
-- Customer profiles are read-only; admins can update repair booking status.
-- Payment verification remains manual; a Transaction ID alone is not proof of payment.
-- No Firebase rules deployment is performed by this repository change.
-- Live Firebase integration and browser/device end-to-end tests are not yet verified.
+- Customer profiles are read-only; repair booking status can be changed by an admin.
+- Payment verification is manual. A transaction ID alone is not proof of payment.
+- The named-database Web SDK overload is Public Preview; do not use this panel for production customer data yet.
+- Live Firebase integration and browser/device end-to-end tests remain unverified.
