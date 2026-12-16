@@ -133,10 +133,10 @@ fun AccountScreen(
                                 val stream = context.contentResolver.openInputStream(uri)
                                 val orig = BitmapFactory.decodeStream(stream)
                                 if (orig != null) {
-                                    val scaled = Bitmap.createScaledBitmap(orig, 250, 250, true)
+                                    val scaled = Bitmap.createScaledBitmap(orig, 160, 160, true)
                                     profileBitmap = scaled
                                     val out = ByteArrayOutputStream()
-                                    scaled.compress(Bitmap.CompressFormat.JPEG, 75, out)
+                                    scaled.compress(Bitmap.CompressFormat.JPEG, 60, out)
                                     val b64 = Base64.encodeToString(out.toByteArray(), Base64.DEFAULT)
                                     FirebaseFirestore.getInstance().collection("users").document(uid)
                                         .set(mapOf("profilePhotoBase64" to b64), SetOptions.merge())

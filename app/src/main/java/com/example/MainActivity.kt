@@ -43,6 +43,11 @@ import com.example.viewmodel.MainViewModel
 import com.example.viewmodel.Screen
 import kotlinx.coroutines.launch
 
+private fun isNetworkAvailable(ctx: android.content.Context): Boolean {
+    val cm = ctx.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+    val cap = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
+    return cap.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+}
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
 
@@ -112,7 +117,17 @@ fun MainApp(viewModel: MainViewModel) {
     }
 
     Box(Modifier.fillMaxSize()) {
-    Scaffold(
+    val nCtx = androidx.compose.ui.platform.LocalContext.current
+            var netOk by remember { mutableStateOf(isNetworkAvailable(nCtx)) }
+            if (!netOk) {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+                        Text("No Internet • ইন্টারনেট সংযোগ নেই", style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = { netOk = isNetworkAvailable(nCtx) }) { Text("Retry • আবার চেষ্টা করুন") }
+                    }
+                }
+            } else Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
             if (currentScreen !is Screen.OrderComplete && currentScreen !is Screen.SignIn) {
