@@ -53,7 +53,7 @@ service cloud.firestore {
     // Customer profile and address fields live on users/{userId}.
     match /users/{userId} {
       allow read: if owner(userId) || admin();
-      allow create: if owner(userId);\n        allow update, delete: if owner(userId) || admin();
+      allow create, update, delete: if owner(userId);
 
       match /cartItems/{itemId} {
         allow read, write: if owner(userId);
@@ -61,7 +61,8 @@ service cloud.firestore {
 
       match /repairOrders/{repairId} {
         allow read: if owner(userId) || admin();
-        allow create, update, delete: if owner(userId);
+        allow create: if owner(userId);
+        allow update, delete: if owner(userId) || admin();
       }
 
       // The mirrored order is readable by its owner/admin, but customers cannot
