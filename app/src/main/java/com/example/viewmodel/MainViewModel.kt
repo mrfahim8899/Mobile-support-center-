@@ -372,31 +372,84 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun placeOrder(paymentMethod: String) {
+    private var isPlacingOrder = false
+
+    fun placeOrder(paymentMethod: String, transactionId: String? = null) {
+        if (isPlacingOrder) return
         val user = auth.currentUser ?: return showToast(if (_isBangla.value) "প্রথমে লগইন করুন" else "Please sign in first")
         val items = _cartItems.value
         if (items.isEmpty()) return showToast(if (_isBangla.value) "আপনার কার্ট খালি" else "Your cart is empty")
+
+        val normalizedMethod = paymentMethod.trim()
+        val isCashOnDelivery = normalizedMethod.equals("Cash on Delivery", ignoreCase = true) ||
+            normalizedMethod.equals("ক্যাশ অন ডেলিভারি (COD)", ignoreCase = true)
+        val trxId = transactionId?.trim().orEmpty()
+        if (!isCashOnDelivery && trxId.isBlank()) {
+            return showToast(if (_isBangla.value) "পেমেন্টের Transaction ID দিন" else "Enter the payment Transaction ID")
+        }
+        if (!isCashOnDelivery && trxId.length > 100) {
+            return showToast(if (_isBangla.value) "Transaction ID সর্বোচ্চ ১০০ অক্ষরের হতে পারবে" else "Transaction ID must be 100 characters or fewer")
+        }
+
+        isPlacingOrder = true
         val subtotal = items.sumOf { it.product.price * it.quantity }
         val total = subtotal * (1.0 - _couponDiscount.value)
         val productsList = items.map { it.product }
         val orderId = UUID.randomUUID().toString()
+        val paymentStatus = if (isCashOnDelivery) "Unpaid - Cash on Delivery" else "Pending verification"
         val orderData = hashMapOf<String, Any>(
-            "orderId" to orderId, "userId" to user.uid, "items" to items.map { mapOf("productId" to it.product.id, "name" to it.product.name, "price" to it.product.price, "quantity" to it.quantity, "color" to it.selectedColor) },
-            "subtotal" to subtotal, "total" to total, "paymentMethod" to paymentMethod,
-            "status" to "Pending", "trackingStatus" to "Order placed",
+            "orderId" to orderId,
+            "userId" to user.uid,
+            "items" to items.map { mapOf("productId" to it.product.id, "name" to it.product.name, "price" to it.product.price, "quantity" to it.quantity, "color" to it.selectedColor) },
+            "subtotal" to subtotal,
+            "total" to total,
+            "paymentMethod" to normalizedMethod,
+            "paymentStatus" to paymentStatus,
+            "transactionId" to if (isCashOnDelivery) "" else trxId,
+            "paymentSubmittedAt" to if (isCashOnDelivery) "" else FieldValue.serverTimestamp(),
+            "status" to "Pending",
+            "trackingStatus" to "Order placed",
             "statusHistory" to listOf(mapOf("status" to "Pending", "note" to "Order placed", "at" to System.currentTimeMillis())),
             "createdAt" to FieldValue.serverTimestamp()
         )
-        db.collection("orders").document(orderId).set(orderData)
+
+        val batch = db.batch()
+        batch.set(db.collection("orders").document(orderId), orderData)
+        batch.set(db.collection("users").document(user.uid).collection("orders").document(orderId), orderData)
+        batch.commit()
             .addOnSuccessListener {
-                db.collection("users").document(user.uid).collection("orders").document(orderId).set(orderData)
-                _orderHistory.update { listOf(mapOf("orderId" to orderId, "status" to "Pending", "total" to total, "paymentMethod" to paymentMethod, "createdAt" to "", "items" to orderData["items"]!!) ) + it }
-                _lastCompletedOrder.value = Triple(total, productsList, paymentMethod)
-                _cartItems.value = emptyList(); persistCart(emptyList()); _couponDiscount.value = 0.0
+                isPlacingOrder = false
+                _orderHistory.update {
+                    listOf(mapOf(
+                        "orderId" to orderId,
+                        "status" to "Pending",
+                        "total" to total,
+                        "paymentMethod" to normalizedMethod,
+                        "paymentStatus" to paymentStatus,
+                        "transactionId" to if (isCashOnDelivery) "" else trxId,
+                        "createdAt" to "",
+                        "items" to orderData["items"]!!
+                    )) + it
+                }
+                _lastCompletedOrder.value = Triple(total, productsList, normalizedMethod)
+                _cartItems.value = emptyList()
+                persistCart(emptyList())
+                _couponDiscount.value = 0.0
                 _currentScreen.value = Screen.OrderComplete
-                showToast(if (_isBangla.value) "অর্ডার সফলভাবে সম্পন্ন হয়েছে!" else "Order placed successfully!")
+                showToast(
+                    if (_isBangla.value) {
+                        if (isCashOnDelivery) "অর্ডার গ্রহণ করা হয়েছে। ডেলিভারির সময় পেমেন্ট করবেন।"
+                        else "অর্ডার জমা হয়েছে। পেমেন্ট যাচাই বাকি আছে।"
+                    } else {
+                        if (isCashOnDelivery) "Order received. Pay on delivery."
+                        else "Order submitted. Payment is pending verification."
+                    }
+                )
             }
-            .addOnFailureListener { showToast(it.localizedMessage ?: if (_isBangla.value) "অর্ডার সংরক্ষণ করা যায়নি" else "Could not save order") }
+            .addOnFailureListener {
+                isPlacingOrder = false
+                showToast(it.localizedMessage ?: if (_isBangla.value) "অর্ডার সংরক্ষণ করা যায়নি" else "Could not save order")
+            }
     }
 
     fun createRepairOrder(
