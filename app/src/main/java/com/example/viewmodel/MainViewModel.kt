@@ -39,6 +39,14 @@ import android.content.Context
 
 private val Context.settingsStore by preferencesDataStore(name = "app_settings")
 
+data class OrderCompletionData(
+    val orderId: String,
+    val total: Double,
+    val paymentMethod: String,
+    val paymentStatus: String,
+    val createdAtMillis: Long
+)
+
 sealed class Screen {
     object Home : Screen()
     object Shop : Screen()
@@ -164,10 +172,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
-    private val _lastCompletedOrder = MutableStateFlow<Triple<Double, List<Product>, String>?>(null)
+    private val _lastCompletedOrder = MutableStateFlow<OrderCompletionData?>(null)
     private val _orderHistory = MutableStateFlow<List<Map<String, Any>>>(emptyList())
     val orderHistory: StateFlow<List<Map<String, Any>>> = _orderHistory.asStateFlow()
-    val lastCompletedOrder: StateFlow<Triple<Double, List<Product>, String>?> = _lastCompletedOrder.asStateFlow()
+    val lastCompletedOrder: StateFlow<OrderCompletionData?> = _lastCompletedOrder.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -431,7 +439,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         "items" to orderData["items"]!!
                     )) + it
                 }
-                _lastCompletedOrder.value = Triple(total, productsList, normalizedMethod)
+                _lastCompletedOrder.value = OrderCompletionData(orderId, total, normalizedMethod, paymentStatus, System.currentTimeMillis())
                 _cartItems.value = emptyList()
                 persistCart(emptyList())
                 _couponDiscount.value = 0.0
