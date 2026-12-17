@@ -29,7 +29,7 @@ Then open `http://localhost:8000/admin-panel/`. Do not open the HTML file with `
 1. Add the admin panel's hosted domain to Firebase Authentication authorized domains.
 2. Enable Email/Password sign-in and create the admin user.
 3. Set custom claim `admin: true` using a trusted server with Firebase Admin SDK. Never set claims in browser code.
-4. For OTP registration and customer account deletion, configure `functions/.env` from `functions/.env.example` and set the secret with `firebase functions:secrets:set OTP_HASH_SECRET`.
+4. Copy `functions/.env.example` to `functions/.env`; enter the EmailJS Public Key from EmailJS Account → API Keys (the service and template IDs are already prefilled), then set the secret with `firebase functions:secrets:set OTP_HASH_SECRET`.
 5. Ensure the Functions runtime service account has `roles/datastore.user` on the project and permission to delete objects in the configured Storage bucket (for example, `roles/storage.objectAdmin`). The Functions code uses the stable Firestore REST API for the named database.
 6. Install Functions dependencies with `cd functions && npm install && npm run build`.
 7. Deploy callable functions only when ready: `firebase deploy --only functions`. Cloud Functions deployment requires the Firebase project to use the Blaze billing plan.
