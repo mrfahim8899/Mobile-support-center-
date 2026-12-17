@@ -231,7 +231,7 @@ fun MainApp(viewModel: MainViewModel) {
                     couponDiscount = couponDiscount,
                     isBangla = isBangla,
                     onBack = { viewModel.goBack() },
-                    onPlaceOrder = { payment, transactionId -> viewModel.placeOrder(payment, transactionId) }
+                    onPlaceOrder = { payment, transactionId, details -> viewModel.placeOrder(payment, transactionId, details) }
                 )
                 is Screen.OrderComplete -> OrderCompleteScreen(
                     orderData = lastOrder,
@@ -273,11 +273,11 @@ fun MainApp(viewModel: MainViewModel) {
                     onSignIn = { email, pass, remember, onResult ->
                         viewModel.signIn(email, pass, remember, onSuccess = { onResult(null) }, onError = { onResult(it) })
                     },
-                    onSignUp = { name, email, pass, phone, onResult ->
-                        viewModel.signUp(name, email, pass, phone, onSuccess = { onResult(null) }, onError = { onResult(it) })
+                    onSignUp = { name, email, pass, phone, otp, onResult ->
+                        viewModel.signUp(name, email, pass, phone, otp, onSuccess = { onResult(null) }, onError = { onResult(it) })
                     },
-                    onSendRegistrationOtp = { email, otp, onResult ->
-                        viewModel.sendRegistrationOtp(email, otp, onResult)
+                    onSendRegistrationOtp = { email, onResult ->
+                        viewModel.sendRegistrationOtp(email, onResult)
                     },
                     onForgotPassword = { email, onComplete ->
                         viewModel.forgotPassword(email, onComplete)
