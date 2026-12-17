@@ -13,6 +13,7 @@ const emailJsServiceId = defineString("EMAILJS_SERVICE_ID");
 const emailJsTemplateId = defineString("EMAILJS_TEMPLATE_ID");
 const emailJsUserId = defineString("EMAILJS_USER_ID");
 const otpHashSecret = defineSecret("OTP_HASH_SECRET");
+const emailJsPrivateKey = defineSecret("EMAILJS_PRIVATE_KEY");
 const region = "asia-south1";
 const googleAuth = new GoogleAuth({
   scopes: ["https://www.googleapis.com/auth/datastore"],
@@ -211,7 +212,7 @@ function cleanString(value: unknown, maxLength: number): string {
 }
 
 export const sendRegistrationOtp = onCall(
-  { region, secrets: [otpHashSecret], maxInstances: 5 },
+  { region, secrets: [otpHashSecret, emailJsPrivateKey], maxInstances: 5 },
   async (request) => {
     const email = cleanString(request.data?.email, 254).toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -255,6 +256,7 @@ export const sendRegistrationOtp = onCall(
         service_id: emailJsServiceId.value(),
         template_id: emailJsTemplateId.value(),
         user_id: emailJsUserId.value(),
+        accessToken: emailJsPrivateKey.value(),
         template_params: { to_email: email, otp_code: code },
       }),
     });
