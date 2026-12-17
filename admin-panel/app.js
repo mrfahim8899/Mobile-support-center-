@@ -2,7 +2,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/fireba
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-storage.js";
 
-const sharedConfig = await fetch("../firebase-config.json").then((response) => {
+const sharedConfig = await fetch("./firebase-config.json").then((response) => {
   if (!response.ok) throw new Error("Shared Firebase config could not be loaded.");
   return response.json();
 });
