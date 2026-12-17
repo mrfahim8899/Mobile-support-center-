@@ -1,6 +1,7 @@
 import { createHash, randomInt } from "node:crypto";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
+import { getStorage } from "firebase-admin/storage";
 import { FieldValue, Timestamp, getFirestore } from "firebase-admin/firestore";
 import { defineSecret, defineString } from "firebase-functions/params";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
@@ -85,9 +86,9 @@ export const completeRegistration = onCall(
     const email = cleanString(request.data?.email, 254).toLowerCase();
     const password = typeof request.data?.password === "string" ? request.data.password : "";
     const phone = cleanString(request.data?.phone, 30);
-    const code = cleanString(request.data?.code, 6);
+    const code = typeof request.data?.code === "string" ? request.data.code.trim() : "";
 
-    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 6 || !/^\d{6}$/.test(code)) {
+    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 6 || password.length > 128 || !/^\d{6}$/.test(code)) {
       throw new HttpsError("invalid-argument", "Registration details or verification code are invalid.");
     }
 
@@ -154,9 +155,32 @@ export const deleteCustomerAccount = onCall(
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Sign in before deleting your account.");
+    const authTime = Number(request.auth?.token.auth_time || 0) * 1000;
+    if (!authTime || Date.now() - authTime > 5 * 60_000) {
+      throw new HttpsError("failed-precondition", "Please sign in again before deleting your account.");
+    }
 
     const userRef = db().collection("users").doc(uid);
     await db().recursiveDelete(userRef);
+
+    const bucket = getStorage().bucket();
+    await bucket.deleteFiles({ prefix: "repair-photos/" + uid + "/" });
+
+    for (const collectionId of ["reviews", "questions"]) {
+      const feedback = await db().collectionGroup(collectionId).where("userId", "==", uid).get();
+      let feedbackBatch = db().batch();
+      let feedbackCount = 0;
+      for (const item of feedback.docs) {
+        feedbackBatch.delete(item.ref);
+        feedbackCount++;
+        if (feedbackCount === 450) {
+          await feedbackBatch.commit();
+          feedbackBatch = db().batch();
+          feedbackCount = 0;
+        }
+      }
+      if (feedbackCount > 0) await feedbackBatch.commit();
+    }
 
     const orders = await db().collection("orders").where("userId", "==", uid).get();
     let batch = db().batch();
