@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.EmailAuthProvider
+import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import java.io.ByteArrayOutputStream
@@ -61,6 +63,8 @@ fun AccountScreen(
     onAddAddress: (String) -> Unit,
     onSignOut: () -> Unit
 ) {
+    val context = LocalContext.current
+    val firestore = remember(context) { FirebaseFirestore.getInstance(context.getString(com.example.R.string.firestore_database_id)) }
     var activeDialog by remember { mutableStateOf<String?>(null) } // "EditProfile", "Orders", "RepairBookings", "Addresses", "Wishlist", "Reviews", "Payment", "Coupons", "Notifications", "Support", "Security", "DeleteConfirm" }
 
     var editName by remember(customerName) { mutableStateOf(customerName) }
@@ -108,13 +112,12 @@ fun AccountScreen(
                 modifier = Modifier.padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val context = LocalContext.current
                     val uid = FirebaseAuth.getInstance().currentUser?.uid
                     var profileBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
                     LaunchedEffect(uid) {
                         if (uid != null) {
-                            FirebaseFirestore.getInstance().collection("users").document(uid).get()
+                            firestore.collection("users").document(uid).get()
                                 .addOnSuccessListener { doc ->
                                     val b64 = doc.getString("profilePhotoBase64")
                                     if (!b64.isNullOrEmpty()) {
@@ -321,6 +324,7 @@ fun AccountScreen(
                                     Text("#${order["orderId"]}", fontWeight = FontWeight.Bold)
                                     Text((if (isBangla) "স্ট্যাটাস: " else "Status: ") + order["status"].toString(), color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
                                     Text("Total: ৳${order["total"]} | ${order["paymentMethod"]}", fontSize = 11.sp)
+                                    Text((if (isBangla) "পেমেন্ট: " else "Payment: ") + (order["paymentStatus"] ?: "—").toString(), fontSize = 11.sp)
                                     Text(order["createdAt"].toString(), fontSize = 10.sp)
                                     Text(if (isBangla) "ট্র্যাকিং: অর্ডার গ্রহণ করা হয়েছে; স্ট্যাটাস পরিবর্তন হলে এখানে দেখাবে।" else "Tracking: Order received. Status updates appear here.", fontSize = 11.sp)
                                 }
@@ -418,7 +422,7 @@ fun AccountScreen(
                 title = { Text(if (isBangla) "পণ্য ও সার্ভিসের রিভিউ ও রেটিং" else "My Reviews & Ratings") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (isBangla) "আপনার কোনো রিভিউ এখনো সংরক্ষিত নেই। কেনা পণ্য বা সম্পন্ন সার্ভিসের জন্য রিভিউ সুবিধা শিগগির যুক্ত হবে।" else "You have no saved reviews yet. Review submission for purchased products and completed services is not enabled in this build.", fontSize = 13.sp)
+                        Text(if (isBangla) "আপনার কোনো রিভিউ এখনো সংরক্ষিত নেই। কেনা পণ্য বা সম্পন্ন সার্ভিসের জন্য রিভিউ সুবিধা শিগগির যুক্ত হবে।" else "You can submit reviews and questions from each product detail page. Submitted feedback is moderated in the Admin Panel.", fontSize = 13.sp)
                     }
                 },
                 confirmButton = { Button(onClick = { activeDialog = null }) { Text("Close") } }
@@ -432,6 +436,7 @@ fun AccountScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("bKash: ${ShopInfo.BKASH} (Default)", fontWeight = FontWeight.SemiBold)
                         Text("Nagad: ${ShopInfo.NAGAD}", fontWeight = FontWeight.SemiBold)
+                        Text(if (ShopInfo.ROCKET.isBlank()) "Rocket: Not configured yet" else "Rocket: ${ShopInfo.ROCKET}", fontWeight = FontWeight.SemiBold)
                         Text(ShopInfo.PAYMENT_COD, fontWeight = FontWeight.SemiBold)
                     }
                 },
