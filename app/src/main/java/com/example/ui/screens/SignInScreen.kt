@@ -256,7 +256,7 @@ fun SignInScreen(
             ) {
                 isRegisterMode = true
                 errorMessage = null
-                generatedOtp = null
+                otpSentToEmail = ""
                 verificationCode = ""
                 resendSeconds = 0
             }
