@@ -44,6 +44,8 @@ jobs:
           parser.feed(Path("admin-panel/index.html").read_text(encoding="utf-8"))
           print("HTML parser: PASS")
           PY
+      - name: Check trusted Admin setup script syntax
+        run: node --check functions/scripts/set-admin-claim.mjs
       - name: Verify shared Firebase configuration
         run: |
           python - <<'PY'
