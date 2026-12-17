@@ -294,7 +294,7 @@ fun CheckoutScreen(
                     ))
                 }
             },
-            enabled = paymentMethodIndex == 2 || transactionId.isNotBlank(),
+            enabled = paymentMethodIndex == 3 || (paymentNumber.isNotBlank() && transactionId.isNotBlank()),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
