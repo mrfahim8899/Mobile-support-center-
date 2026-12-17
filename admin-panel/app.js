@@ -126,7 +126,7 @@ async function firestoreRequest(path, options = {}) {
   const user = auth.currentUser;
   if (!user) throw new Error("Please sign in again.");
   const token = await user.getIdToken();
-  const url = new URL(`${documentsUrl}/${path}`);
+  const url = new URL(path.startsWith(":") ? `${documentsUrl}${path}` : `${documentsUrl}/${path}`);
   for (const [key, value] of Object.entries(options.params || {})) {
     if (Array.isArray(value)) value.forEach((item) => url.searchParams.append(key, item));
     else if (value !== undefined && value !== null) url.searchParams.set(key, value);
