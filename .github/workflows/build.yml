@@ -50,9 +50,11 @@ jobs:
           import json
           import xml.etree.ElementTree as ET
           config = json.loads(open("firebase-config.json", encoding="utf-8").read())
+          admin_config = json.loads(open("admin-panel/firebase-config.json", encoding="utf-8").read())
           firebase = json.loads(open("firebase.json", encoding="utf-8").read())
           xml = ET.parse("app/src/main/res/values/firebase_applet_config.xml")
           android_db = xml.find(".//string[@name='firestore_database_id']").text.strip()
+          assert admin_config == config
           assert config["firebaseConfig"]["projectId"] == config["projectId"]
           assert config["firebaseConfig"]["storageBucket"] == config["storageBucket"]
           assert any(db["database"] == config["firestoreDatabaseId"] for db in firebase["firestore"])
