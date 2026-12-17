@@ -1,43 +1,563 @@
-import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
-import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import {getFirestore,collection,doc,onSnapshot,setDoc,updateDoc,deleteDoc,collectionGroup,query,serverTimestamp,deleteField,writeBatch,arrayUnion} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
-import {getStorage,ref,uploadBytes,getDownloadURL,deleteObject} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-storage.js";
-const sharedConfig=await fetch("../firebase-config.json").then(r=>{if(!r.ok)throw new Error("Shared Firebase config could not be loaded.");return r.json();});
-const config=sharedConfig.firebaseConfig,DATABASE_ID=sharedConfig.firestoreDatabaseId,app=initializeApp(config),auth=getAuth(app);
-// Named Firestore Web SDK overload is currently Public Preview; see README before production use.
-const db=getFirestore(app,DATABASE_ID),storage=getStorage(app),$=id=>document.getElementById(id);
-const state={user:null,products:[],orders:[],customers:[],repairs:[],reviews:[],questions:[],unsubs:[],imageUrl:"",lang:localStorage.getItem("msc-lang")||"en",theme:localStorage.getItem("msc-theme")||"dark"};
-const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const msg=(s,bad=false)=>{$("globalStatus").textContent=s;$("globalStatus").style.color=bad?"#ff8585":"var(--muted)";};
-const dict={en:{name:"Name",brand:"Brand",sku:"Model / SKU",warranty:"Warranty",price:"Price",originalPrice:"Original price",category:"Category",type:"Type",badge:"Badge",colors:"Colors",description:"Description",specifications:"Specifications",image:"Product image",save:"Save product",cancel:"Cancel",newProduct:"Add product",paymentWarning:"Verify the Transaction ID in the merchant account before marking it Verified.",recentOrders:"Recent orders",dashboard:"Dashboard",products:"Products",orders:"Orders & Payments",repairs:"Repair bookings",customers:"Customers",feedback:"Reviews & Questions",settings:"Settings",welcome:"Admin sign in",signIn:"Sign in",loginHint:"Use an admin account with trusted admin claim.",theme:"Light / Dark",refresh:"Refresh",logout:"Sign out"},bn:{name:"নাম",brand:"ব্র্যান্ড",sku:"মডেল / SKU",warranty:"ওয়ারেন্টি",price:"দাম",originalPrice:"আগের দাম",category:"ক্যাটাগরি",type:"টাইপ",badge:"ব্যাজ",colors:"রং",description:"বিবরণ",specifications:"স্পেসিফিকেশন",image:"প্রোডাক্টের ছবি",save:"প্রোডাক্ট সংরক্ষণ",cancel:"বাতিল",newProduct:"প্রোডাক্ট যোগ করুন",paymentWarning:"Verified করার আগে Merchant Account-এ Transaction ID যাচাই করুন।",recentOrders:"সাম্প্রতিক অর্ডার",dashboard:"ড্যাশবোর্ড",products:"প্রোডাক্ট",orders:"অর্ডার ও পেমেন্ট",repairs:"রিপেয়ার বুকিং",customers:"কাস্টমার",feedback:"রিভিউ ও প্রশ্ন",settings:"সেটিংস",welcome:"অ্যাডমিন লগইন",signIn:"লগইন",loginHint:"admin claim যুক্ত অ্যাকাউন্ট ব্যবহার করুন।",theme:"লাইট / ডার্ক",refresh:"রিফ্রেশ",logout:"লগআউট"}};
-function prefs(){document.body.classList.toggle("light",state.theme==="light");$("languageSelect").value=state.lang;$("appearanceSelect").value=state.theme;document.querySelectorAll("[data-i18n]").forEach(e=>{let t=dict[state.lang][e.dataset.i18n];if(t)e.textContent=t;});$("langBtn").textContent=state.lang==="en"?"বাংলা":"English";}
-function page(p){document.querySelectorAll(".page").forEach(e=>e.classList.add("hidden"));$(p+"Page").classList.remove("hidden");document.querySelectorAll("#nav button").forEach(e=>e.classList.toggle("active",e.dataset.page===p));}
-function stop(){state.unsubs.forEach(f=>f());state.unsubs=[];}
-function watch(col,cb,group=false){let q=group?collectionGroup(db,col):collection(db,col);state.unsubs.push(onSnapshot(q,s=>{let rows=s.docs.map(d=>({id:d.id,ref:d.ref,...d.data()}));if(col==="orders")rows.sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));cb(rows);render();},e=>msg(e.message,true)));}
-function start(){stop();watch("products",x=>state.products=x);watch("orders",x=>state.orders=x);watch("users",x=>state.customers=x);watch("repairOrders",x=>state.repairs=x,true);watch("reviews",x=>state.reviews=x,true);watch("questions",x=>state.questions=x,true);}
-function row(s){return "<tr>"+s.map(x=>"<td>"+x+"</td>").join("")+"</tr>";}
-function render(){
-$("productCount").textContent=state.products.length;$("orderCount").textContent=state.orders.length;$("customerCount").textContent=state.customers.length;$("repairCount").textContent=state.repairs.length;
-$("productsTable").innerHTML=state.products.map(p=>row(['<img class="preview" src="'+esc(p.imageUrl||"")+'" alt="">','<b>'+esc(p.name)+'</b><br><small>#'+esc(p.id)+'</small>',esc(p.category),'৳'+esc(p.price),'<button data-edit="'+esc(p.id)+'">Edit</button> <button class="danger" data-del="'+esc(p.id)+'">Delete</button>'])).join("");
-$("ordersTable").innerHTML=state.orders.map(o=>{const status=o.status||"Pending",payment=o.paymentStatus||"—",canVerify=["bKash","Nagad"].includes(o.paymentMethod)&&Boolean(o.transactionId)&&payment==="Pending verification";return row([esc(o.orderId||o.id),esc(o.userId),esc(o.paymentMethod||"—")+"<br>"+esc(payment),esc(o.transactionId||"—"),"৳"+esc(o.total??"—"),esc(status),'<button data-pay="Verified" data-id="'+esc(o.id)+'"'+(canVerify?"":" disabled")+'>Verify</button> <button class="danger" data-pay="Rejected" data-id="'+esc(o.id)+'"'+(canVerify?"":" disabled")+'>Reject</button> <select data-order="'+esc(o.id)+'">'+["Pending","Processing","Shipped","Delivered","Cancelled"].map(s=>'<option value="'+s+'"'+(s===status?" selected":"")+'>'+s+'</option>').join("")+'</select>']);}).join("");
-$("customersTable").innerHTML=state.customers.map(c=>row([esc(c.id),esc(c.name),esc(c.email),esc(c.phone)])).join("");
-$("repairsTable").innerHTML=state.repairs.map(r=>{const status=r.status||"Pending";return row([esc(r.orderId||r.id),esc(r.ref.path.split("/")[1]||"—"),esc([r.deviceBrand,r.deviceModel].filter(Boolean).join(" ")),esc(r.customDescription||r.issueType||"—"),esc(status),'<select data-repair-path="'+esc(r.ref.path)+'">'+["Pending","Confirmed","In Progress","Ready for Delivery","Completed","Cancelled"].map(s=>'<option value="'+s+'"'+(s===status?" selected":"")+'>'+s+'</option>').join("")+'</select>']);}).join("");
-let f=state.reviews.map(x=>({...x,kind:"Review"})).concat(state.questions.map(x=>({...x,kind:"Question"})));
-$("feedbackTable").innerHTML=f.map(x=>row([x.kind,esc(x.productId),esc(x.userName||x.userId),esc(x.message),'<button class="danger" data-feedback="'+esc(x.ref.path)+'">Delete</button>'])).join("");
-$("recentOrders").innerHTML=state.orders.slice(0,6).map(o=>"<p>"+esc(o.orderId||o.id)+" · ৳"+esc(o.total)+" · "+esc(o.paymentStatus||o.status)+"</p>").join("")||"—";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-storage.js";
+
+const sharedConfig = await fetch("../firebase-config.json").then((response) => {
+  if (!response.ok) throw new Error("Shared Firebase config could not be loaded.");
+  return response.json();
+});
+const config = sharedConfig.firebaseConfig;
+const databaseId = sharedConfig.firestoreDatabaseId;
+const app = initializeApp(config);
+const auth = getAuth(app);
+const storage = getStorage(app);
+const documentsUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(config.projectId)}/databases/${encodeURIComponent(databaseId)}/documents`;
+const $ = (id) => document.getElementById(id);
+
+const state = {
+  user: null,
+  products: [],
+  orders: [],
+  customers: [],
+  repairs: [],
+  reviews: [],
+  questions: [],
+  unsubs: [],
+  imageUrl: "",
+  lang: localStorage.getItem("msc-lang") || "en",
+  theme: localStorage.getItem("msc-theme") || "dark",
+};
+
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+}[char]));
+
+const dict = {
+  en: {
+    name: "Name", brand: "Brand", sku: "Model / SKU", warranty: "Warranty", price: "Price",
+    originalPrice: "Original price", category: "Category", type: "Type", badge: "Badge",
+    colors: "Colors", description: "Description", specifications: "Specifications", image: "Product image",
+    save: "Save product", cancel: "Cancel", newProduct: "Add product", paymentWarning: "Verify the Transaction ID in the merchant account before marking it Verified.",
+    recentOrders: "Recent orders", dashboard: "Dashboard", products: "Products", orders: "Orders & Payments",
+    repairs: "Repair bookings", customers: "Customers", feedback: "Reviews & Questions", settings: "Settings",
+    welcome: "Admin sign in", signIn: "Sign in", loginHint: "Use an admin account with trusted admin claim.",
+    theme: "Light / Dark", refresh: "Refresh", logout: "Sign out",
+  },
+  bn: {
+    name: "নাম", brand: "ব্র্যান্ড", sku: "মডেল / SKU", warranty: "ওয়ারেন্টি", price: "দাম",
+    originalPrice: "আগের দাম", category: "ক্যাটাগরি", type: "টাইপ", badge: "ব্যাজ",
+    colors: "রং", description: "বিবরণ", specifications: "স্পেসিফিকেশন", image: "প্রোডাক্টের ছবি",
+    save: "প্রোডাক্ট সংরক্ষণ", cancel: "বাতিল", newProduct: "প্রোডাক্ট যোগ করুন",
+    paymentWarning: "Verified করার আগে Merchant Account-এ Transaction ID যাচাই করুন।",
+    recentOrders: "সাম্প্রতিক অর্ডার", dashboard: "ড্যাশবোর্ড", products: "প্রোডাক্ট",
+    orders: "অর্ডার ও পেমেন্ট", repairs: "রিপেয়ার বুকিং", customers: "কাস্টমার",
+    feedback: "রিভিউ ও প্রশ্ন", settings: "সেটিংস", welcome: "অ্যাডমিন লগইন",
+    signIn: "লগইন", loginHint: "admin claim যুক্ত অ্যাকাউন্ট ব্যবহার করুন।",
+    theme: "লাইট / ডার্ক", refresh: "রিফ্রেশ", logout: "লগআউট",
+  },
+};
+
+function prefs() {
+  document.body.classList.toggle("light", state.theme === "light");
+  $("languageSelect").value = state.lang;
+  $("appearanceSelect").value = state.theme;
+  document.querySelectorAll("[data-i18n]").forEach((element) => {
+    const translated = dict[state.lang][element.dataset.i18n];
+    if (translated) element.textContent = translated;
+  });
+  $("langBtn").textContent = state.lang === "en" ? "বাংলা" : "English";
 }
-function clearForm(){$("productForm").reset();$("productDocId").value="";state.imageUrl="";$("imageHint").textContent="";$("productForm").classList.add("hidden");}
-function specs(s){let o={};s.split("\n").forEach(l=>{let i=l.indexOf("=");if(i>0)o[l.slice(0,i).trim()]=l.slice(i+1).trim();});return o;}
-function edit(p){$("productDocId").value=p.id;$("pName").value=p.name||"";$("pBrand").value=p.brand||"";$("pSku").value=p.modelSku||"";$("pWarranty").value=p.warranty||"";$("pPrice").value=p.price??"";$("pOriginal").value=p.originalPrice??"";$("pCategory").value=p.category||"";$("pType").value=p.type||"";$("pBadge").value=p.badge||"";$("pColors").value=(p.colors||[]).join(",");$("pDescription").value=p.description||"";$("pSpecs").value=Object.entries(p.specifications||{}).map(x=>x[0]+"="+x[1]).join("\n");state.imageUrl=p.imageUrl||"";$("imageHint").textContent=state.imageUrl?"Existing image retained unless replaced.":"";$("productForm").classList.remove("hidden");}
-async function saveProduct(e){e.preventDefault();try{let old=$("productDocId").value,id=old?Number(old):Math.max(0,...state.products.map(p=>Number(p.id)||0))+1,imageUrl=state.imageUrl,file=$("pImage").files[0];if(file){if(!file.type.startsWith("image/")||file.size>=5*1024*1024)throw Error("Image must be under 5 MB.");let sr=ref(storage,"product-images/"+id+"/"+Date.now()+"-"+file.name.replace(/[^\w.-]/g,"_"));await uploadBytes(sr,file,{contentType:file.type});imageUrl=await getDownloadURL(sr);}let data={id:id,name:$("pName").value.trim(),brand:$("pBrand").value.trim(),modelSku:$("pSku").value.trim(),warranty:$("pWarranty").value.trim(),specifications:specs($("pSpecs").value),description:$("pDescription").value.trim(),price:Number($("pPrice").value),originalPrice:$("pOriginal").value?Number($("pOriginal").value):deleteField(),category:$("pCategory").value.trim(),badge:$("pBadge").value.trim(),type:$("pType").value.trim(),colors:$("pColors").value.split(",").map(x=>x.trim()).filter(Boolean),imageUrl:imageUrl,updatedAt:serverTimestamp()};await setDoc(doc(db,"products",String(id)),data,{merge:true});clearForm();msg("Product saved.");}catch(e2){msg(e2.message,true);}}
-async function applyOrderPatch(o,patch){let batch=writeBatch(db);batch.update(doc(db,"orders",o.id),patch);if(o.userId){let mirror={...o};delete mirror.id;delete mirror.ref;batch.set(doc(db,"users",o.userId,"orders",o.id),{...mirror,...patch},{merge:true});}await batch.commit();}
-async function pay(id,status){let o=state.orders.find(x=>x.id===id);if(!o)return;if(!["bKash","Nagad"].includes(o.paymentMethod)||!o.transactionId){msg("Only wallet orders with a Transaction ID can be verified or rejected.",true);return;}if(o.paymentStatus!=="Pending verification"){msg("This payment is no longer awaiting verification.",true);return;}if(status==="Verified"&&!confirm("Confirm you checked this transaction in the merchant account and the amount matches?"))return;if(status==="Rejected"&&!confirm("Reject this payment submission?"))return;try{let patch={paymentStatus:status,paymentVerifiedAt:serverTimestamp(),paymentVerifiedBy:state.user.uid};await applyOrderPatch(o,patch);msg("Payment status updated.");}catch(e){msg(e.message,true);}}
-$("loginForm").addEventListener("submit",async e=>{e.preventDefault();try{await signInWithEmailAndPassword(auth,$("email").value.trim(),$("password").value);}catch(x){$("loginStatus").textContent=x.message;}});
-onAuthStateChanged(auth,async u=>{state.user=u;if(!u){stop();$("loginView").classList.remove("hidden");$("appView").classList.add("hidden");$("logoutBtn").classList.add("hidden");$("refreshBtn").classList.add("hidden");return;}try{let t=await u.getIdTokenResult(true);if(t.claims.admin!==true){$("loginStatus").textContent="Access denied: admin == true claim required.";await signOut(auth);return;}$("claimState").textContent="admin == true";$("loginView").classList.add("hidden");$("appView").classList.remove("hidden");$("logoutBtn").classList.remove("hidden");$("refreshBtn").classList.remove("hidden");start();msg("Connected to named Firestore database.");}catch(e){msg(e.message,true);await signOut(auth);}});
-$("logoutBtn").onclick=()=>signOut(auth);$("refreshBtn").onclick=()=>{start();msg("Data listeners refreshed.");};$("nav").onclick=e=>{let b=e.target.closest("[data-page]");if(b)page(b.dataset.page);};
-$("newProductBtn").onclick=()=>{$("productForm").reset();$("productDocId").value="";state.imageUrl="";$("productForm").classList.remove("hidden");};$("cancelProduct").onclick=clearForm;$("productForm").onsubmit=saveProduct;
-$("productsTable").onclick=e=>{let a=e.target.closest("[data-edit]"),b=e.target.closest("[data-del]");if(a){let p=state.products.find(x=>String(x.id)===a.dataset.edit);if(p)edit(p);}if(b&&confirm("Delete product?")){let p=state.products.find(x=>String(x.id)===b.dataset.del);deleteDoc(doc(db,"products",b.dataset.del)).then(async()=>{if(p?.imageUrl){try{await deleteObject(ref(storage,p.imageUrl));}catch{}}msg("Product deleted.");}).catch(x=>msg(x.message,true));}};
-$("ordersTable").onclick=e=>{let b=e.target.closest("[data-pay]");if(b)pay(b.dataset.id,b.dataset.pay);};$("ordersTable").onchange=e=>{let s=e.target.closest("[data-order]");if(s){let o=state.orders.find(x=>x.id===s.dataset.order);if(o)applyOrderPatch(o,{status:s.value,trackingStatus:s.value,statusHistory:arrayUnion({status:s.value,note:"Status updated by admin",at:Date.now()}),updatedAt:serverTimestamp()}).then(()=>msg("Order updated.")).catch(x=>msg(x.message,true));}};
-$("repairsTable").onchange=e=>{let s=e.target.closest("[data-repair-path]");if(s){let p=s.dataset.repairPath.split("/");updateDoc(doc(db,...p),{status:s.value,updatedAt:serverTimestamp()}).then(()=>msg("Repair booking updated.")).catch(x=>msg(x.message,true));}};
-$("feedbackTable").onclick=e=>{let b=e.target.closest("[data-feedback]");if(b&&confirm("Delete this feedback?"))deleteDoc(doc(db,...b.dataset.feedback.split("/"))).then(()=>msg("Feedback deleted.")).catch(x=>msg(x.message,true));};
-$("langBtn").onclick=()=>{state.lang=state.lang==="en"?"bn":"en";localStorage.setItem("msc-lang",state.lang);prefs();};$("languageSelect").onchange=e=>{state.lang=e.target.value;localStorage.setItem("msc-lang",state.lang);prefs();};$("themeBtn").onclick=()=>{state.theme=state.theme==="dark"?"light":"dark";localStorage.setItem("msc-theme",state.theme);prefs();};$("appearanceSelect").onchange=e=>{state.theme=e.target.value;localStorage.setItem("msc-theme",state.theme);prefs();};prefs();page("dashboard");
+
+function page(name) {
+  document.querySelectorAll(".page").forEach((element) => element.classList.add("hidden"));
+  $(name + "Page").classList.remove("hidden");
+  document.querySelectorAll("#nav button").forEach((element) => {
+    element.classList.toggle("active", element.dataset.page === name);
+  });
+}
+
+function decodeValue(value) {
+  if ("stringValue" in value) return value.stringValue;
+  if ("integerValue" in value) return Number(value.integerValue);
+  if ("doubleValue" in value) return Number(value.doubleValue);
+  if ("booleanValue" in value) return value.booleanValue;
+  if ("timestampValue" in value) return new Date(value.timestampValue);
+  if ("nullValue" in value) return null;
+  if ("arrayValue" in value) return (value.arrayValue.values || []).map(decodeValue);
+  if ("mapValue" in value) return decodeFields(value.mapValue.fields || {});
+  if ("referenceValue" in value) return value.referenceValue;
+  return null;
+}
+
+function decodeFields(fields) {
+  return Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, decodeValue(value)]));
+}
+
+function encodeValue(value) {
+  if (value === null) return { nullValue: "NULL_VALUE" };
+  if (value instanceof Date) return { timestampValue: value.toISOString() };
+  if (typeof value === "string") return { stringValue: value };
+  if (typeof value === "boolean") return { booleanValue: value };
+  if (typeof value === "number") {
+    return Number.isInteger(value) ? { integerValue: String(value) } : { doubleValue: value };
+  }
+  if (Array.isArray(value)) return { arrayValue: { values: value.map(encodeValue) } };
+  if (typeof value === "object") {
+    return { mapValue: { fields: encodeFields(value) } };
+  }
+  throw new Error("Unsupported Firestore value.");
+}
+
+function encodeFields(data) {
+  return Object.fromEntries(
+    Object.entries(data)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => [key, encodeValue(value)])
+  );
+}
+
+function documentFromRest(document) {
+  const marker = "/documents/";
+  const path = document.name.slice(document.name.indexOf(marker) + marker.length);
+  return { id: path.split("/").at(-1), ref: { path }, ...decodeFields(document.fields || {}) };
+}
+
+async function firestoreRequest(path, options = {}) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Please sign in again.");
+  const token = await user.getIdToken();
+  const url = new URL(`${documentsUrl}/${path}`);
+  for (const [key, value] of Object.entries(options.params || {})) {
+    if (Array.isArray(value)) value.forEach((item) => url.searchParams.append(key, item));
+    else if (value !== undefined && value !== null) url.searchParams.set(key, value);
+  }
+  const response = await fetch(url, {
+    method: options.method || "GET",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+    },
+    ...(options.body ? { body: JSON.stringify(options.body) } : {}),
+  });
+  if (!response.ok) {
+    let message = `Firestore request failed (${response.status}).`;
+    try {
+      const error = await response.json();
+      message = error.error?.message || message;
+    } catch {}
+    throw new Error(message);
+  }
+  if (response.status === 204) return null;
+  return response.json();
+}
+
+async function listCollection(collectionName) {
+  const all = [];
+  let pageToken;
+  do {
+    const response = await firestoreRequest(collectionName, {
+      params: { pageSize: 1000, pageToken },
+    });
+    all.push(...(response.documents || []).map(documentFromRest));
+    pageToken = response.nextPageToken;
+  } while (pageToken);
+  return all;
+}
+
+async function listCollectionGroup(collectionId) {
+  const response = await firestoreRequest(":runQuery", {
+    method: "POST",
+    body: {
+      structuredQuery: {
+        from: [{ collectionId, allDescendants: true }],
+      },
+    },
+  });
+  return (response || []).filter((item) => item.document).map((item) => documentFromRest(item.document));
+}
+
+async function patchDocument(path, data) {
+  const fieldPaths = Object.keys(data);
+  if (!fieldPaths.length) return;
+  const fields = encodeFields(data);
+  return firestoreRequest(path, {
+    method: "PATCH",
+    params: { "updateMask.fieldPaths": fieldPaths },
+    body: { fields },
+  });
+}
+
+async function deleteDocument(path) {
+  return firestoreRequest(path, { method: "DELETE" });
+}
+
+function stop() {
+  state.unsubs.forEach((unsubscribe) => unsubscribe());
+  state.unsubs = [];
+}
+
+function watch(collectionName, callback, group = false) {
+  let stopped = false;
+  const refresh = async () => {
+    if (stopped || !auth.currentUser) return;
+    try {
+      const rows = group
+        ? await listCollectionGroup(collectionName)
+        : await listCollection(collectionName);
+      if (stopped) return;
+      if (collectionName === "orders") {
+        rows.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+      }
+      callback(rows);
+      render();
+    } catch (error) {
+      msg(error.message, true);
+    }
+  };
+  refresh();
+  const timer = window.setInterval(refresh, 12000);
+  state.unsubs.push(() => {
+    stopped = true;
+    window.clearInterval(timer);
+  });
+}
+
+function start() {
+  stop();
+  watch("products", (rows) => { state.products = rows; });
+  watch("orders", (rows) => { state.orders = rows; });
+  watch("users", (rows) => { state.customers = rows; });
+  watch("repairOrders", (rows) => { state.repairs = rows; }, true);
+  watch("reviews", (rows) => { state.reviews = rows; }, true);
+  watch("questions", (rows) => { state.questions = rows; }, true);
+}
+
+function row(cells) {
+  return "<tr>" + cells.map((cell) => "<td>" + cell + "</td>").join("") + "</tr>";
+}
+
+function render() {
+  $("productCount").textContent = state.products.length;
+  $("orderCount").textContent = state.orders.length;
+  $("customerCount").textContent = state.customers.length;
+  $("repairCount").textContent = state.repairs.length;
+
+  $("productsTable").innerHTML = state.products.map((product) => row([
+    product.imageUrl ? '<img class="preview" src="' + esc(product.imageUrl) + '" alt="' + esc(product.name) + '">' : "—",
+    "<b>" + esc(product.name) + "</b><br><small>#" + esc(product.id) + "</small>",
+    esc(product.category),
+    "৳" + esc(product.price),
+    '<button data-edit="' + esc(product.id) + '">Edit</button> <button class="danger" data-del="' + esc(product.id) + '">Delete</button>',
+  ])).join("");
+
+  $("ordersTable").innerHTML = state.orders.map((order) => {
+    const status = order.status || "Pending";
+    const payment = order.paymentStatus || "—";
+    const canVerify = ["bKash", "Nagad", "Rocket"].includes(order.paymentMethod)
+      && Boolean(order.transactionId) && payment === "Pending verification";
+    return row([
+      esc(order.orderId || order.id),
+      esc(order.customerName || order.userId),
+      esc(order.paymentMethod || "—") + "<br>" + esc(payment),
+      esc(order.transactionId || "—"),
+      "৳" + esc(order.total ?? "—"),
+      esc(status),
+      '<button data-pay="Verified" data-id="' + esc(order.id) + '"' + (canVerify ? "" : " disabled") + '>Verify</button> ' +
+      '<button class="danger" data-pay="Rejected" data-id="' + esc(order.id) + '"' + (canVerify ? "" : " disabled") + '>Reject</button> ' +
+      '<select data-order="' + esc(order.id) + '">' +
+      ["Pending", "Processing", "Shipped", "Delivered", "Cancelled"].map((value) =>
+        '<option value="' + value + '"' + (value === status ? " selected" : "") + '>' + value + "</option>"
+      ).join("") + "</select>",
+    ]);
+  }).join("");
+
+  $("customersTable").innerHTML = state.customers.map((customer) => row([
+    esc(customer.id), esc(customer.name), esc(customer.email), esc(customer.phone),
+  ])).join("");
+
+  $("repairsTable").innerHTML = state.repairs.map((repair) => {
+    const status = repair.status || "Pending";
+    const photo = repair.photoUri ? '<a href="' + esc(repair.photoUri) + '" target="_blank" rel="noopener">View photo</a>' : "—";
+    return row([
+      esc(repair.orderId || repair.id),
+      esc(repair.ref.path.split("/")[1] || "—"),
+      esc([repair.deviceBrand, repair.deviceModel].filter(Boolean).join(" ")),
+      esc(repair.customDescription || repair.issueType || "—") + "<br>" + photo,
+      esc(status),
+      '<select data-repair-path="' + esc(repair.ref.path) + '">' +
+      ["Pending", "Confirmed", "In Progress", "Ready for Delivery", "Completed", "Cancelled"].map((value) =>
+        '<option value="' + value + '"' + (value === status ? " selected" : "") + '>' + value + "</option>"
+      ).join("") + "</select>",
+    ]);
+  }).join("");
+
+  const feedback = state.reviews.map((item) => ({ ...item, kind: "Review" }))
+    .concat(state.questions.map((item) => ({ ...item, kind: "Question" })));
+  $("feedbackTable").innerHTML = feedback.map((item) => row([
+    item.kind, esc(item.productId), esc(item.userName || item.userId), esc(item.message),
+    '<button class="danger" data-feedback="' + esc(item.ref.path) + '">Delete</button>',
+  ])).join("");
+
+  $("recentOrders").innerHTML = state.orders.slice(0, 6).map((order) =>
+    "<p>" + esc(order.orderId || order.id) + " · ৳" + esc(order.total) + " · " +
+    esc(order.paymentStatus || order.status) + "</p>"
+  ).join("") || "—";
+}
+
+function clearForm() {
+  $("productForm").reset();
+  $("productDocId").value = "";
+  state.imageUrl = "";
+  $("imageHint").textContent = "";
+  $("productForm").classList.add("hidden");
+}
+
+function specs(text) {
+  const result = {};
+  text.split("\n").forEach((line) => {
+    const separator = line.indexOf("=");
+    if (separator > 0) result[line.slice(0, separator).trim()] = line.slice(separator + 1).trim();
+  });
+  return result;
+}
+
+function edit(product) {
+  $("productDocId").value = product.id;
+  $("pName").value = product.name || "";
+  $("pBrand").value = product.brand || "";
+  $("pSku").value = product.modelSku || "";
+  $("pWarranty").value = product.warranty || "";
+  $("pPrice").value = product.price ?? "";
+  $("pOriginal").value = product.originalPrice ?? "";
+  $("pCategory").value = product.category || "";
+  $("pType").value = product.type || "";
+  $("pBadge").value = product.badge || "";
+  $("pColors").value = (product.colors || []).join(",");
+  $("pDescription").value = product.description || "";
+  $("pSpecs").value = Object.entries(product.specifications || {}).map(([key, value]) => key + "=" + value).join("\n");
+  state.imageUrl = product.imageUrl || "";
+  $("imageHint").textContent = state.imageUrl ? "Existing image retained unless replaced." : "";
+  $("productForm").classList.remove("hidden");
+}
+
+async function saveProduct(event) {
+  event.preventDefault();
+  try {
+    const oldId = $("productDocId").value;
+    const id = oldId ? Number(oldId) : Math.max(0, ...state.products.map((product) => Number(product.id) || 0)) + 1;
+    let imageUrl = state.imageUrl;
+    const file = $("pImage").files[0];
+    if (file) {
+      if (!file.type.startsWith("image/") || file.size >= 5 * 1024 * 1024) {
+        throw new Error("Image must be under 5 MB.");
+      }
+      const imageRef = ref(storage, "product-images/" + id + "/" + Date.now() + "-" + file.name.replace(/[^\w.-]/g, "_"));
+      await uploadBytes(imageRef, file, { contentType: file.type });
+      imageUrl = await getDownloadURL(imageRef);
+    }
+    const data = {
+      id,
+      name: $("pName").value.trim(),
+      brand: $("pBrand").value.trim(),
+      modelSku: $("pSku").value.trim(),
+      warranty: $("pWarranty").value.trim(),
+      specifications: specs($("pSpecs").value),
+      description: $("pDescription").value.trim(),
+      price: Number($("pPrice").value),
+      originalPrice: $("pOriginal").value ? Number($("pOriginal").value) : undefined,
+      category: $("pCategory").value.trim(),
+      badge: $("pBadge").value.trim(),
+      type: $("pType").value.trim(),
+      colors: $("pColors").value.split(",").map((value) => value.trim()).filter(Boolean),
+      imageUrl,
+      updatedAt: new Date(),
+    };
+    await patchDocument("products/" + id, data);
+    clearForm();
+    msg("Product saved.");
+  } catch (error) {
+    msg(error.message, true);
+  }
+}
+
+async function applyOrderPatch(order, patch) {
+  await patchDocument("orders/" + order.id, patch);
+  if (order.userId) {
+    await patchDocument("users/" + order.userId + "/orders/" + order.id, patch);
+  }
+}
+
+async function pay(id, status) {
+  const order = state.orders.find((item) => item.id === id);
+  if (!order) return;
+  if (!["bKash", "Nagad", "Rocket"].includes(order.paymentMethod) || !order.transactionId) {
+    msg("Only wallet orders with a Transaction ID can be verified or rejected.", true);
+    return;
+  }
+  if (order.paymentStatus !== "Pending verification") {
+    msg("This payment is no longer awaiting verification.", true);
+    return;
+  }
+  if (status === "Verified" && !confirm("Confirm you checked this transaction in the merchant account and the amount matches?")) return;
+  if (status === "Rejected" && !confirm("Reject this payment submission?")) return;
+  try {
+    await applyOrderPatch(order, {
+      paymentStatus: status,
+      paymentVerifiedAt: new Date(),
+      paymentVerifiedBy: state.user.uid,
+    });
+    msg("Payment status updated.");
+  } catch (error) {
+    msg(error.message, true);
+  }
+}
+
+$("loginForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    await signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value);
+  } catch (error) {
+    $("loginStatus").textContent = error.message;
+  }
+});
+
+onAuthStateChanged(auth, async (user) => {
+  state.user = user;
+  if (!user) {
+    stop();
+    $("loginView").classList.remove("hidden");
+    $("appView").classList.add("hidden");
+    $("logoutBtn").classList.add("hidden");
+    $("refreshBtn").classList.add("hidden");
+    return;
+  }
+  try {
+    const token = await user.getIdTokenResult(true);
+    if (token.claims.admin !== true) {
+      $("loginStatus").textContent = "Access denied: admin == true claim required.";
+      await signOut(auth);
+      return;
+    }
+    $("claimState").textContent = "admin == true";
+    $("loginView").classList.add("hidden");
+    $("appView").classList.remove("hidden");
+    $("logoutBtn").classList.remove("hidden");
+    $("refreshBtn").classList.remove("hidden");
+    start();
+    msg("Connected to the configured Firestore database.");
+  } catch (error) {
+    msg(error.message, true);
+    await signOut(auth);
+  }
+});
+
+$("logoutBtn").onclick = () => signOut(auth);
+$("refreshBtn").onclick = () => {
+  start();
+  msg("Data refresh requested.");
+};
+$("nav").onclick = (event) => {
+  const button = event.target.closest("[data-page]");
+  if (button) page(button.dataset.page);
+};
+$("newProductBtn").onclick = () => {
+  $("productForm").reset();
+  $("productDocId").value = "";
+  state.imageUrl = "";
+  $("productForm").classList.remove("hidden");
+};
+$("cancelProduct").onclick = clearForm;
+$("productForm").onsubmit = saveProduct;
+
+$("productsTable").onclick = async (event) => {
+  const editButton = event.target.closest("[data-edit]");
+  const deleteButton = event.target.closest("[data-del]");
+  if (editButton) {
+    const product = state.products.find((item) => String(item.id) === editButton.dataset.edit);
+    if (product) edit(product);
+  }
+  if (deleteButton && confirm("Delete product?")) {
+    const product = state.products.find((item) => String(item.id) === deleteButton.dataset.del);
+    try {
+      await deleteDocument("products/" + deleteButton.dataset.del);
+      if (product?.imageUrl) {
+        try { await deleteObject(ref(storage, product.imageUrl)); } catch {}
+      }
+      msg("Product deleted.");
+    } catch (error) {
+      msg(error.message, true);
+    }
+  }
+};
+
+$("ordersTable").onclick = (event) => {
+  const button = event.target.closest("[data-pay]");
+  if (button) pay(button.dataset.id, button.dataset.pay);
+};
+$("ordersTable").onchange = async (event) => {
+  const select = event.target.closest("[data-order]");
+  if (!select) return;
+  const order = state.orders.find((item) => item.id === select.dataset.order);
+  if (!order) return;
+  try {
+    const history = Array.isArray(order.statusHistory) ? order.statusHistory : [];
+    await applyOrderPatch(order, {
+      status: select.value,
+      trackingStatus: select.value,
+      statusHistory: [...history, { status: select.value, note: "Status updated by admin", at: Date.now() }],
+      updatedAt: new Date(),
+    });
+    msg("Order updated.");
+  } catch (error) {
+    msg(error.message, true);
+  }
+};
+
+$("repairsTable").onchange = async (event) => {
+  const select = event.target.closest("[data-repair-path]");
+  if (!select) return;
+  try {
+    await patchDocument(select.dataset.repairPath, {
+      status: select.value,
+      updatedAt: new Date(),
+    });
+    msg("Repair booking updated.");
+  } catch (error) {
+    msg(error.message, true);
+  }
+};
+
+$("feedbackTable").onclick = async (event) => {
+  const button = event.target.closest("[data-feedback]");
+  if (!button || !confirm("Delete this feedback?")) return;
+  try {
+    await deleteDocument(button.dataset.feedback);
+    msg("Feedback deleted.");
+  } catch (error) {
+    msg(error.message, true);
+  }
+};
+
+$("langBtn").onclick = () => {
+  state.lang = state.lang === "en" ? "bn" : "en";
+  localStorage.setItem("msc-lang", state.lang);
+  prefs();
+};
+$("languageSelect").onchange = (event) => {
+  state.lang = event.target.value;
+  localStorage.setItem("msc-lang", state.lang);
+  prefs();
+};
+$("themeBtn").onclick = () => {
+  state.theme = state.theme === "dark" ? "light" : "dark";
+  localStorage.setItem("msc-theme", state.theme);
+  prefs();
+};
+$("appearanceSelect").onchange = (event) => {
+  state.theme = event.target.value;
+  localStorage.setItem("msc-theme", state.theme);
+  prefs();
+};
+
+prefs();
+page("dashboard");
