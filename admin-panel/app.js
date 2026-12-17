@@ -194,6 +194,14 @@ async function patchDocument(path, data) {
   });
 }
 
+async function commitDocumentUpdates(entries) {
+  const writes = entries.map(({ path, data }) => ({
+    update: { name: documentsUrl + "/" + path, fields: encodeFields(data) },
+    updateMask: { fieldPaths: Object.keys(data) },
+  }));
+  return firestoreRequest(":commit", { method: "POST", body: { writes } });
+}
+
 async function deleteDocument(path) {
   return firestoreRequest(path, { method: "DELETE" });
 }
@@ -389,10 +397,11 @@ async function saveProduct(event) {
 }
 
 async function applyOrderPatch(order, patch) {
-  await patchDocument("orders/" + order.id, patch);
+  const updates = [{ path: "orders/" + order.id, data: patch }];
   if (order.userId) {
-    await patchDocument("users/" + order.userId + "/orders/" + order.id, patch);
+    updates.push({ path: "users/" + order.userId + "/orders/" + order.id, data: patch });
   }
+  await commitDocumentUpdates(updates);
 }
 
 async function pay(id, status) {
