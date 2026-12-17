@@ -257,7 +257,8 @@ function render() {
       && Boolean(order.transactionId) && payment === "Pending verification";
     return row([
       esc(order.orderId || order.id),
-      esc(order.customerName || order.userId),
+      esc(order.customerName || order.userId) + "<br><small>" + esc(order.customerPhone || "") + "</small><br><small>" + esc(order.customerEmail || "") + "</small>",
+      esc([order.shippingAddress, order.city, order.postalCode].filter(Boolean).join(", ") || "—"),
       esc(order.paymentMethod || "—") + "<br>" + esc(payment),
       esc(order.transactionId || "—"),
       "৳" + esc(order.total ?? "—"),
