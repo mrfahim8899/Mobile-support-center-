@@ -7,10 +7,13 @@ name: Build and Validate Mobile Service Center
     branches: [main]
     paths:
       - "app/**"
+      - "functions/**"
+      - "tests/**"
       - "gradle/**"
       - "*.gradle.kts"
       - "gradle.properties"
       - "firebase.json"
+      - "firebase-emulator.json"
       - "firestore.rules"
       - "storage.rules"
       - "firebase-config.json"
@@ -66,7 +69,7 @@ jobs:
       - name: Run Firestore security rules tests in emulator
         run: |
           npm install --global firebase-tools
-          firebase emulators:exec --only firestore --project demo-mobile-service-center "npm --prefix tests test"
+          firebase --config firebase-emulator.json emulators:exec --only firestore --project demo-mobile-service-center "npm --prefix tests test"
       - name: Switch to Android-compatible JDK
         uses: actions/setup-java@v4
         with:
