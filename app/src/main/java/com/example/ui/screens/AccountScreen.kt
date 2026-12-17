@@ -486,8 +486,21 @@ fun AccountScreen(
                         if (orderHistory.isEmpty() && repairOrders.isEmpty()) {
                             Text(if (isBangla) "এখনো কোনো অর্ডার বা রিপেয়ার নোটিফিকেশন নেই।" else "No order or repair notifications yet.")
                         }
-                        orderHistory.forEach { Text("📦 ${orderHistory.size} order • #${it["orderId"]} • ${it["status"]}", fontSize = 13.sp) }
-                        repairOrders.forEach { Text("🔧 ${it.orderId} • ${it.status}", fontSize = 13.sp) }
+                        orderHistory.forEach { order ->
+                            Text(
+                                "📦 #" + order["orderId"].toString() + " • " +
+                                    (if (isBangla) "অর্ডার: " else "Order: ") + order["status"].toString() + " • " +
+                                    (if (isBangla) "পেমেন্ট: " else "Payment: ") + (order["paymentStatus"] ?: "—").toString(),
+                                fontSize = 13.sp
+                            )
+                        }
+                        repairOrders.forEach { repair ->
+                            Text(
+                                "🔧 #" + repair.orderId + " • " +
+                                    (if (isBangla) "রিপেয়ার: " else "Repair: ") + repair.status,
+                                fontSize = 13.sp
+                            )
+                        }
                     }
                 },
                 confirmButton = { Button(onClick = { activeDialog = null }) { Text("Close") } }
