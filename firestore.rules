@@ -8,7 +8,7 @@ service cloud.firestore {
     }
 
     function validCustomerPaymentSubmission() {
-      return !('paymentStatus' in request.resource.data) ||
+      return
         (
           request.resource.data.paymentMethod == 'Cash on Delivery' &&
           request.resource.data.paymentStatus == 'Unpaid - Cash on Delivery' &&
@@ -62,7 +62,15 @@ service cloud.firestore {
       match /repairOrders/{repairId} {
         allow read: if owner(userId) || admin();
         allow create: if owner(userId);
-        allow update, delete: if owner(userId) || admin();
+        // Customers may cancel only pending/confirmed bookings, and may not
+        // edit admin-controlled repair fields or delete booking history.
+        allow update: if admin() || (
+          owner(userId) &&
+          resource.data.status in ['Pending', 'Confirmed'] &&
+          request.resource.data.status == 'Cancelled' &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        );
+        allow delete: if admin();
       }
 
       // The mirrored order is readable by its owner/admin, but customers cannot
