@@ -106,7 +106,7 @@ fun RepairTrackingScreen(
                                 Surface(
                                     color = when(order.status) {
                                         "Completed" -> Color(0xFF38CB89)
-                                        "Repairing" -> Color(0xFFFF9F43)
+                                        "Repairing", "Ready for Delivery" -> Color(0xFFFF9F43)
                                         "Cancelled" -> Color(0xFFE5484D)
                                         else -> MaterialTheme.colorScheme.primary
                                     },
@@ -117,6 +117,8 @@ fun RepairTrackingScreen(
                                             when(order.status) {
                                                 "Completed" -> "সম্পন্ন"
                                                 "Repairing" -> "মেরামত চলছে"
+                                                "Ready for Delivery" -> "ডেলিভারির জন্য প্রস্তুত"
+                                                "Confirmed" -> "নিশ্চিত"
                                                 "Cancelled" -> "বাতিল"
                                                 else -> "পেন্ডিং"
                                             }
@@ -215,7 +217,7 @@ fun RepairTrackingScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
 
-                                if (order.status == "Pending") {
+                                if (order.status == "Pending" || order.status == "Confirmed") {
                                     OutlinedButton(
                                         onClick = { onCancelBooking(order.orderId) },
                                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
