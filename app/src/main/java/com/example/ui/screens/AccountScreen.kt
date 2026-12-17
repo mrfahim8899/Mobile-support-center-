@@ -52,6 +52,7 @@ fun AccountScreen(
     products: List<Product>,
     orderHistory: List<Map<String, Any>>,
     repairOrders: List<RepairOrder>,
+    myReviews: List<Map<String, Any>>,
     customerName: String,
     customerPhone: String,
     customerEmail: String,
@@ -61,6 +62,7 @@ fun AccountScreen(
     onToggleWishlist: (Int) -> Unit,
     onUpdateProfile: (String, String, String) -> Unit,
     onAddAddress: (String) -> Unit,
+    onRemoveAddress: (String) -> Unit,
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
@@ -370,6 +372,9 @@ fun AccountScreen(
                                 Row(modifier = Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text(addr, fontSize = 13.sp, modifier = Modifier.weight(1f))
                                     Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    IconButton(onClick = { onRemoveAddress(addr) }) {
+                                        Icon(Icons.Default.DeleteOutline, contentDescription = if (isBangla) "ঠিকানা মুছুন" else "Remove address", tint = MaterialTheme.colorScheme.error)
+                                    }
                                 }
                             }
                         }
@@ -419,10 +424,22 @@ fun AccountScreen(
         "Reviews" -> {
             AlertDialog(
                 onDismissRequest = { activeDialog = null },
-                title = { Text(if (isBangla) "পণ্য ও সার্ভিসের রিভিউ ও রেটিং" else "My Reviews & Ratings") },
+                title = { Text(if (isBangla) "আমার রিভিউ ও রেটিং" else "My Reviews & Ratings") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (isBangla) "আপনার কোনো রিভিউ এখনো সংরক্ষিত নেই। কেনা পণ্য বা সম্পন্ন সার্ভিসের জন্য রিভিউ সুবিধা শিগগির যুক্ত হবে।" else "You can submit reviews and questions from each product detail page. Submitted feedback is moderated in the Admin Panel.", fontSize = 13.sp)
+                        if (myReviews.isEmpty()) {
+                            Text(if (isBangla) "আপনার কোনো রিভিউ পাওয়া যায়নি। পণ্যের বিস্তারিত পেজ থেকে রিভিউ জমা দিতে পারবেন।" else "No reviews found. You can submit a review from a product detail page.", fontSize = 13.sp)
+                        } else {
+                            myReviews.forEach { review ->
+                                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(review["productName"].toString(), fontWeight = FontWeight.Bold)
+                                        Text(review["message"].toString(), fontSize = 13.sp)
+                                        Text(review["createdAt"].toString(), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
                     }
                 },
                 confirmButton = { Button(onClick = { activeDialog = null }) { Text("Close") } }
