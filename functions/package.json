@@ -2,7 +2,8 @@
   "name": "mobile-service-center-functions",
   "private": true,
   "main": "lib/index.js",
-  "engines": { "node": "20" },
+  "type": "module",
+  "engines": { "node": "22" },
   "scripts": {
     "build": "tsc",
     "lint": "node --check lib/index.js"
