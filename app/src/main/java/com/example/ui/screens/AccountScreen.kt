@@ -541,7 +541,7 @@ fun AccountScreen(
         }
         "DeleteConfirm" -> {
             AlertDialog(
-                onDismissRequest = { activeDialog = null },
+                onDismissRequest = { deletePassword = ""; activeDialog = null },
                 title = { Text(if (isBangla) "অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলা" else "Delete Account") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -589,7 +589,7 @@ fun AccountScreen(
                         Text(if (isBangla) "হ্যাঁ, মুছে ফেলুন" else "Delete")
                     }
                 },
-                dismissButton = { TextButton(onClick = { activeDialog = null }) { Text("Cancel") } }
+                dismissButton = { TextButton(onClick = { deletePassword = ""; activeDialog = null }) { Text("Cancel") } }
             )
         }
     }
