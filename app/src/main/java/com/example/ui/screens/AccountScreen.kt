@@ -141,7 +141,7 @@ fun AccountScreen(
                                     val out = ByteArrayOutputStream()
                                     scaled.compress(Bitmap.CompressFormat.JPEG, 60, out)
                                     val b64 = Base64.encodeToString(out.toByteArray(), Base64.DEFAULT)
-                                    FirebaseFirestore.getInstance().collection("users").document(uid)
+                                    firestore.collection("users").document(uid)
                                         .set(mapOf("profilePhotoBase64" to b64), SetOptions.merge())
                                 }
                             } catch (_: Exception) {}
@@ -489,7 +489,21 @@ fun AccountScreen(
                     }
                 },
                 confirmButton = {
-                    Button(onClick = { activeDialog = null }) { Text(if (isBangla) "পাসওয়ার্ড পরিবর্তন" else "Update Password") }
+                    Button(onClick = {
+                        val user = FirebaseAuth.getInstance().currentUser
+                        val email = user?.email
+                        if (user == null || email.isNullOrBlank() || oldPass.isBlank() || newPass.length < 6) {
+                            Toast.makeText(context, if (isBangla) "বর্তমান পাসওয়ার্ড ও কমপক্ষে ৬ অক্ষরের নতুন পাসওয়ার্ড দিন" else "Enter your current password and a new password of at least 6 characters", Toast.LENGTH_LONG).show()
+                        } else {
+                            val credential = EmailAuthProvider.getCredential(email, oldPass)
+                            user.reauthenticate(credential).addOnSuccessListener {
+                                user.updatePassword(newPass).addOnSuccessListener {
+                                    Toast.makeText(context, if (isBangla) "পাসওয়ার্ড পরিবর্তন হয়েছে" else "Password updated", Toast.LENGTH_SHORT).show()
+                                    activeDialog = null
+                                }.addOnFailureListener { Toast.makeText(context, it.localizedMessage ?: "Password update failed", Toast.LENGTH_LONG).show() }
+                            }.addOnFailureListener { Toast.makeText(context, it.localizedMessage ?: "Current password is incorrect", Toast.LENGTH_LONG).show() }
+                        }
+                    }) { Text(if (isBangla) "পাসওয়ার্ড পরিবর্তন" else "Update Password") }
                 },
                 dismissButton = { TextButton(onClick = { activeDialog = null }) { Text("Cancel") } }
             )
@@ -502,23 +516,21 @@ fun AccountScreen(
                 confirmButton = {
                     Button(
                         onClick = {
-                                val currentUser = FirebaseAuth.getInstance().currentUser
-                                val uid = currentUser?.uid
-                                if (currentUser != null && uid != null) {
-                                    FirebaseFirestore.getInstance().collection("users").document(uid).delete()
-                                    currentUser.delete().addOnCompleteListener { task ->
-                                        activeDialog = null
-                                        if (task.isSuccessful) {
-                                            FirebaseAuth.getInstance().signOut()
-                                            onNavigate(Screen.SignIn)
-                                        } else {
+                                if (FirebaseAuth.getInstance().currentUser == null) {
+                                    activeDialog = null
+                                    onNavigate(Screen.SignIn)
+                                } else {
+                                    FirebaseFunctions.getInstance("asia-south1")
+                                        .getHttpsCallable("deleteCustomerAccount")
+                                        .call()
+                                        .addOnSuccessListener {
+                                            activeDialog = null
                                             FirebaseAuth.getInstance().signOut()
                                             onNavigate(Screen.SignIn)
                                         }
-                                    }
-                                } else {
-                                    activeDialog = null
-                                    onNavigate(Screen.SignIn)
+                                        .addOnFailureListener {
+                                            Toast.makeText(context, it.localizedMessage ?: "Account deletion failed", Toast.LENGTH_LONG).show()
+                                        }
                                 }
                             },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
