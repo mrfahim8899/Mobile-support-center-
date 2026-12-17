@@ -44,7 +44,7 @@ const dict = {
     name: "Name", brand: "Brand", sku: "Model / SKU", warranty: "Warranty", price: "Price",
     originalPrice: "Original price", category: "Category", type: "Type", badge: "Badge",
     colors: "Colors", description: "Description", specifications: "Specifications", image: "Product image",
-    save: "Save product", cancel: "Cancel", newProduct: "Add product", paymentWarning: "Verify the Transaction ID in the merchant account before marking it Verified.",
+    save: "Save product", cancel: "Cancel", newProduct: "Add product", paymentWarning: "Verify the bKash/Nagad/Rocket Transaction ID in the merchant account before marking it Verified.",
     recentOrders: "Recent orders", dashboard: "Dashboard", products: "Products", orders: "Orders & Payments",
     repairs: "Repair bookings", customers: "Customers", feedback: "Reviews & Questions", settings: "Settings",
     welcome: "Admin sign in", signIn: "Sign in", loginHint: "Use an admin account with trusted admin claim.",
@@ -293,7 +293,7 @@ function render() {
       esc(repair.customDescription || repair.issueType || "—") + "<br>" + photo,
       esc(status),
       '<select data-repair-path="' + esc(repair.ref.path) + '">' +
-      ["Pending", "Confirmed", "In Progress", "Ready for Delivery", "Completed", "Cancelled"].map((value) =>
+      ["Pending", "Confirmed", "Repairing", "Ready for Delivery", "Completed", "Cancelled"].map((value) =>
         '<option value="' + value + '"' + (value === status ? " selected" : "") + '>' + value + "</option>"
       ).join("") + "</select>",
     ]);
@@ -525,8 +525,12 @@ $("repairsTable").onchange = async (event) => {
   const select = event.target.closest("[data-repair-path]");
   if (!select) return;
   try {
+    const repair = state.repairs.find((item) => item.ref.path === select.dataset.repairPath);
+    const history = Array.isArray(repair?.statusHistory) ? repair.statusHistory : [];
     await patchDocument(select.dataset.repairPath, {
       status: select.value,
+      trackingStatus: select.value,
+      statusHistory: [...history, { status: select.value, note: "Repair status updated by admin", at: Date.now() }],
       updatedAt: new Date(),
     });
     msg("Repair booking updated.");
