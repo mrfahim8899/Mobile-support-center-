@@ -14,6 +14,13 @@ const storage = getStorage(app);
 const documentsUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(config.projectId)}/databases/${encodeURIComponent(databaseId)}/documents`;
 const $ = (id) => document.getElementById(id);
 
+function msg(message, error = false) {
+  const element = $("globalStatus");
+  if (!element) return;
+  element.textContent = message || "";
+  element.style.color = error ? "#ff8585" : "";
+}
+
 const state = {
   user: null,
   products: [],
