@@ -78,6 +78,7 @@ fun MainApp(viewModel: MainViewModel) {
     val products by viewModel.products.collectAsStateWithLifecycle()
     val productReviews by viewModel.productReviews.collectAsStateWithLifecycle()
     val productQuestions by viewModel.productQuestions.collectAsStateWithLifecycle()
+    val myReviews by viewModel.myReviews.collectAsStateWithLifecycle()
     val orderHistory by viewModel.orderHistory.collectAsStateWithLifecycle()
     val couponDiscount by viewModel.couponDiscount.collectAsStateWithLifecycle()
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
@@ -243,6 +244,7 @@ fun MainApp(viewModel: MainViewModel) {
                     products = products,
                     orderHistory = orderHistory,
                     repairOrders = repairOrders,
+                    myReviews = myReviews,
                     customerName = customerName,
                     customerPhone = customerPhone,
                     customerEmail = customerEmail,
@@ -252,6 +254,7 @@ fun MainApp(viewModel: MainViewModel) {
                     onToggleWishlist = { viewModel.toggleWishlist(it) },
                     onUpdateProfile = { name, phone, email -> viewModel.updateProfile(name, phone, email) },
                     onAddAddress = { addr -> viewModel.addAddress(addr) },
+                    onRemoveAddress = { addr -> viewModel.removeAddress(addr) },
                     onSignOut = { viewModel.signOut() }
                 )
                 is Screen.Blog -> BlogScreen(
