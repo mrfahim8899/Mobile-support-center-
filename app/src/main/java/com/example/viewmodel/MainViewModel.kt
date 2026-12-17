@@ -109,6 +109,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } else saveProfile()
     }
 
+    fun removeAddress(address: String) {
+        val user = auth.currentUser ?: return
+        db.collection("users").document(user.uid)
+            .update("addresses", FieldValue.arrayRemove(address))
+            .addOnSuccessListener {
+                _savedAddresses.update { current -> current.filterNot { it == address } }
+                showToast(if (_isBangla.value) "ঠিকানা মুছে ফেলা হয়েছে" else "Address removed")
+            }
+            .addOnFailureListener { showToast(it.localizedMessage ?: "Address could not be removed") }
+    }
+
     fun addAddress(address: String) {
         if (address.isNotBlank()) {
             val user = auth.currentUser ?: return showToast(if (_isBangla.value) "প্রথমে লগইন করুন" else "Please sign in first")
@@ -138,6 +149,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val productReviews: StateFlow<List<Map<String, Any>>> = _productReviews.asStateFlow()
     private val _productQuestions = MutableStateFlow<List<Map<String, Any>>>(emptyList())
     val productQuestions: StateFlow<List<Map<String, Any>>> = _productQuestions.asStateFlow()
+    private val _myReviews = MutableStateFlow<List<Map<String, Any>>>(emptyList())
+    val myReviews: StateFlow<List<Map<String, Any>>> = _myReviews.asStateFlow()
     private var reviewsListener: ListenerRegistration? = null
     private var questionsListener: ListenerRegistration? = null
     private var productsListener: ListenerRegistration? = null
@@ -736,6 +749,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _wishlistIds.value = emptySet()
         _repairOrders.value = emptyList()
         _orderHistory.value = emptyList()
+        _myReviews.value = emptyList()
         _savedAddresses.value = emptyList()
         _customerName.value = ""
         _customerPhone.value = ""
@@ -763,6 +777,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadUserData(uid: String) {
+        loadMyReviews(uid)
         ordersListener?.remove()
         repairsListener?.remove()
         _cartItems.value = emptyList()
@@ -834,6 +849,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }.getOrNull()
             }
+        }
+    }
+
+    private fun loadMyReviews(uid: String) {
+        val currentProducts = _products.value
+        if (currentProducts.isEmpty()) {
+            _myReviews.value = emptyList()
+            return
+        }
+        val results = java.util.Collections.synchronizedList(mutableListOf<Map<String, Any>>())
+        var remaining = currentProducts.size
+        currentProducts.forEach { product ->
+            db.collection("products").document(product.id.toString()).collection("reviews")
+                .whereEqualTo("userId", uid)
+                .get()
+                .addOnSuccessListener { snapshot ->
+                    snapshot.documents.forEach { document ->
+                        results.add(
+                            mapOf(
+                                "productId" to product.id,
+                                "productName" to product.name,
+                                "message" to (document.getString("message") ?: ""),
+                                "createdAt" to (document.getTimestamp("createdAt")?.toDate()?.toString() ?: "")
+                            )
+                        )
+                    }
+                    remaining--
+                    if (remaining == 0) _myReviews.value = results.sortedByDescending { it["createdAt"].toString() }
+                }
+                .addOnFailureListener {
+                    remaining--
+                    if (remaining == 0) _myReviews.value = results.sortedByDescending { row -> row["createdAt"].toString() }
+                }
         }
     }
 
