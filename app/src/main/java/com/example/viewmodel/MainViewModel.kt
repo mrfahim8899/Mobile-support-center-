@@ -722,6 +722,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun signOut() {
+        ordersListener?.remove()
+        ordersListener = null
+        repairsListener?.remove()
+        repairsListener = null
+        reviewsListener?.remove()
+        reviewsListener = null
+        questionsListener?.remove()
+        questionsListener = null
         auth.signOut()
         _screenHistory.clear()
         _cartItems.value = emptyList()
