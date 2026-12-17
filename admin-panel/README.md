@@ -3,7 +3,7 @@
 This directory is a standalone browser application. It does not replace or rebuild the Android customer app.
 
 ## Shared Firebase configuration
-The canonical project and database values live in the repository-root `firebase-config.json`. The Android resource and Firebase CLI configuration use the same named Firestore database ID.
+The canonical project and database values live in the repository-root `firebase-config.json`. The public copy at `admin-panel/firebase-config.json` is checked by CI to ensure it remains identical. The Android resource and Firebase CLI configuration use the same named Firestore database ID.
 
 ## Firebase target
 - Project: `gen-lang-client-0403862543`
@@ -17,7 +17,7 @@ The panel uses the stable Firestore REST API with the signed-in Firebase Authent
 The repository config serves `admin-panel/` as the Firebase Hosting public directory. After adding the deployed `PROJECT_ID.web.app` domain to Firebase Authentication authorized domains, deploy the website with `firebase deploy --only hosting --project gen-lang-client-0403862543`. This deployment is separate from Functions and Firestore/Storage Rules.
 
 ## Run locally
-Run the server from the **repository root**, not from inside this directory, so the panel can load the shared root-level config file:
+Run a local static server from the repository root:
 
 ```bash
 python3 -m http.server 8000
@@ -40,7 +40,7 @@ Then open `http://localhost:8000/admin-panel/`. Do not open the HTML file with `
 - Product add/edit/delete and Storage image upload using `ADMIN_PRODUCT_SCHEMA.md`.
 - Orders, transaction IDs, manual payment verification/rejection, and order status updates.
 - Customer profile view, repair booking status, reviews and questions moderation.
-- Realtime listeners, manual refresh, responsive UI, Bengali/English labels, and browser-local appearance settings.
+- 12-second data refresh, manual refresh, responsive UI, Bengali/English labels, and browser-local appearance settings.
 
 ## Current limitations
 - Customer profiles are read-only; repair booking status can be changed by an admin.
