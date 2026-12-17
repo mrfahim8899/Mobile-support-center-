@@ -57,10 +57,16 @@ jobs:
           assert firebase["storage"]["rules"] == "storage.rules"
           print("Shared Firebase configuration: PASS")
           PY
-      - name: Start Firebase emulators and load configured rules
+      - name: Build Firebase Cloud Functions
+        run: |
+          npm install --prefix functions
+          npm --prefix functions run build
+      - name: Install Firestore rules test dependencies
+        run: npm install --prefix tests
+      - name: Run Firestore security rules tests in emulator
         run: |
           npm install --global firebase-tools
-          firebase emulators:exec --only firestore,storage --project demo-mobile-service-center "echo Firestore and Storage emulators started with repository rules"
+          firebase emulators:exec --only firestore --project demo-mobile-service-center "npm --prefix tests test"
       - name: Switch to Android-compatible JDK
         uses: actions/setup-java@v4
         with:
