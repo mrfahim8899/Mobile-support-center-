@@ -12,5 +12,17 @@ service firebase.storage {
       allow delete: if request.auth != null
         && request.auth.token.admin == true;
     }
+
+    // Repair photos are private to the booking owner; admins can review them.
+    match /repair-photos/{userId}/{fileName} {
+      allow read: if request.auth != null
+        && (request.auth.uid == userId || request.auth.token.admin == true);
+      allow create, update: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if request.auth != null
+        && (request.auth.uid == userId || request.auth.token.admin == true);
+    }
   }
 }
