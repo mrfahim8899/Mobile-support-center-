@@ -7,10 +7,13 @@ name: Build and Validate Mobile Service Center
     branches: [main]
     paths:
       - "app/**"
+      - "functions/**"
+      - "tests/**"
       - "gradle/**"
       - "*.gradle.kts"
       - "gradle.properties"
       - "firebase.json"
+      - "firebase-emulator.json"
       - "firestore.rules"
       - "storage.rules"
       - "firebase-config.json"
@@ -47,9 +50,11 @@ jobs:
           import json
           import xml.etree.ElementTree as ET
           config = json.loads(open("firebase-config.json", encoding="utf-8").read())
+          admin_config = json.loads(open("admin-panel/firebase-config.json", encoding="utf-8").read())
           firebase = json.loads(open("firebase.json", encoding="utf-8").read())
           xml = ET.parse("app/src/main/res/values/firebase_applet_config.xml")
           android_db = xml.find(".//string[@name='firestore_database_id']").text.strip()
+          assert admin_config == config
           assert config["firebaseConfig"]["projectId"] == config["projectId"]
           assert config["firebaseConfig"]["storageBucket"] == config["storageBucket"]
           assert any(db["database"] == config["firestoreDatabaseId"] for db in firebase["firestore"])
@@ -57,10 +62,16 @@ jobs:
           assert firebase["storage"]["rules"] == "storage.rules"
           print("Shared Firebase configuration: PASS")
           PY
-      - name: Start Firebase emulators and load configured rules
+      - name: Build Firebase Cloud Functions
+        run: |
+          npm install --prefix functions
+          npm --prefix functions run build
+      - name: Install Firestore rules test dependencies
+        run: npm install --prefix tests
+      - name: Run Firestore security rules tests in emulator
         run: |
           npm install --global firebase-tools
-          firebase emulators:exec --only firestore,storage --project demo-mobile-service-center "echo Firestore and Storage emulators started with repository rules"
+          firebase --config firebase-emulator.json emulators:exec --only firestore --project demo-mobile-service-center "npm --prefix tests test"
       - name: Switch to Android-compatible JDK
         uses: actions/setup-java@v4
         with:

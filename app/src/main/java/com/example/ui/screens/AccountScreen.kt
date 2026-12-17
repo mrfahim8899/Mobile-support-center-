@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.EmailAuthProvider
+import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import java.io.ByteArrayOutputStream
@@ -50,6 +52,7 @@ fun AccountScreen(
     products: List<Product>,
     orderHistory: List<Map<String, Any>>,
     repairOrders: List<RepairOrder>,
+    myReviews: List<Map<String, Any>>,
     customerName: String,
     customerPhone: String,
     customerEmail: String,
@@ -59,8 +62,11 @@ fun AccountScreen(
     onToggleWishlist: (Int) -> Unit,
     onUpdateProfile: (String, String, String) -> Unit,
     onAddAddress: (String) -> Unit,
+    onRemoveAddress: (String) -> Unit,
     onSignOut: () -> Unit
 ) {
+    val context = LocalContext.current
+    val firestore = remember(context) { FirebaseFirestore.getInstance(context.getString(com.example.R.string.firestore_database_id)) }
     var activeDialog by remember { mutableStateOf<String?>(null) } // "EditProfile", "Orders", "RepairBookings", "Addresses", "Wishlist", "Reviews", "Payment", "Coupons", "Notifications", "Support", "Security", "DeleteConfirm" }
 
     var editName by remember(customerName) { mutableStateOf(customerName) }
@@ -108,13 +114,12 @@ fun AccountScreen(
                 modifier = Modifier.padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val context = LocalContext.current
                     val uid = FirebaseAuth.getInstance().currentUser?.uid
                     var profileBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
                     LaunchedEffect(uid) {
                         if (uid != null) {
-                            FirebaseFirestore.getInstance().collection("users").document(uid).get()
+                            firestore.collection("users").document(uid).get()
                                 .addOnSuccessListener { doc ->
                                     val b64 = doc.getString("profilePhotoBase64")
                                     if (!b64.isNullOrEmpty()) {
@@ -138,7 +143,7 @@ fun AccountScreen(
                                     val out = ByteArrayOutputStream()
                                     scaled.compress(Bitmap.CompressFormat.JPEG, 60, out)
                                     val b64 = Base64.encodeToString(out.toByteArray(), Base64.DEFAULT)
-                                    FirebaseFirestore.getInstance().collection("users").document(uid)
+                                    firestore.collection("users").document(uid)
                                         .set(mapOf("profilePhotoBase64" to b64), SetOptions.merge())
                                 }
                             } catch (_: Exception) {}
@@ -321,6 +326,7 @@ fun AccountScreen(
                                     Text("#${order["orderId"]}", fontWeight = FontWeight.Bold)
                                     Text((if (isBangla) "স্ট্যাটাস: " else "Status: ") + order["status"].toString(), color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
                                     Text("Total: ৳${order["total"]} | ${order["paymentMethod"]}", fontSize = 11.sp)
+                                    Text((if (isBangla) "পেমেন্ট: " else "Payment: ") + (order["paymentStatus"] ?: "—").toString(), fontSize = 11.sp)
                                     Text(order["createdAt"].toString(), fontSize = 10.sp)
                                     Text(if (isBangla) "ট্র্যাকিং: অর্ডার গ্রহণ করা হয়েছে; স্ট্যাটাস পরিবর্তন হলে এখানে দেখাবে।" else "Tracking: Order received. Status updates appear here.", fontSize = 11.sp)
                                 }
@@ -366,6 +372,9 @@ fun AccountScreen(
                                 Row(modifier = Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text(addr, fontSize = 13.sp, modifier = Modifier.weight(1f))
                                     Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    IconButton(onClick = { onRemoveAddress(addr) }) {
+                                        Icon(Icons.Default.DeleteOutline, contentDescription = if (isBangla) "ঠিকানা মুছুন" else "Remove address", tint = MaterialTheme.colorScheme.error)
+                                    }
                                 }
                             }
                         }
@@ -415,10 +424,22 @@ fun AccountScreen(
         "Reviews" -> {
             AlertDialog(
                 onDismissRequest = { activeDialog = null },
-                title = { Text(if (isBangla) "পণ্য ও সার্ভিসের রিভিউ ও রেটিং" else "My Reviews & Ratings") },
+                title = { Text(if (isBangla) "আমার রিভিউ ও রেটিং" else "My Reviews & Ratings") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (isBangla) "আপনার কোনো রিভিউ এখনো সংরক্ষিত নেই। কেনা পণ্য বা সম্পন্ন সার্ভিসের জন্য রিভিউ সুবিধা শিগগির যুক্ত হবে।" else "You have no saved reviews yet. Review submission for purchased products and completed services is not enabled in this build.", fontSize = 13.sp)
+                        if (myReviews.isEmpty()) {
+                            Text(if (isBangla) "আপনার কোনো রিভিউ পাওয়া যায়নি। পণ্যের বিস্তারিত পেজ থেকে রিভিউ জমা দিতে পারবেন।" else "No reviews found. You can submit a review from a product detail page.", fontSize = 13.sp)
+                        } else {
+                            myReviews.forEach { review ->
+                                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(review["productName"].toString(), fontWeight = FontWeight.Bold)
+                                        Text(review["message"].toString(), fontSize = 13.sp)
+                                        Text(review["createdAt"].toString(), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
                     }
                 },
                 confirmButton = { Button(onClick = { activeDialog = null }) { Text("Close") } }
@@ -432,6 +453,7 @@ fun AccountScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("bKash: ${ShopInfo.BKASH} (Default)", fontWeight = FontWeight.SemiBold)
                         Text("Nagad: ${ShopInfo.NAGAD}", fontWeight = FontWeight.SemiBold)
+                        Text(if (ShopInfo.ROCKET.isBlank()) "Rocket: Not configured yet" else "Rocket: ${ShopInfo.ROCKET}", fontWeight = FontWeight.SemiBold)
                         Text(ShopInfo.PAYMENT_COD, fontWeight = FontWeight.SemiBold)
                     }
                 },
@@ -484,7 +506,21 @@ fun AccountScreen(
                     }
                 },
                 confirmButton = {
-                    Button(onClick = { activeDialog = null }) { Text(if (isBangla) "পাসওয়ার্ড পরিবর্তন" else "Update Password") }
+                    Button(onClick = {
+                        val user = FirebaseAuth.getInstance().currentUser
+                        val email = user?.email
+                        if (user == null || email.isNullOrBlank() || oldPass.isBlank() || newPass.length < 6) {
+                            Toast.makeText(context, if (isBangla) "বর্তমান পাসওয়ার্ড ও কমপক্ষে ৬ অক্ষরের নতুন পাসওয়ার্ড দিন" else "Enter your current password and a new password of at least 6 characters", Toast.LENGTH_LONG).show()
+                        } else {
+                            val credential = EmailAuthProvider.getCredential(email, oldPass)
+                            user.reauthenticate(credential).addOnSuccessListener {
+                                user.updatePassword(newPass).addOnSuccessListener {
+                                    Toast.makeText(context, if (isBangla) "পাসওয়ার্ড পরিবর্তন হয়েছে" else "Password updated", Toast.LENGTH_SHORT).show()
+                                    activeDialog = null
+                                }.addOnFailureListener { Toast.makeText(context, it.localizedMessage ?: "Password update failed", Toast.LENGTH_LONG).show() }
+                            }.addOnFailureListener { Toast.makeText(context, it.localizedMessage ?: "Current password is incorrect", Toast.LENGTH_LONG).show() }
+                        }
+                    }) { Text(if (isBangla) "পাসওয়ার্ড পরিবর্তন" else "Update Password") }
                 },
                 dismissButton = { TextButton(onClick = { activeDialog = null }) { Text("Cancel") } }
             )
@@ -497,23 +533,21 @@ fun AccountScreen(
                 confirmButton = {
                     Button(
                         onClick = {
-                                val currentUser = FirebaseAuth.getInstance().currentUser
-                                val uid = currentUser?.uid
-                                if (currentUser != null && uid != null) {
-                                    FirebaseFirestore.getInstance().collection("users").document(uid).delete()
-                                    currentUser.delete().addOnCompleteListener { task ->
-                                        activeDialog = null
-                                        if (task.isSuccessful) {
-                                            FirebaseAuth.getInstance().signOut()
-                                            onNavigate(Screen.SignIn)
-                                        } else {
+                                if (FirebaseAuth.getInstance().currentUser == null) {
+                                    activeDialog = null
+                                    onNavigate(Screen.SignIn)
+                                } else {
+                                    FirebaseFunctions.getInstance("asia-south1")
+                                        .getHttpsCallable("deleteCustomerAccount")
+                                        .call()
+                                        .addOnSuccessListener {
+                                            activeDialog = null
                                             FirebaseAuth.getInstance().signOut()
                                             onNavigate(Screen.SignIn)
                                         }
-                                    }
-                                } else {
-                                    activeDialog = null
-                                    onNavigate(Screen.SignIn)
+                                        .addOnFailureListener {
+                                            Toast.makeText(context, it.localizedMessage ?: "Account deletion failed", Toast.LENGTH_LONG).show()
+                                        }
                                 }
                             },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)

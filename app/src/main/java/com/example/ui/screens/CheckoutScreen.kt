@@ -29,17 +29,16 @@ fun CheckoutScreen(
     couponDiscount: Double,
     isBangla: Boolean,
     onBack: () -> Unit,
-    onPlaceOrder: (String, String?) -> Unit
+    onPlaceOrder: (String, String?, Map<String, String>) -> Unit
 ) {
     var firstName by remember { mutableStateOf("") }
     var lastName by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
     var city by remember { mutableStateOf("") }
     var zip by remember { mutableStateOf("") }
     var transactionId by remember { mutableStateOf("") }
-    var paymentMethodIndex by remember { mutableStateOf(0) } // bKash, Nagad, COD
+    var paymentMethodIndex by remember { mutableStateOf(0) } // bKash, Nagad, Rocket, COD
 
     val subtotal = cartItems.sumOf { it.product.price * it.quantity }
     val total = subtotal * (1.0 - couponDiscount)
@@ -48,13 +47,14 @@ fun CheckoutScreen(
     val clipboardManager = LocalClipboardManager.current
 
     val paymentMethods = if (isBangla) {
-        listOf("বিকাশ (bKash)", "নগদ (Nagad)", "ক্যাশ অন ডেলিভারি (COD)")
+        listOf("বিকাশ (bKash)", "নগদ (Nagad)", "রকেট (Rocket)", "ক্যাশ অন ডেলিভারি (COD)")
     } else {
-        listOf("bKash", "Nagad", "Cash on Delivery (COD)")
+        listOf("bKash", "Nagad", "Rocket", "Cash on Delivery (COD)")
     }
     val paymentNumber = when (paymentMethodIndex) {
         0 -> ShopInfo.BKASH
         1 -> ShopInfo.NAGAD
+        2 -> ShopInfo.ROCKET
         else -> ""
     }
 
@@ -209,7 +209,7 @@ fun CheckoutScreen(
                 paymentMethods.forEachIndexed { index, method ->
                     val isSelected = paymentMethodIndex == index
                     Surface(
-                        onClick = { paymentMethodIndex = index },
+                        onClick = { if (index != 2 || ShopInfo.ROCKET.isNotBlank()) paymentMethodIndex = index },
                         color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
@@ -220,14 +220,21 @@ fun CheckoutScreen(
                             modifier = Modifier.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RadioButton(selected = isSelected, onClick = { paymentMethodIndex = index })
+                            RadioButton(selected = isSelected, onClick = { if (index != 2 || ShopInfo.ROCKET.isNotBlank()) paymentMethodIndex = index }, enabled = index != 2 || ShopInfo.ROCKET.isNotBlank())
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(text = method, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
                         }
                     }
                 }
-                if (paymentMethodIndex < 2) {
+                if (paymentMethodIndex < 3) {
                     Spacer(modifier = Modifier.height(10.dp))
+                    if (paymentNumber.isBlank()) {
+                        Text(
+                            if (isBangla) "Rocket নম্বর এখনো সেট করা হয়নি। অন্য পেমেন্ট মাধ্যম বেছে নিন।" else "Rocket payment is not configured yet. Please choose another payment method.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    } else {
                     Text(
                         if (isBangla) "এই নম্বরে পেমেন্ট করুন" else "Send payment to this number",
                         style = MaterialTheme.typography.bodyMedium,
@@ -258,6 +265,7 @@ fun CheckoutScreen(
                         shape = RoundedCornerShape(8.dp),
                         singleLine = true
                     )
+                    }
                 }
             }
         }
@@ -266,19 +274,27 @@ fun CheckoutScreen(
 
         Button(
             onClick = {
-                val isWalletPayment = paymentMethodIndex < 2
-                if (isWalletPayment && transactionId.isBlank()) {
-                    // The button remains disabled until a transaction reference is entered.
+                val isWalletPayment = paymentMethodIndex < 3
+                if (isWalletPayment && (paymentNumber.isBlank() || transactionId.isBlank())) {
+                    // Wallet payment requires a configured receiving number and transaction ID.
                 } else {
                     val method = when (paymentMethodIndex) {
                         0 -> "bKash"
                         1 -> "Nagad"
+                        2 -> "Rocket"
                         else -> "Cash on Delivery"
                     }
-                    onPlaceOrder(method, if (isWalletPayment) transactionId.trim() else null)
+                    onPlaceOrder(method, if (isWalletPayment) transactionId.trim() else null, mapOf(
+                        "firstName" to firstName,
+                        "lastName" to lastName,
+                        "phone" to phone,
+                        "address" to address,
+                        "city" to city,
+                        "zip" to zip
+                    ))
                 }
             },
-            enabled = paymentMethodIndex == 2 || transactionId.isNotBlank(),
+            enabled = paymentMethodIndex == 3 || (paymentNumber.isNotBlank() && transactionId.isNotBlank()),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)

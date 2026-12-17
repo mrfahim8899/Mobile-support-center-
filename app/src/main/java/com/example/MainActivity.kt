@@ -78,6 +78,7 @@ fun MainApp(viewModel: MainViewModel) {
     val products by viewModel.products.collectAsStateWithLifecycle()
     val productReviews by viewModel.productReviews.collectAsStateWithLifecycle()
     val productQuestions by viewModel.productQuestions.collectAsStateWithLifecycle()
+    val myReviews by viewModel.myReviews.collectAsStateWithLifecycle()
     val orderHistory by viewModel.orderHistory.collectAsStateWithLifecycle()
     val couponDiscount by viewModel.couponDiscount.collectAsStateWithLifecycle()
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
@@ -231,7 +232,7 @@ fun MainApp(viewModel: MainViewModel) {
                     couponDiscount = couponDiscount,
                     isBangla = isBangla,
                     onBack = { viewModel.goBack() },
-                    onPlaceOrder = { payment, transactionId -> viewModel.placeOrder(payment, transactionId) }
+                    onPlaceOrder = { payment, transactionId, details -> viewModel.placeOrder(payment, transactionId, details) }
                 )
                 is Screen.OrderComplete -> OrderCompleteScreen(
                     orderData = lastOrder,
@@ -243,6 +244,7 @@ fun MainApp(viewModel: MainViewModel) {
                     products = products,
                     orderHistory = orderHistory,
                     repairOrders = repairOrders,
+                    myReviews = myReviews,
                     customerName = customerName,
                     customerPhone = customerPhone,
                     customerEmail = customerEmail,
@@ -252,6 +254,7 @@ fun MainApp(viewModel: MainViewModel) {
                     onToggleWishlist = { viewModel.toggleWishlist(it) },
                     onUpdateProfile = { name, phone, email -> viewModel.updateProfile(name, phone, email) },
                     onAddAddress = { addr -> viewModel.addAddress(addr) },
+                    onRemoveAddress = { addr -> viewModel.removeAddress(addr) },
                     onSignOut = { viewModel.signOut() }
                 )
                 is Screen.Blog -> BlogScreen(
@@ -273,11 +276,11 @@ fun MainApp(viewModel: MainViewModel) {
                     onSignIn = { email, pass, remember, onResult ->
                         viewModel.signIn(email, pass, remember, onSuccess = { onResult(null) }, onError = { onResult(it) })
                     },
-                    onSignUp = { name, email, pass, phone, onResult ->
-                        viewModel.signUp(name, email, pass, phone, onSuccess = { onResult(null) }, onError = { onResult(it) })
+                    onSignUp = { name, email, pass, phone, otp, onResult ->
+                        viewModel.signUp(name, email, pass, phone, otp, onSuccess = { onResult(null) }, onError = { onResult(it) })
                     },
-                    onSendRegistrationOtp = { email, otp, onResult ->
-                        viewModel.sendRegistrationOtp(email, otp, onResult)
+                    onSendRegistrationOtp = { email, onResult ->
+                        viewModel.sendRegistrationOtp(email, onResult)
                     },
                     onForgotPassword = { email, onComplete ->
                         viewModel.forgotPassword(email, onComplete)

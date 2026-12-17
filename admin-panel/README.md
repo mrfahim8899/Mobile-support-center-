@@ -3,18 +3,21 @@
 This directory is a standalone browser application. It does not replace or rebuild the Android customer app.
 
 ## Shared Firebase configuration
-The canonical project and database values live in the repository-root `firebase-config.json`. The Android resource and Firebase CLI configuration use the same named Firestore database ID.
+The canonical project and database values live in the repository-root `firebase-config.json`. The public copy at `admin-panel/firebase-config.json` is checked by CI to ensure it remains identical. The Android resource and Firebase CLI configuration use the same named Firestore database ID.
 
 ## Firebase target
 - Project: `gen-lang-client-0403862543`
 - Named Firestore database: `ai-studio-android-remixrem-b3dd7d0d-c03d-4f9e-97a4-96d9ffbe7aa2`
 - Storage bucket: `gen-lang-client-0403862543.firebasestorage.app`
 
-## Important production limitation
-The Firebase JavaScript API `getFirestore(app, databaseId)` is documented as **Public Preview**. Firebase says not to use it in production. The current panel uses it to target the requested named database, but must not be exposed to real customer data in production until the web data layer is migrated to a supported stable server-side integration or Firebase changes the API status.
+## Firestore data access
+The panel uses the stable Firestore REST API with the signed-in Firebase Authentication ID token. It targets the configured named database without using the JavaScript SDK's Public Preview named-database overload. Data tables refresh every 12 seconds and can also be refreshed manually; they are not push-based listeners.
+
+## Hosting
+The repository config serves `admin-panel/` as the Firebase Hosting public directory. After adding the deployed `PROJECT_ID.web.app` domain to Firebase Authentication authorized domains, deploy the website with `firebase deploy --only hosting --project gen-lang-client-0403862543`. This deployment is separate from Functions and Firestore/Storage Rules.
 
 ## Run locally
-Run the server from the **repository root**, not from inside this directory, so the panel can load the shared root-level config file:
+Run a local static server from the repository root:
 
 ```bash
 python3 -m http.server 8000
@@ -26,18 +29,22 @@ Then open `http://localhost:8000/admin-panel/`. Do not open the HTML file with `
 1. Add the admin panel's hosted domain to Firebase Authentication authorized domains.
 2. Enable Email/Password sign-in and create the admin user.
 3. Set custom claim `admin: true` using a trusted server with Firebase Admin SDK. Never set claims in browser code.
-4. Never commit service-account keys, passwords, or private credentials.
-5. Firestore and Storage rules are not deployed by this project change. Deployment requires explicit owner approval because it overwrites the rules currently active in Firebase.
+4. For OTP registration and customer account deletion, configure `functions/.env` from `functions/.env.example` and set the secret with `firebase functions:secrets:set OTP_HASH_SECRET`.
+5. Install Functions dependencies with `cd functions && npm install && npm run build`.
+6. Deploy callable functions only when ready: `firebase deploy --only functions`. Cloud Functions deployment requires the Firebase project to use the Blaze billing plan.
+7. Never commit service-account keys, passwords, or private credentials.
+8. Firestore and Storage rules in this repository are not deployed automatically. Publish them separately only after reviewing the final rules.
 
 ## Included
 - Claim-gated email/password sign-in.
 - Product add/edit/delete and Storage image upload using `ADMIN_PRODUCT_SCHEMA.md`.
 - Orders, transaction IDs, manual payment verification/rejection, and order status updates.
 - Customer profile view, repair booking status, reviews and questions moderation.
-- Realtime listeners, manual refresh, responsive UI, Bengali/English labels, and browser-local appearance settings.
+- 12-second data refresh, manual refresh, responsive UI, Bengali/English labels, and browser-local appearance settings.
 
 ## Current limitations
 - Customer profiles are read-only; repair booking status can be changed by an admin.
 - Payment verification is manual. A transaction ID alone is not proof of payment.
-- The named-database Web SDK overload is Public Preview; do not use this panel for production customer data yet.
+- Admin data refreshes by polling every 12 seconds rather than push-based realtime listeners.
+- Callable Functions must be configured and deployed before secure OTP registration and account deletion work.
 - Live Firebase integration and browser/device end-to-end tests remain unverified.
