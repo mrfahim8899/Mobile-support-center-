@@ -13,6 +13,9 @@ The canonical project and database values live in the repository-root `firebase-
 ## Firestore data access
 The panel uses the stable Firestore REST API with the signed-in Firebase Authentication ID token. It targets the configured named database without using the JavaScript SDK's Public Preview named-database overload. Data tables refresh every 12 seconds and can also be refreshed manually; they are not push-based listeners.
 
+## Hosting
+The repository config serves `admin-panel/` as the Firebase Hosting public directory. After adding the deployed `PROJECT_ID.web.app` domain to Firebase Authentication authorized domains, deploy the website with `firebase deploy --only hosting --project gen-lang-client-0403862543`. This deployment is separate from Functions and Firestore/Storage Rules.
+
 ## Run locally
 Run the server from the **repository root**, not from inside this directory, so the panel can load the shared root-level config file:
 
