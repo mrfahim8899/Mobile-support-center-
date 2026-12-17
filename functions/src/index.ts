@@ -76,7 +76,7 @@ async function firestoreRequest(
   options: {
     method?: string;
     body?: Record<string, unknown>;
-    params?: Record<string, string | undefined>;
+    params?: Record<string, string | string[] | undefined>;
     allowNotFound?: boolean;
   } = {}
 ): Promise<any> {
@@ -86,7 +86,8 @@ async function firestoreRequest(
     ? firestoreBaseUrl() + path
     : firestoreBaseUrl() + "/" + path);
   for (const [key, value] of Object.entries(options.params || {})) {
-    if (value !== undefined) url.searchParams.set(key, value);
+    if (Array.isArray(value)) value.forEach((item) => url.searchParams.append(key, item));
+    else if (value !== undefined) url.searchParams.set(key, value);
   }
   const response = await fetch(url, {
     method: options.method || "GET",
@@ -122,7 +123,7 @@ async function patchDocument(path: string, data: Record<string, unknown>): Promi
   if (!fieldPaths.length) return;
   await firestoreRequest(path, {
     method: "PATCH",
-    params: Object.fromEntries(fieldPaths.map((field, index) => ["updateMask.fieldPaths." + index, field])),
+    params: { "updateMask.fieldPaths": fieldPaths },
     body: { fields: encodeFields(data) },
   });
 }
