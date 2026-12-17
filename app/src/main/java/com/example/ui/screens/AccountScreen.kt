@@ -67,7 +67,8 @@ fun AccountScreen(
 ) {
     val context = LocalContext.current
     val firestore = remember(context) { FirebaseFirestore.getInstance(context.getString(com.example.R.string.firestore_database_id)) }
-    var activeDialog by remember { mutableStateOf<String?>(null) } // "EditProfile", "Orders", "RepairBookings", "Addresses", "Wishlist", "Reviews", "Payment", "Coupons", "Notifications", "Support", "Security", "DeleteConfirm" }
+    var activeDialog by remember { mutableStateOf<String?>(null) }
+    var deletePassword by remember { mutableStateOf("") } // "EditProfile", "Orders", "RepairBookings", "Addresses", "Wishlist", "Reviews", "Payment", "Coupons", "Notifications", "Support", "Security", "DeleteConfirm" }
 
     var editName by remember(customerName) { mutableStateOf(customerName) }
     var editPhone by remember(customerPhone) { mutableStateOf(customerPhone) }
@@ -542,24 +543,44 @@ fun AccountScreen(
             AlertDialog(
                 onDismissRequest = { activeDialog = null },
                 title = { Text(if (isBangla) "অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলা" else "Delete Account") },
-                text = { Text(if (isBangla) "আপনি কি নিশ্চিত যে আপনি আপনার অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলতে চান?" else "Are you sure you want to permanently delete your customer account and data?") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(if (isBangla) "আপনার অ্যাকাউন্ট ও ডেটা স্থায়ীভাবে মুছে যাবে। নিশ্চিত করতে বর্তমান পাসওয়ার্ড দিন।" else "Your account and data will be permanently deleted. Enter your current password to confirm.")
+                        OutlinedTextField(
+                            value = deletePassword,
+                            onValueChange = { deletePassword = it },
+                            label = { Text(if (isBangla) "বর্তমান পাসওয়ার্ড" else "Current password") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true
+                        )
+                    }
+                },
                 confirmButton = {
                     Button(
                         onClick = {
-                                if (FirebaseAuth.getInstance().currentUser == null) {
-                                    activeDialog = null
-                                    onNavigate(Screen.SignIn)
+                                val user = FirebaseAuth.getInstance().currentUser
+                                val email = user?.email
+                                if (user == null || email.isNullOrBlank() || deletePassword.isBlank()) {
+                                    Toast.makeText(context, if (isBangla) "বর্তমান পাসওয়ার্ড দিন" else "Enter your current password", Toast.LENGTH_LONG).show()
                                 } else {
-                                    FirebaseFunctions.getInstance("asia-south1")
-                                        .getHttpsCallable("deleteCustomerAccount")
-                                        .call()
+                                    val credential = EmailAuthProvider.getCredential(email, deletePassword)
+                                    user.reauthenticate(credential)
                                         .addOnSuccessListener {
-                                            activeDialog = null
-                                            FirebaseAuth.getInstance().signOut()
-                                            onNavigate(Screen.SignIn)
+                                            FirebaseFunctions.getInstance("asia-south1")
+                                                .getHttpsCallable("deleteCustomerAccount")
+                                                .call()
+                                                .addOnSuccessListener {
+                                                    deletePassword = ""
+                                                    activeDialog = null
+                                                    FirebaseAuth.getInstance().signOut()
+                                                    onNavigate(Screen.SignIn)
+                                                }
+                                                .addOnFailureListener {
+                                                    Toast.makeText(context, it.localizedMessage ?: "Account deletion failed", Toast.LENGTH_LONG).show()
+                                                }
                                         }
                                         .addOnFailureListener {
-                                            Toast.makeText(context, it.localizedMessage ?: "Account deletion failed", Toast.LENGTH_LONG).show()
+                                            Toast.makeText(context, it.localizedMessage ?: "Current password is incorrect", Toast.LENGTH_LONG).show()
                                         }
                                 }
                             },
