@@ -30,10 +30,11 @@ Then open `http://localhost:8000/admin-panel/`. Do not open the HTML file with `
 2. Enable Email/Password sign-in and create the admin user.
 3. Set custom claim `admin: true` using a trusted server with Firebase Admin SDK. Never set claims in browser code.
 4. For OTP registration and customer account deletion, configure `functions/.env` from `functions/.env.example` and set the secret with `firebase functions:secrets:set OTP_HASH_SECRET`.
-5. Install Functions dependencies with `cd functions && npm install && npm run build`.
-6. Deploy callable functions only when ready: `firebase deploy --only functions`. Cloud Functions deployment requires the Firebase project to use the Blaze billing plan.
-7. Never commit service-account keys, passwords, or private credentials.
-8. Firestore and Storage rules in this repository are not deployed automatically. Publish them separately only after reviewing the final rules.
+5. Ensure the Functions runtime service account has `roles/datastore.user` on the project and permission to delete objects in the configured Storage bucket (for example, `roles/storage.objectAdmin`). The Functions code uses the stable Firestore REST API for the named database.
+6. Install Functions dependencies with `cd functions && npm install && npm run build`.
+7. Deploy callable functions only when ready: `firebase deploy --only functions`. Cloud Functions deployment requires the Firebase project to use the Blaze billing plan.
+8. Never commit service-account keys, passwords, or private credentials.
+9. Firestore and Storage rules in this repository are not deployed automatically. Publish them separately only after reviewing the final rules.
 
 ## Included
 - Claim-gated email/password sign-in.
