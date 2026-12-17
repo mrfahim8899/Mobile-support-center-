@@ -228,6 +228,18 @@ export const sendRegistrationOtp = onCall(
       }
     }
 
+    const clientIp = request.rawRequest.ip || "unknown";
+    const ipLimitPath = "registrationOtpIpLimits/" + emailKey(clientIp);
+    const ipLimit = await getDocument(ipLimitPath);
+    const now = Date.now();
+    const windowStart = ipLimit?.windowStartedAt instanceof Date ? ipLimit.windowStartedAt.getTime() : 0;
+    const recentCount = windowStart && now - windowStart < 60 * 60_000
+      ? Number(ipLimit?.count || 0)
+      : 0;
+    if (recentCount >= 10) {
+      throw new HttpsError("resource-exhausted", "Too many verification emails were requested from this network. Try again later.");
+    }
+
     const otpPath = "registrationOtps/" + emailKey(email);
     const previous = await getDocument(otpPath);
     const lastSentAt = previous?.sentAt instanceof Date ? previous.sentAt.getTime() : 0;
@@ -251,7 +263,10 @@ export const sendRegistrationOtp = onCall(
       throw new HttpsError("unavailable", "Email delivery failed. Please try again later.");
     }
 
-    const now = Date.now();
+    await patchDocument(ipLimitPath, {
+      windowStartedAt: windowStart && now - windowStart < 60 * 60_000 ? new Date(windowStart) : new Date(now),
+      count: recentCount + 1,
+    });
     await patchDocument(otpPath, {
       codeHash: otpHash(email, code),
       sentAt: new Date(now),
