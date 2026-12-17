@@ -44,14 +44,13 @@ import androidx.compose.ui.res.painterResource
 import com.example.viewmodel.Screen
 import com.example.data.ShopInfo
 import kotlinx.coroutines.delay
-import java.security.SecureRandom
 
 @Composable
 fun SignInScreen(
     isBangla: Boolean,
     onSignIn: (String, String, Boolean, (String?) -> Unit) -> Unit,
-    onSignUp: (String, String, String, String, (String?) -> Unit) -> Unit,
-    onSendRegistrationOtp: (String, String, (Boolean, String) -> Unit) -> Unit,
+    onSignUp: (String, String, String, String, String, (String?) -> Unit) -> Unit,
+    onSendRegistrationOtp: (String, (Boolean, String) -> Unit) -> Unit,
     onForgotPassword: (String, (String) -> Unit) -> Unit,
     onResendVerification: (String, String, (String) -> Unit) -> Unit,
     onShowToast: (String) -> Unit
@@ -68,11 +67,7 @@ fun SignInScreen(
     var showForgotDialog by remember { mutableStateOf(false) }
     var forgotEmail by remember { mutableStateOf("") }
     var verificationCode by remember { mutableStateOf("") }
-    var generatedOtp by remember { mutableStateOf<String?>(null) }
-    var otpExpiresAt by remember { mutableStateOf(0L) }
-    var otpForEmail by remember { mutableStateOf("") }
-    var otpForName by remember { mutableStateOf("") }
-    var otpForPassword by remember { mutableStateOf("") }
+    var otpSentToEmail by remember { mutableStateOf("") }
     var resendSeconds by remember { mutableIntStateOf(0) }
     var isSendingOtp by remember { mutableStateOf(false) }
     var showVerificationPage by remember { mutableStateOf(false) }
@@ -250,7 +245,7 @@ fun SignInScreen(
             ) {
                 isRegisterMode = false
                 errorMessage = null
-                generatedOtp = null
+                otpSentToEmail = ""
                 verificationCode = ""
                 resendSeconds = 0
             }
@@ -358,66 +353,64 @@ fun SignInScreen(
                 singleLine = true
             )
             Spacer(modifier = Modifier.height(12.dp))
-            if (false) Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = verificationCode,
-                    onValueChange = { verificationCode = it.filter(Char::isDigit).take(6) },
-                    label = { Text(if (isBangla) "ইমেইল ভেরিফিকেশন কোড" else "Email Verification Code") },
-                    leadingIcon = { Icon(Icons.Outlined.MarkEmailRead, contentDescription = null) },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
-                    singleLine = true
-                )
-                Button(
-                    onClick = {
-                        errorMessage = null
-                        val cleanEmail = email.trim()
-                        when {
-                            name.isBlank() -> errorMessage = if (isBangla) "আপনার পূর্ণ নাম লিখুন" else "Enter your full name"
-                            !android.util.Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches() -> errorMessage = if (isBangla) "সঠিক ইমেইল ঠিকানা লিখুন" else "Enter a valid email address"
-                            password.length < 6 -> errorMessage = if (isBangla) "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে" else "Password must be at least 6 characters"
-                            resendSeconds > 0 -> Unit
-                            isSendingOtp -> Unit
-                            else -> {
-                                val otp = (100000 + SecureRandom().nextInt(900000)).toString()
-                                generatedOtp = otp
-                                otpForEmail = cleanEmail
-                                otpForName = name.trim()
-                                otpForPassword = password
-                                otpExpiresAt = java.lang.System.currentTimeMillis() + 5 * 60 * 1000L
-                                isSendingOtp = true
-                                onSendRegistrationOtp(cleanEmail, otp) { success, message ->
-                                    isSendingOtp = false
-                                    errorMessage = message
-                                    if (success) {
-                                        resendSeconds = 60
-                                    } else {
-                                        generatedOtp = null
-                                        otpExpiresAt = 0L
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = verificationCode,
+                        onValueChange = { verificationCode = it.filter(Char::isDigit).take(6) },
+                        label = { Text(if (isBangla) "ইমেইল ভেরিফিকেশন কোড" else "Email Verification Code") },
+                        leadingIcon = { Icon(Icons.Outlined.MarkEmailRead, contentDescription = null) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        singleLine = true
+                    )
+                    Button(
+                        onClick = {
+                            errorMessage = null
+                            val cleanEmail = email.trim()
+                            when {
+                                name.isBlank() -> errorMessage = if (isBangla) "আপনার পূর্ণ নাম লিখুন" else "Enter your full name"
+                                !android.util.Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches() -> errorMessage = if (isBangla) "সঠিক ইমেইল ঠিকানা লিখুন" else "Enter a valid email address"
+                                password.length < 6 -> errorMessage = if (isBangla) "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে" else "Password must be at least 6 characters"
+                                resendSeconds > 0 || isSendingOtp -> Unit
+                                else -> {
+                                    isSendingOtp = true
+                                    onSendRegistrationOtp(cleanEmail) { success, message ->
+                                        isSendingOtp = false
+                                        errorMessage = message
+                                        if (success) {
+                                            otpSentToEmail = cleanEmail
+                                            resendSeconds = 60
+                                        }
                                     }
                                 }
                             }
+                        },
+                        enabled = !isSendingOtp && resendSeconds == 0,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        if (isSendingOtp) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            Text(
+                                if (resendSeconds > 0) "${resendSeconds}s"
+                                else if (otpSentToEmail.isNotBlank()) (if (isBangla) "আবার পাঠান" else "Resend Code")
+                                else (if (isBangla) "কোড পাঠান" else "Send Code"),
+                                fontSize = 12.sp
+                            )
                         }
-                    },
-                    enabled = !isSendingOtp && resendSeconds == 0,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    if (isSendingOtp) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text(
-                            if (resendSeconds > 0) "${resendSeconds}s"
-                            else if (generatedOtp != null) (if (isBangla) "আবার পাঠান" else "Resend Code")
-                            else (if (isBangla) "কোড পাঠান" else "Send Code"),
-                            fontSize = 12.sp
-                        )
                     }
                 }
+                Text(
+                    if (isBangla) "কোডটি ৫ মিনিট বৈধ থাকবে।" else "The verification code is valid for 5 minutes.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         } else {
             // Remember Me & Forgot Password
@@ -459,24 +452,21 @@ fun SignInScreen(
                 errorMessage = null
                 isLoading = true
                 if (isRegisterMode) {
-                    val isOtpValid = true || verificationCode.length == 6 &&
-                        generatedOtp != null &&
-                        verificationCode == generatedOtp &&
-                        email.trim() == otpForEmail &&
-                        name.trim() == otpForName &&
-                        password == otpForPassword &&
-                        java.lang.System.currentTimeMillis() <= otpExpiresAt
+                    val isOtpValid = verificationCode.length == 6 && otpSentToEmail == email.trim()
                     if (!isOtpValid) {
                         isLoading = false
-                        errorMessage = if (isBangla) "ভুল বা মেয়াদোত্তীর্ণ ভেরিফিকেশন কোড দিয়েছেন" else "The verification code is incorrect or expired."
+                        errorMessage = if (isBangla) "ইমেইল ঠিকানা মিলিয়ে ৬ সংখ্যার কোড দিন" else "Send a code to this email and enter the 6-digit code."
                     } else {
-                        onSignUp(name, email, password, phone) { err ->
+                        onSignUp(name, email, password, phone, verificationCode) { err ->
                             isLoading = false
                             if (err != null) {
                                 errorMessage = err
                             } else {
-                                sentEmailAddress = email.trim()
-                                showVerificationPage = true
+                                isRegisterMode = false
+                                verificationCode = ""
+                                otpSentToEmail = ""
+                                password = ""
+                                onShowToast(if (isBangla) "রেজিস্ট্রেশন সফল হয়েছে।" else "Registration completed successfully.")
                             }
                         }
                     }
