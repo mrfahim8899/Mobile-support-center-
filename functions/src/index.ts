@@ -159,20 +159,18 @@ export const deleteCustomerAccount = onCall(
     await db().recursiveDelete(userRef);
 
     const orders = await db().collection("orders").where("userId", "==", uid).get();
-    const batches: FirebaseFirestore.WriteBatch[] = [];
     let batch = db().batch();
     let count = 0;
     for (const order of orders.docs) {
       batch.delete(order.ref);
       count++;
       if (count === 450) {
-        batches.push(batch);
+        await batch.commit();
         batch = db().batch();
         count = 0;
       }
     }
-    if (count > 0) batches.push(batch);
-    for (const item of batches) await item.commit();
+    if (count > 0) await batch.commit();
 
     await getAuth().deleteUser(uid);
     return { deleted: true };
