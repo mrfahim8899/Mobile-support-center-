@@ -420,6 +420,12 @@ async function saveProduct(event) {
   try {
     const oldId = $("productDocId").value;
     const id = oldId ? Number(oldId) : Math.max(0, ...state.products.map((product) => Number(product.id) || 0)) + 1;
+    const name = $("pName").value.trim();
+    const category = $("pCategory").value.trim();
+    const price = Number($("pPrice").value);
+    if (!name) throw new Error("Product name is required.");
+    if (!category) throw new Error("Product category is required.");
+    if (!Number.isFinite(price) || price <= 0) throw new Error("Enter a valid product price greater than zero.");
     let imageUrl = state.imageUrl;
     const file = $("pImage").files[0];
     if (file) {
@@ -432,22 +438,22 @@ async function saveProduct(event) {
     }
     const data = {
       id,
-      name: $("pName").value.trim(),
+      name,
       brand: $("pBrand").value.trim(),
       modelSku: $("pSku").value.trim(),
       warranty: $("pWarranty").value.trim(),
       specifications: specs($("pSpecs").value),
       description: $("pDescription").value.trim(),
-      price: Number($("pPrice").value),
+      price,
       originalPrice: $("pOriginal").value ? Number($("pOriginal").value) : undefined,
-      category: $("pCategory").value.trim(),
+      category,
       badge: $("pBadge").value.trim(),
       type: $("pType").value.trim(),
       colors: $("pColors").value.split(",").map((value) => value.trim()).filter(Boolean),
       imageUrl,
       updatedAt: new Date(),
     };
-    await patchDocument("products/" + id, data);
+    await commitDocumentUpdates([{ path: "products/" + id, data }]);
     clearForm();
     msg("Product saved.");
   } catch (error) {
