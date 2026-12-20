@@ -242,7 +242,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }.getOrNull()
             }
             _products.value = loaded
-            auth.currentUser?.uid?.let { loadUserData(it) }
+            auth.currentUser?.uid?.let { uid ->
+                loadMyReviews(uid)
+                loadCartItems(uid)
+            }
         }
     }
 
@@ -776,6 +779,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }.addOnFailureListener { showToast(it.localizedMessage ?: "Cart sync failed") }
     }
 
+    private fun loadCartItems(uid: String) {
+        // Wait until the live product snapshot is available so saved cart rows
+        // can be resolved to current product details without dropping items.
+        val productsById = _products.value.associateBy { it.id }
+        if (productsById.isEmpty()) return
+
+        db.collection("users").document(uid).collection("cartItems").get()
+            .addOnSuccessListener { snapshot ->
+                val saved = snapshot.documents.mapNotNull { row ->
+                    val id = (row.getLong("productId") ?: return@mapNotNull null).toInt()
+                    val product = productsById[id] ?: return@mapNotNull null
+                    CartItem(
+                        product,
+                        (row.getLong("quantity") ?: 1L).toInt().coerceAtLeast(1),
+                        row.getString("selectedColor") ?: "#2B2F33"
+                    )
+                }
+                _cartItems.value = saved
+                if (saved.isEmpty()) {
+                    db.collection("users").document(uid).get().addOnSuccessListener { userDoc ->
+                        val legacy = (userDoc.get("cartItems") as? List<*>)?.mapNotNull { value ->
+                            val row = value as? Map<*, *> ?: return@mapNotNull null
+                            val id = (row["productId"] as? Number)?.toInt() ?: return@mapNotNull null
+                            val product = productsById[id] ?: return@mapNotNull null
+                            CartItem(
+                                product,
+                                (row["quantity"] as? Number)?.toInt()?.coerceAtLeast(1) ?: 1,
+                                row["color"] as? String ?: "#2B2F33"
+                            )
+                        }.orEmpty()
+                        if (legacy.isNotEmpty()) {
+                            _cartItems.value = legacy
+                            persistCart(legacy)
+                        }
+                    }
+                }
+            }
+            .addOnFailureListener { showToast(it.localizedMessage ?: "Cart sync failed") }
+    }
+
     private fun loadUserData(uid: String) {
         loadMyReviews(uid)
         ordersListener?.remove()
@@ -787,29 +830,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _savedAddresses.value = (doc.get("addresses") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
             _wishlistIds.value = (doc.get("wishlistIds") as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }?.toSet() ?: emptySet()
         }
-        db.collection("users").document(uid).collection("cartItems").get().addOnSuccessListener { snapshot ->
-            val productsById = _products.value.associateBy { it.id }
-            val saved = snapshot.documents.mapNotNull { row ->
-                val id = (row.getLong("productId") ?: return@mapNotNull null).toInt()
-                val product = productsById[id] ?: return@mapNotNull null
-                CartItem(product, (row.getLong("quantity") ?: 1L).toInt().coerceAtLeast(1), row.getString("selectedColor") ?: "#2B2F33")
-            }
-            _cartItems.value = saved
-            if (saved.isEmpty()) {
-                db.collection("users").document(uid).get().addOnSuccessListener { userDoc ->
-                    val legacy = (userDoc.get("cartItems") as? List<*>)?.mapNotNull { value ->
-                        val row = value as? Map<*, *> ?: return@mapNotNull null
-                        val id = (row["productId"] as? Number)?.toInt() ?: return@mapNotNull null
-                        val product = productsById[id] ?: return@mapNotNull null
-                        CartItem(product, (row["quantity"] as? Number)?.toInt()?.coerceAtLeast(1) ?: 1, row["color"] as? String ?: "#2B2F33")
-                    }.orEmpty()
-                    if (legacy.isNotEmpty()) {
-                        _cartItems.value = legacy
-                        persistCart(legacy)
-                    }
-                }
-            }
-        }
+        loadCartItems(uid)
         ordersListener = db.collection("orders").whereEqualTo("userId", uid).addSnapshotListener { snapshot, error ->
             if (error != null || snapshot == null) return@addSnapshotListener
             _orderHistory.value = snapshot.documents.map { d ->
