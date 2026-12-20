@@ -201,9 +201,11 @@ async function patchDocument(path, data) {
 }
 
 async function commitDocumentUpdates(entries) {
-  const writes = entries.map(({ path, data }) => ({
+  const writes = entries.map(({ path, data, createOnly = false, mustExist = false }) => ({
     update: { name: documentsUrl + "/" + path, fields: encodeFields(data) },
     updateMask: { fieldPaths: Object.keys(data) },
+    ...(createOnly ? { currentDocument: { exists: false } } : {}),
+    ...(mustExist ? { currentDocument: { exists: true } } : {}),
   }));
   return firestoreRequest(":commit", { method: "POST", body: { writes } });
 }
@@ -417,24 +419,32 @@ function edit(product) {
 
 async function saveProduct(event) {
   event.preventDefault();
+  let uploadedImageRef = null;
   try {
     const oldId = $("productDocId").value;
     const id = oldId ? Number(oldId) : Math.max(0, ...state.products.map((product) => Number(product.id) || 0)) + 1;
     const name = $("pName").value.trim();
     const category = $("pCategory").value.trim();
     const price = Number($("pPrice").value);
+    const originalPrice = $("pOriginal").value.trim() ? Number($("pOriginal").value) : undefined;
+    if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Product ID is invalid. Refresh the product list and try again.");
     if (!name) throw new Error("Product name is required.");
     if (!category) throw new Error("Product category is required.");
     if (!Number.isFinite(price) || price <= 0) throw new Error("Enter a valid product price greater than zero.");
+    if (originalPrice !== undefined && (!Number.isFinite(originalPrice) || originalPrice <= 0)) {
+      throw new Error("Original price must be a valid amount greater than zero.");
+    }
+
+    const previousProduct = oldId ? state.products.find((product) => String(product.id) === oldId) : null;
     let imageUrl = state.imageUrl;
     const file = $("pImage").files[0];
     if (file) {
       if (!file.type.startsWith("image/") || file.size >= 5 * 1024 * 1024) {
-        throw new Error("Image must be under 5 MB.");
+        throw new Error("Image must be an image file under 5 MB.");
       }
-      const imageRef = ref(storage, "product-images/" + id + "/" + Date.now() + "-" + file.name.replace(/[^\w.-]/g, "_"));
-      await uploadBytes(imageRef, file, { contentType: file.type });
-      imageUrl = await getDownloadURL(imageRef);
+      uploadedImageRef = ref(storage, "product-images/" + id + "/" + Date.now() + "-" + file.name.replace(/[^\w.-]/g, "_"));
+      await uploadBytes(uploadedImageRef, file, { contentType: file.type });
+      imageUrl = await getDownloadURL(uploadedImageRef);
     }
     const data = {
       id,
@@ -445,18 +455,38 @@ async function saveProduct(event) {
       specifications: specs($("pSpecs").value),
       description: $("pDescription").value.trim(),
       price,
-      originalPrice: $("pOriginal").value ? Number($("pOriginal").value) : undefined,
+      originalPrice,
       category,
       badge: $("pBadge").value.trim(),
       type: $("pType").value.trim(),
       colors: $("pColors").value.split(",").map((value) => value.trim()).filter(Boolean),
       imageUrl,
       updatedAt: new Date(),
+      ...(!oldId ? { createdAt: new Date() } : {}),
     };
-    await commitDocumentUpdates([{ path: "products/" + id, data }]);
+    await commitDocumentUpdates([{
+      path: "products/" + id,
+      data,
+      ...(oldId ? { mustExist: true } : { createOnly: true }),
+    }]);
+
+    if (file && previousProduct?.imageUrl && previousProduct.imageUrl !== imageUrl) {
+      try {
+        await deleteObject(ref(storage, previousProduct.imageUrl));
+      } catch (cleanupError) {
+        msg("Product saved, but the previous image could not be removed: " + cleanupError.message, true);
+        uploadedImageRef = null;
+        clearForm();
+        return;
+      }
+    }
+    uploadedImageRef = null;
     clearForm();
     msg("Product saved.");
   } catch (error) {
+    if (uploadedImageRef) {
+      try { await deleteObject(uploadedImageRef); } catch {}
+    }
     msg(error.message, true);
   }
 }
