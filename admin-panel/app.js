@@ -221,10 +221,17 @@ function renderReadDiagnostics() {
   }
   const body = $("readDiagnosticsBody");
   if (!body) return;
-  const names = ["products", "orders", "users (customers)", "repairOrders (repairs)", "reviews", "questions"];
-  body.innerHTML = names.map((name) => {
-    const error = state.readErrors[name];
-    return '<p><b>' + esc(name) + ':</b> ' + (error
+  const collections = [
+    ["products", "Products"],
+    ["orders", "Orders"],
+    ["users", "Customers (users)"],
+    ["repairOrders", "Repairs (repairOrders)"],
+    ["reviews", "Reviews"],
+    ["questions", "Questions"],
+  ];
+  body.innerHTML = collections.map(([key, label]) => {
+    const error = state.readErrors[key];
+    return '<p><b>' + esc(label) + ':</b> ' + (error
       ? '<span style="color:#ff8585">ERROR — ' + esc(error) + '</span>'
       : '<span style="color:#65c995">Read successful</span>') + '</p>';
   }).join("");
