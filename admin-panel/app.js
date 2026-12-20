@@ -29,6 +29,7 @@ const state = {
   repairs: [],
   reviews: [],
   questions: [],
+  readErrors: {},
   unsubs: [],
   imageUrl: "",
   lang: localStorage.getItem("msc-lang") || "en",
@@ -206,6 +207,29 @@ async function deleteDocument(path) {
   return firestoreRequest(path, { method: "DELETE" });
 }
 
+function renderReadDiagnostics() {
+  let panel = $("readDiagnostics");
+  if (!panel) {
+    panel = document.createElement("div");
+    panel.id = "readDiagnostics";
+    panel.className = "glass card";
+    panel.innerHTML = '<h3>Firestore read diagnostics</h3><div id="readDiagnosticsBody" class="muted">Checking collections…</div>';
+    const dashboard = $("dashboardPage");
+    const recent = $("recentOrders")?.parentElement;
+    if (recent?.parentElement === dashboard) recent.insertAdjacentElement("afterend", panel);
+    else dashboard.append(panel);
+  }
+  const body = $("readDiagnosticsBody");
+  if (!body) return;
+  const names = ["products", "orders", "users (customers)", "repairOrders (repairs)", "reviews", "questions"];
+  body.innerHTML = names.map((name) => {
+    const error = state.readErrors[name];
+    return '<p><b>' + esc(name) + ':</b> ' + (error
+      ? '<span style="color:#ff8585">ERROR — ' + esc(error) + '</span>'
+      : '<span style="color:#65c995">Read successful</span>') + '</p>';
+  }).join("");
+}
+
 function stop() {
   state.unsubs.forEach((unsubscribe) => unsubscribe());
   state.unsubs = [];
@@ -223,10 +247,14 @@ function watch(collectionName, callback, group = false) {
       if (collectionName === "orders") {
         rows.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
       }
+      delete state.readErrors[collectionName];
       callback(rows);
       render();
+      renderReadDiagnostics();
     } catch (error) {
-      msg(error.message, true);
+      state.readErrors[collectionName] = error.message || "Unknown Firestore error";
+      renderReadDiagnostics();
+      msg(collectionName + ": " + state.readErrors[collectionName], true);
     }
   };
   refresh();
@@ -239,6 +267,8 @@ function watch(collectionName, callback, group = false) {
 
 function start() {
   stop();
+  state.readErrors = {};
+  renderReadDiagnostics();
   watch("products", (rows) => { state.products = rows; });
   watch("orders", (rows) => { state.orders = rows; });
   watch("users", (rows) => { state.customers = rows; });
