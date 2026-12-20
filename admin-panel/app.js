@@ -30,6 +30,7 @@ const state = {
   reviews: [],
   questions: [],
   readErrors: {},
+  readStatus: {},
   unsubs: [],
   imageUrl: "",
   lang: localStorage.getItem("msc-lang") || "en",
@@ -233,11 +234,23 @@ function renderReadDiagnostics() {
     ["reviews", "Reviews"],
     ["questions", "Questions"],
   ];
+  const counts = {
+    products: state.products.length,
+    orders: state.orders.length,
+    users: state.customers.length,
+    repairOrders: state.repairs.length,
+    reviews: state.reviews.length,
+    questions: state.questions.length,
+  };
   body.innerHTML = collections.map(([key, label]) => {
     const error = state.readErrors[key];
-    return '<p><b>' + esc(label) + ':</b> ' + (error
+    const loaded = state.readStatus[key] === true;
+    const status = error
       ? '<span style="color:#ff8585">ERROR — ' + esc(error) + '</span>'
-      : '<span style="color:#65c995">Read successful</span>') + '</p>';
+      : loaded
+        ? '<span style="color:#65c995">Read successful · ' + counts[key] + ' documents</span>'
+        : '<span class="muted">Loading…</span>';
+    return '<p><b>' + esc(label) + ':</b> ' + status + '</p>';
   }).join("");
 }
 
@@ -259,11 +272,13 @@ function watch(collectionName, callback, group = false) {
         rows.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
       }
       delete state.readErrors[collectionName];
+      state.readStatus[collectionName] = true;
       callback(rows);
       render();
       renderReadDiagnostics();
     } catch (error) {
       state.readErrors[collectionName] = error.message || "Unknown Firestore error";
+      state.readStatus[collectionName] = false;
       renderReadDiagnostics();
       msg(collectionName + ": " + state.readErrors[collectionName], true);
     }
@@ -279,6 +294,7 @@ function watch(collectionName, callback, group = false) {
 function start() {
   stop();
   state.readErrors = {};
+  state.readStatus = {};
   renderReadDiagnostics();
   watch("products", (rows) => { state.products = rows; });
   watch("orders", (rows) => { state.orders = rows; });
@@ -297,6 +313,8 @@ function render() {
   $("orderCount").textContent = state.orders.length;
   $("customerCount").textContent = state.customers.length;
   $("repairCount").textContent = state.repairs.length;
+  $("reviewsCount").textContent = state.reviews.length;
+  $("questionsCount").textContent = state.questions.length;
 
   $("productsTable").innerHTML = state.products.map((product) => row([
     product.imageUrl ? '<img class="preview" src="' + esc(product.imageUrl) + '" alt="' + esc(product.name) + '">' : "—",
