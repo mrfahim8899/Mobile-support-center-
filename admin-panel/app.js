@@ -593,9 +593,14 @@ $("productsTable").onclick = async (event) => {
     try {
       await deleteDocument("products/" + deleteButton.dataset.del);
       if (product?.imageUrl) {
-        try { await deleteObject(ref(storage, product.imageUrl)); } catch {}
+        try {
+          await deleteObject(ref(storage, product.imageUrl));
+        } catch (cleanupError) {
+          msg("Product deleted, but its image could not be removed: " + cleanupError.message, true);
+          return;
+        }
       }
-      msg("Product deleted.");
+      msg("Product and image deleted.");
     } catch (error) {
       msg(error.message, true);
     }
