@@ -160,16 +160,20 @@ async function firestoreRequest(path, options = {}) {
 }
 
 async function listCollection(collectionName) {
-  const all = [];
-  let pageToken;
-  do {
-    const response = await firestoreRequest(collectionName, {
-      params: { pageSize: 1000, pageToken },
-    });
-    all.push(...(response.documents || []).map(documentFromRest));
-    pageToken = response.nextPageToken;
-  } while (pageToken);
-  return all;
+  // Use the same authenticated query endpoint as collection-group reads.
+  // This avoids the separate listDocuments endpoint and keeps all dashboard
+  // collection reads on one Firestore Security Rules evaluation path.
+  const response = await firestoreRequest(":runQuery", {
+    method: "POST",
+    body: {
+      structuredQuery: {
+        from: [{ collectionId: collectionName }],
+      },
+    },
+  });
+  return (response || [])
+    .filter((item) => item.document)
+    .map((item) => documentFromRest(item.document));
 }
 
 async function listCollectionGroup(collectionId) {
