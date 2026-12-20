@@ -442,7 +442,7 @@ async function saveProduct(event) {
       if (!file.type.startsWith("image/") || file.size >= 5 * 1024 * 1024) {
         throw new Error("Image must be an image file under 5 MB.");
       }
-      uploadedImageRef = ref(storage, "product-images/" + id + "/" + Date.now() + "-" + file.name.replace(/[^\\w.-]/g, "_"));
+      uploadedImageRef = ref(storage, "product-images/" + id + "/" + Date.now() + "-" + file.name.replace(/[^\w.-]/g, "_"));
       await uploadBytes(uploadedImageRef, file, { contentType: file.type });
       imageUrl = await getDownloadURL(uploadedImageRef);
     }
