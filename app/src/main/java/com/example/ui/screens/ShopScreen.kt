@@ -30,6 +30,7 @@ fun ShopScreen(
     wishlistIds: Set<Int>,
     isBangla: Boolean,
     products: List<Product>,
+    categories: List<String> = listOf("Smartphones", "Audio", "Charging", "Cases", "Repair Parts"),
     onSetCategory: (String) -> Unit,
     onNavigate: (Screen) -> Unit,
     onToggleWishlist: (Int) -> Unit
@@ -82,7 +83,7 @@ fun ShopScreen(
         }
 
         // Category Chips
-        val categories = listOf("All", "Audio", "Charging", "Cases", "Wearables")
+        val categories = listOf("All") + categories
         Row(
             modifier = Modifier
                 .horizontalScroll(rememberScrollState())
