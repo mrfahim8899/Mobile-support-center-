@@ -113,8 +113,8 @@ fun ShopScreen(
                     Text(if (isBangla) (if (sortLowToHigh) "কম দাম" else "বেশি দাম") else (if (sortLowToHigh) "Low to High" else "High to Low"))
                 }
                 DropdownMenu(expanded = sortExpanded, onDismissRequest = { sortExpanded = false }) {
-                    DropdownMenuItem(text = { Text(if (isBangla) "দাম: কম থেকে বেশি" else "Price: Low to High"), onClick = { sortLowToHigh = true; sortExpanded = false })
-                    DropdownMenuItem(text = { Text(if (isBangla) "দাম: বেশি থেকে কম" else "Price: High to Low"), onClick = { sortLowToHigh = false; sortExpanded = false })
+                    DropdownMenuItem(text = { Text(if (isBangla) "দাম: কম থেকে বেশি" else "Price: Low to High") }, onClick = { sortLowToHigh = true; sortExpanded = false })
+                    DropdownMenuItem(text = { Text(if (isBangla) "দাম: বেশি থেকে কম" else "Price: High to Low") }, onClick = { sortLowToHigh = false; sortExpanded = false })
                 }
             }
             Text(text = "${filteredProducts.size} ${if (isBangla) "টি আইটেম" else "items"}", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
