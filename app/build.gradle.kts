@@ -105,6 +105,9 @@ dependencies {
   implementation(libs.coil.compose)
   implementation(libs.firebase.firestore)
   implementation(libs.firebase.auth)
+  // Account deletion still uses the existing deleteCustomerAccount callable.
+  // Registration no longer uses Firebase Functions or custom OTP endpoints.
+  implementation(libs.firebase.functions)
   // implementation(libs.androidx.credentials)
   // implementation(libs.androidx.credentials.play.services)
   // implementation(libs.googleid)
