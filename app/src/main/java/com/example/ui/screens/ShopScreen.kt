@@ -31,6 +31,7 @@ fun ShopScreen(
     isBangla: Boolean,
     products: List<Product>,
     categories: List<String> = listOf("Smartphones", "Audio", "Charging", "Cases", "Repair Parts"),
+    brands: List<String> = emptyList(),
     onSetCategory: (String) -> Unit,
     onNavigate: (Screen) -> Unit,
     onToggleWishlist: (Int) -> Unit
@@ -38,11 +39,13 @@ fun ShopScreen(
     var searchQuery by remember { mutableStateOf("") }
     var sortExpanded by remember { mutableStateOf(false) }
     var sortLowToHigh by remember { mutableStateOf(true) }
+    var selectedBrand by remember { mutableStateOf("All") }
 
     val filteredProducts = products.filter { product ->
         val matchesCategory = selectedCategory == "All" || product.category == selectedCategory
+        val matchesBrand = selectedBrand == "All" || product.brand.equals(selectedBrand, ignoreCase = true)
         val matchesQuery = searchQuery.isBlank() || listOf(product.name, product.description, product.brand, product.modelSku).any { it.contains(searchQuery.trim(), ignoreCase = true) }
-        matchesCategory && matchesQuery
+        matchesCategory && matchesBrand && matchesQuery
     }.sortedBy { if (sortLowToHigh) it.price else -it.price }
 
     Column(
@@ -97,6 +100,14 @@ fun ShopScreen(
                     label = { Text(if (isBangla && cat == "All") "সকল" else cat) },
                     modifier = Modifier.testTag("filter_chip_$cat")
                 )
+            }
+        }
+
+        if (brands.isNotEmpty()) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (listOf("All") + brands).forEach { brand ->
+                    FilterChip(selected = selectedBrand == brand, onClick = { selectedBrand = brand }, label = { Text(if (brand == "All" && isBangla) "সব ব্র্যান্ড" else brand) })
+                }
             }
         }
 
