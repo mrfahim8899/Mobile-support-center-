@@ -5,9 +5,11 @@ import {
   assertSucceeds,
 } from "@firebase/rules-unit-testing";
 import {
+  collectionGroup,
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   setDoc,
   updateDoc,
 } from "firebase/firestore";
@@ -88,6 +90,29 @@ try {
     category: "Accessories",
   }));
   await assertSucceeds(getDoc(doc(bob, "products/test-product")));
+
+  // Customer feedback is stored under products/{productId}/reviews|questions.
+  await assertSucceeds(setDoc(doc(alice, "products/test-product/reviews/review-1"), {
+    productId: 1,
+    userId: "alice",
+    userName: "Alice",
+    message: "Good product",
+  }));
+  await assertSucceeds(setDoc(doc(alice, "products/test-product/questions/question-1"), {
+    productId: 1,
+    userId: "alice",
+    userName: "Alice",
+    message: "Is this compatible?",
+  }));
+
+  // The Admin Panel uses collection-group queries for repairOrders, reviews and questions.
+  const adminRepairs = await assertSucceeds(getDocs(collectionGroup(admin, "repairOrders")));
+  const adminReviews = await assertSucceeds(getDocs(collectionGroup(admin, "reviews")));
+  const adminQuestions = await assertSucceeds(getDocs(collectionGroup(admin, "questions")));
+  if (adminRepairs.size !== 1 || adminReviews.size !== 1 || adminQuestions.size !== 1) {
+    throw new Error("Admin collection-group query returned an unexpected document count.");
+  }
+  await assertFails(getDocs(collectionGroup(alice, "repairOrders")));
 
   console.log("Firestore security rules tests: PASS");
 } finally {
