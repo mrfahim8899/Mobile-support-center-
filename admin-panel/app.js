@@ -871,7 +871,7 @@ $("customersTable").onclick = async (event) => {
   }
 };
 
-$("orderDetailsModal").addEventListener("click", (event) => {
+$("orderDetailsModal").addEventListener("click", async (event) => {
   if (event.target.matches("[data-modal-close]")) closeOrderDetails();
   if (event.target.closest("[data-print-invoice]")) {
     const order = state.orders.find((item) => item.id === $("orderDetailsModal").dataset.orderId);
