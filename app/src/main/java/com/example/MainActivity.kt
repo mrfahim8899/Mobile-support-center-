@@ -262,8 +262,8 @@ fun MainApp(viewModel: MainViewModel) {
                     isUploading = isRepairUploading,
                     uploadError = repairUploadError,
                     onNavigate = { viewModel.navigateTo(it) },
-                    onCreateRepairOrder = { brand, model, cat, issue, desc, photo, mode, address, date, time, payment, cost ->
-                        viewModel.createRepairOrder(brand, model, cat, issue, desc, photo, mode, address, date, time, payment, cost)
+                    onCreateRepairOrder = { brand, model, cat, issue, desc, photos, mode, address, date, time, payment, cost ->
+                        viewModel.createRepairOrder(brand, model, cat, issue, desc, photos, mode, address, date, time, payment, cost)
                     }
                 )
                 is Screen.RepairTracking -> RepairTrackingScreen(
