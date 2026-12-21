@@ -2,7 +2,8 @@ const DEFAULTS = {
   banners: [],
   notice: { enabled: false, text: "", color: "#f59e0b" },
   categories: ["Smartphones", "Audio", "Charging", "Cases", "Repair Parts"].map((name) => ({ name, active: true })),
-  checkout: { bkashEnabled: true, bkashNumber: "01789106501", nagadEnabled: true, nagadNumber: "01847663254", codEnabled: true, pekuaDelivery: 0, outsideDelivery: 0, minimumOrder: 0 },
+  brands: [],
+  checkout: { bkashEnabled: true, bkashAccountType: "personal", bkashNumber: "01789106501", nagadEnabled: true, nagadNumber: "01847663254", codEnabled: true, pekuaDelivery: 0, outsideDelivery: 0, minimumOrder: 0 },
   coupons: [],
   store: { name: "Mobile Support Centre", address: "Pekua New Market, Cox's Bazar", phone: "01789106501", whatsapp: "01789106501", mapsUrl: "https://www.google.com/maps/search/?api=1&query=Pekua+New+Market+Cox%27s+Bazar", openingHours: "সকাল ৯টা – রাত ১০টা" },
   maintenance: { enabled: false, message: "মেইনটেন্যান্স চলছে, কিছুক্ষণ পর চেষ্টা করুন" },
@@ -38,7 +39,7 @@ function mergeDefaults(value) {
   const result = clone(DEFAULTS);
   for (const key of Object.keys(result)) {
     if (value && value[key] !== undefined) {
-      result[key] = key === "categories" || key === "banners" || key === "coupons"
+      result[key] = key === "categories" || key === "brands" || key === "banners" || key === "coupons"
         ? value[key]
         : { ...result[key], ...(value[key] || {}) };
     }
@@ -129,23 +130,24 @@ export function initAppControl(auth, config, databaseId) {
       <section class="glass card"><h3>২. Live Notice / Announcement</h3>
         <label><input id="noticeEnabled" type="checkbox" style="width:auto"> Notice bar চালু</label><label>Notice Text</label><textarea id="noticeText" maxlength="300"></textarea><label>Notice Color</label><input id="noticeColor" type="color" style="max-width:100px"></section>
       <section class="glass card"><h3>৩. Category Manager</h3><div class="toolbar"><input id="newCategory" placeholder="নতুন Category name" style="max-width:300px"><button id="addCategory" class="primary">Add Category</button></div><div id="categoryList"></div></section>
-      <section class="glass card"><h3>৪. Payment & Checkout</h3>
-        <div class="form-grid"><div><label><input id="bkashEnabled" type="checkbox" style="width:auto"> bKash চালু</label><label>bKash Number</label><input id="bkashNumber" inputmode="tel"></div>
+      <section class="glass card"><h3>৪. Brand Manager</h3><div class="toolbar"><input id="newBrand" placeholder="নতুন Brand name" maxlength="60" style="max-width:300px"><button id="addBrand" class="primary">Add Brand</button></div><div id="brandList"></div></section>
+      <section class="glass card"><h3>৫. Payment & Checkout</h3>
+        <div class="form-grid"><div><label><input id="bkashEnabled" type="checkbox" style="width:auto"> bKash চালু</label><label>bKash Account Type</label><select id="bkashAccountType"><option value="personal">Personal</option><option value="merchant">Merchant</option></select><label>bKash Number</label><input id="bkashNumber" inputmode="tel"></div>
         <div><label><input id="nagadEnabled" type="checkbox" style="width:auto"> Nagad চালু</label><label>Nagad Number</label><input id="nagadNumber" inputmode="tel"></div>
         <div><label><input id="codEnabled" type="checkbox" style="width:auto"> Cash on Delivery চালু</label></div>
         <div><label>পেকুয়ার ভেতরে Delivery Charge (৳)</label><input id="pekuaDelivery" type="number" min="0" step="1"></div>
         <div><label>কক্সবাজার / বাইরের Delivery Charge (৳)</label><input id="outsideDelivery" type="number" min="0" step="1"></div>
         <div><label>Minimum Order Amount (৳)</label><input id="minimumOrder" type="number" min="0" step="1"></div></div>
       </section>
-      <section class="glass card"><h3>৫. Discount & Promo Codes</h3>
+      <section class="glass card"><h3>৬. Discount & Promo Codes</h3>
         <div class="form-grid"><div><label>Coupon Code</label><input id="couponCode" maxlength="30"></div><div><label>Discount Type</label><select id="couponType"><option value="amount">Fixed ৳</option><option value="percent">Percentage %</option></select></div><div><label>Discount Value</label><input id="couponValue" type="number" min="0.01" step="0.01"></div><div><label>Expiry Date</label><input id="couponExpiry" type="date"></div></div>
         <div class="toolbar"><button id="addCoupon" class="primary">Add Coupon</button></div><div id="couponList"></div>
       </section>
-      <section class="glass card"><h3>৬. Store Information</h3>
+      <section class="glass card"><h3>৭. Store Information</h3>
         <div class="form-grid"><div><label>Store Name</label><input id="storeName"></div><div><label>Helpline Number</label><input id="storePhone" inputmode="tel"></div><div class="full"><label>Address</label><input id="storeAddress"></div><div><label>WhatsApp Number</label><input id="storeWhatsapp" inputmode="tel"></div><div><label>Google Maps URL</label><input id="storeMaps" type="url"></div><div class="full"><label>Opening / Closing Hours</label><input id="storeHours"></div></div>
       </section>
-      <section class="glass card"><h3>৭. Maintenance Mode</h3><label><input id="maintenanceEnabled" type="checkbox" style="width:auto"> Maintenance Mode চালু</label><label>Maintenance Message</label><textarea id="maintenanceMessage" maxlength="300"></textarea></section>
-      <section class="glass card"><h3>৮. App Version & Update</h3>
+      <section class="glass card"><h3>৮. Maintenance Mode</h3><label><input id="maintenanceEnabled" type="checkbox" style="width:auto"> Maintenance Mode চালু</label><label>Maintenance Message</label><textarea id="maintenanceMessage" maxlength="300"></textarea></section>
+      <section class="glass card"><h3>৯. App Version & Update</h3>
         <div class="form-grid"><div><label>Version Name</label><input id="appVersionName" placeholder="যেমন 1.2.0"></div><div><label>Version Code</label><input id="appVersionCode" type="number" min="0" step="1"></div><div class="full"><label>APK Download URL</label><input id="appDownloadUrl" type="url" placeholder="https://..."></div></div><label><input id="forceUpdate" type="checkbox" style="width:auto"> Force update required</label>
       </section>
       <div class="toolbar" style="margin:16px 0"><button id="saveAppControl" class="primary">Save All App Settings</button></div><div id="appControlStatus" class="status" role="status" aria-live="polite"></div>`;
@@ -155,16 +157,18 @@ export function initAppControl(auth, config, databaseId) {
     for (const key of ["bkashEnabled","nagadEnabled","codEnabled","bkashNumber","nagadNumber","pekuaDelivery","outsideDelivery","minimumOrder"]) {
       const value = settings.checkout[key]; key.endsWith("Enabled") ? check(key, value) : set(key, value);
     }
+    set("bkashAccountType", settings.checkout.bkashAccountType || "personal");
     for (const [id,key] of [["storeName","name"],["storeAddress","address"],["storePhone","phone"],["storeWhatsapp","whatsapp"],["storeMaps","mapsUrl"],["storeHours","openingHours"]]) set(id, settings.store[key]);
     check("maintenanceEnabled", settings.maintenance.enabled); set("maintenanceMessage", settings.maintenance.message);
     set("appVersionName", settings.appUpdate.versionName); set("appVersionCode", settings.appUpdate.versionCode); set("appDownloadUrl", settings.appUpdate.downloadUrl); check("forceUpdate", settings.appUpdate.forceUpdate);
     $("bannerList").innerHTML = settings.banners.map((item, i) => `<div class="glass card"><b>${esc(item.title || "Untitled Banner")}</b> · ${item.active ? "Active" : "Inactive"}<p>${esc(item.subtitle || "")}</p>${item.imageUrl ? '<img class="preview" src="' + esc(item.imageUrl) + '" alt="Banner">' : ""}<div class="toolbar"><button data-banner-edit="${i}">Edit</button><label>Replace image <input type="file" accept="image/*" data-banner-image="${i}" style="max-width:190px"></label><button data-banner-toggle="${i}">${item.active ? "Deactivate" : "Activate"}</button><button class="danger" data-banner-delete="${i}">Delete</button></div></div>`).join("") || '<p class="muted">No banners added.</p>';
     $("categoryList").innerHTML = settings.categories.map((item, i) => `<div class="toolbar card"><input data-category-name="${i}" value="${esc(item.name)}" style="max-width:260px"><span class="muted">${item.active ? "Shown" : "Hidden"}</span><button data-category-save="${i}">Rename</button><button data-category-toggle="${i}">${item.active ? "Hide" : "Show"}</button><button class="danger" data-category-delete="${i}">Delete</button></div>`).join("");
-    $("couponList").innerHTML = settings.coupons.map((item, i) => `<div class="toolbar card"><b>${esc(item.code)}</b><span>${item.type === "percent" ? item.value + "%" : "৳" + item.value}</span><span>${esc(item.expiry || "No expiry")}</span><span>${item.active ? "Active" : "Inactive"}</span><button data-coupon-toggle="${i}">${item.active ? "Deactivate" : "Activate"}</button><button class="danger" data-coupon-delete="${i}">Delete</button></div>`).join("") || '<p class="muted">No coupons added.</p>';
+    $("brandList").innerHTML = settings.brands.map((item, i) => `<div class="toolbar card"><input data-brand-name="${i}" value="${esc(item.name)}" maxlength="60" style="max-width:260px"><span class="muted">${item.active ? "Shown" : "Hidden"}</span><button data-brand-save="${i}">Rename</button><button data-brand-toggle="${i}">${item.active ? "Hide" : "Show"}</button><button class="danger" data-brand-delete="${i}">Delete</button></div>`).join("") || '<p class="muted">No brands added.</p>';
+    $("couponList").innerHTML = settings.coupons.map((item, i) => `<div class="toolbar card"><b>${esc(item.code)}</b><span>${item.type === "percent" ? item.value + "%" : "৳" + item.value}</span><span>${esc(item.expiry || "No expiry")}</span><span>${item.active ? "Active" : "Inactive"}</span><button data-coupon-edit="${i}">Edit</button><button data-coupon-toggle="${i}">${item.active ? "Deactivate" : "Activate"}</button><button class="danger" data-coupon-delete="${i}">Delete</button></div>`).join("") || '<p class="muted">No coupons added.</p>';
     $("reloadAppControl").onclick = load;
     $("saveAppControl").onclick = async () => {
       settings.notice = { enabled: $("noticeEnabled").checked, text: $("noticeText").value.trim(), color: $("noticeColor").value };
-      settings.checkout = { bkashEnabled: $("bkashEnabled").checked, bkashNumber: $("bkashNumber").value.trim(), nagadEnabled: $("nagadEnabled").checked, nagadNumber: $("nagadNumber").value.trim(), codEnabled: $("codEnabled").checked, pekuaDelivery: Number($("pekuaDelivery").value || 0), outsideDelivery: Number($("outsideDelivery").value || 0), minimumOrder: Number($("minimumOrder").value || 0) };
+      settings.checkout = { bkashEnabled: $("bkashEnabled").checked, bkashAccountType: $("bkashAccountType").value, bkashNumber: $("bkashNumber").value.trim(), nagadEnabled: $("nagadEnabled").checked, nagadNumber: $("nagadNumber").value.trim(), codEnabled: $("codEnabled").checked, pekuaDelivery: Number($("pekuaDelivery").value || 0), outsideDelivery: Number($("outsideDelivery").value || 0), minimumOrder: Number($("minimumOrder").value || 0) };
       for (const key of ["pekuaDelivery","outsideDelivery","minimumOrder"]) if (!Number.isFinite(settings.checkout[key]) || settings.checkout[key] < 0) return status("Delivery charge ও minimum order শূন্য বা তার বেশি হতে হবে।", true);
       settings.store = { name: $("storeName").value.trim(), address: $("storeAddress").value.trim(), phone: $("storePhone").value.trim(), whatsapp: $("storeWhatsapp").value.trim(), mapsUrl: $("storeMaps").value.trim(), openingHours: $("storeHours").value.trim() };
       settings.maintenance = { enabled: $("maintenanceEnabled").checked, message: $("maintenanceMessage").value.trim() || DEFAULTS.maintenance.message };
@@ -240,18 +244,71 @@ export function initAppControl(auth, config, databaseId) {
       if (del) settings.categories.splice(i,1);
       if (saveButton || toggle || del) { const error = await save(); render(); if (error) status("Firestore save হয়নি: " + error, true); }
     };
+    $("addBrand").onclick = async () => {
+      const name = $("newBrand").value.trim();
+      if (!name) return status("Brand name লিখুন।", true);
+      if (settings.brands.some((item) => item.name.toLowerCase() === name.toLowerCase())) return status("এই Brand আগে থেকেই আছে।", true);
+      settings.brands.push({ name, active: true });
+      const error = await save(); render();
+      if (error) status("Brand save হয়নি: " + error, true);
+    };
+    $("brandList").onclick = async (event) => {
+      const saveButton = event.target.closest("[data-brand-save]");
+      const toggle = event.target.closest("[data-brand-toggle]");
+      const del = event.target.closest("[data-brand-delete]");
+      const action = saveButton || toggle || del;
+      if (!action) return;
+      const i = Number(action.dataset.brandSave ?? action.dataset.brandToggle ?? action.dataset.brandDelete);
+      if (!Number.isInteger(i) || !settings.brands[i]) return;
+      if (saveButton) {
+        const name = root.querySelector('[data-brand-name="' + i + '"]').value.trim();
+        if (!name) return status("Brand name খালি রাখা যাবে না।", true);
+        if (settings.brands.some((item, index) => index !== i && item.name.toLowerCase() === name.toLowerCase())) return status("এই Brand আগে থেকেই আছে।", true);
+        settings.brands[i].name = name;
+      }
+      if (toggle) settings.brands[i].active = !settings.brands[i].active;
+      if (del) {
+        if (!confirm("এই Brand মুছে ফেলবেন?")) return;
+        settings.brands.splice(i, 1);
+      }
+      const error = await save(); render();
+      if (error) status("Brand save হয়নি: " + error, true);
+    };
     $("addCoupon").onclick = async () => {
       const code = $("couponCode").value.trim().toUpperCase(); const value = Number($("couponValue").value); const type = $("couponType").value; const expiry = $("couponExpiry").value;
       if (!/^[A-Z0-9_-]{3,30}$/.test(code) || !Number.isFinite(value) || value <= 0) return status("Coupon code (৩-৩০ অক্ষর) ও সঠিক discount value দিন।", true);
       if (type === "percent" && value > 100) return status("Percentage discount 100%-এর বেশি হতে পারবে না।", true);
+      if (expiry && expiry < new Date().toISOString().slice(0, 10)) return status("Coupon expiry date অতীতের হতে পারবে না।", true);
       if (settings.coupons.some((item) => item.code === code)) return status("এই Coupon Code আগে থেকেই আছে।", true);
       settings.coupons.push({ code, type, value, expiry, active: true }); const error = await save(); render(); if (error) status("Firestore save হয়নি: " + error, true);
     };
     $("couponList").onclick = async (event) => {
-      const toggle = event.target.closest("[data-coupon-toggle]"); const del = event.target.closest("[data-coupon-delete]");
-      if (toggle) settings.coupons[Number(toggle.dataset.couponToggle)].active = !settings.coupons[Number(toggle.dataset.couponToggle)].active;
-      if (del) settings.coupons.splice(Number(del.dataset.couponDelete),1);
-      if (toggle || del) { await save(); render(); }
+      const edit = event.target.closest("[data-coupon-edit]");
+      const toggle = event.target.closest("[data-coupon-toggle]");
+      const del = event.target.closest("[data-coupon-delete]");
+      const action = edit || toggle || del;
+      if (!action) return;
+      const i = Number(action.dataset.couponEdit ?? action.dataset.couponToggle ?? action.dataset.couponDelete);
+      const coupon = settings.coupons[i];
+      if (!coupon) return;
+      if (edit) {
+        const value = prompt("Discount value", String(coupon.value));
+        if (value === null) return;
+        const nextValue = Number(value);
+        if (!Number.isFinite(nextValue) || nextValue <= 0 || (coupon.type === "percent" && nextValue > 100)) return status("Discount value সঠিক নয়।", true);
+        const expiry = prompt("Expiry date (YYYY-MM-DD, blank for no expiry)", coupon.expiry || "");
+        if (expiry === null) return;
+        if (expiry && !/^\d{4}-\d{2}-\d{2}$/.test(expiry)) return status("Expiry date YYYY-MM-DD ফরম্যাটে দিন।", true);
+        coupon.value = nextValue;
+        coupon.expiry = expiry;
+      }
+      if (toggle) coupon.active = !coupon.active;
+      if (del) {
+        if (!confirm("এই Coupon মুছে ফেলবেন?")) return;
+        settings.coupons.splice(i, 1);
+      }
+      const error = await save(); render();
+      if (error) status("Coupon save হয়নি: " + error, true);
     };
   }
   load();

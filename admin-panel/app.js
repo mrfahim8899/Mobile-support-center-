@@ -267,6 +267,14 @@ async function deleteDocument(path) {
   return firestoreRequest(path, { method: "DELETE" });
 }
 
+async function deleteDocuments(paths) {
+  const writes = paths.map((path) => ({
+    delete: documentsUrl.replace("https://firestore.googleapis.com/v1/", "") + "/" + path,
+  }));
+  if (!writes.length) return;
+  return firestoreRequest(":commit", { method: "POST", body: { writes } });
+}
+
 function renderReadDiagnostics() {
   let panel = $("readDiagnostics");
   if (!panel) {
@@ -442,7 +450,7 @@ function showOrderDetails(orderId) {
     '<h3>Ordered products</h3><div class="order-items-list">' + itemRows + '</div>' +
     '<div class="order-total"><span>Total bill</span><strong>৳' +
     esc(order.total ?? items.reduce((sum, item) => sum + item.subtotal, 0)) + '</strong></div>' +
-    '<div class="toolbar" style="margin:14px 0"><button type="button" class="invoice-btn" data-print-invoice>Print Invoice / Memo</button></div>' +
+    '<div class="toolbar" style="margin:14px 0"><button type="button" class="invoice-btn" data-print-invoice>Print Invoice / Memo</button><button type="button" class="danger" data-modal-delete-order>Delete Order</button></div>' +
     '<h3>Update order status</h3><div class="order-status-actions">' +
     statuses.map((status) => '<button type="button" data-modal-order-status="' + status + '"' +
       (status === (order.status || "Pending") ? ' class="primary" disabled' : '') + '>' + status + '</button>').join("") +
@@ -482,6 +490,12 @@ async function updateOrderStatusFromModal(status) {
   }
 }
 
+function isProductInStock(product) {
+  return product.inStock === undefined
+    ? Number(product.stockQuantity ?? 0) > 0
+    : product.inStock !== false;
+}
+
 function render() {
   $("productCount").textContent = state.products.length;
   $("orderCount").textContent = state.orders.length;
@@ -499,8 +513,10 @@ function render() {
     "<b>" + esc(product.name) + "</b><br><small>#" + esc(product.id) + "</small>",
     esc(product.category),
     "৳" + esc(product.price),
-    (Number(product.stockQuantity ?? 0) === 0 ? '<span class="stock-badge stock-out">Out of Stock</span>' : Number(product.stockQuantity) < 5 ? '<span class="stock-badge stock-low">Low Stock · ' + esc(product.stockQuantity) + '</span>' : esc(product.stockQuantity)),
-    '<button data-edit="' + esc(product.id) + '">Edit</button> <button class="danger" data-del="' + esc(product.id) + '">Delete</button>',
+    (isProductInStock(product)
+      ? '<span class="stock-badge stock-low">In Stock · ' + esc(product.stockQuantity ?? 0) + '</span>'
+      : '<span class="stock-badge stock-out">Out of Stock</span>'),
+    '<button data-edit="' + esc(product.id) + '">Edit</button> <button type="button" data-stock="' + esc(product.id) + '">' + (isProductInStock(product) ? "Mark Out of Stock" : "Mark In Stock") + '</button> <button class="danger" data-del="' + esc(product.id) + '">Delete</button>',
   ])).join("");
 
   $("ordersTable").innerHTML = state.orders.map((order) => {
@@ -522,12 +538,13 @@ function render() {
       '<select data-order="' + esc(order.id) + '">' +
       ["Pending", "Verified", "Shipped", "Delivered", "Cancelled"].map((value) =>
         '<option value="' + value + '"' + (value === status ? " selected" : "") + '>' + value + "</option>"
-      ).join("") + "</select>",
+      ).join("") + '</select> <button type="button" class="danger" data-delete-order="' + esc(order.id) + '">Delete Order</button>',
     ]);
   }).join("");
 
   $("customersTable").innerHTML = state.customers.map((customer) => row([
     esc(customer.id), esc(customer.name), esc(customer.email), esc(customer.phone),
+    '<button type="button" class="danger" data-delete-customer="' + esc(customer.id) + '">Delete Customer</button>',
   ])).join("");
 
   $("repairsTable").innerHTML = state.repairs.map((repair) => {
@@ -591,6 +608,7 @@ function edit(product) {
   $("pWarranty").value = product.warranty || "";
   $("pPrice").value = product.price ?? "";
   $("pStock").value = Number(product.stockQuantity ?? 0);
+  $("pInStock").checked = isProductInStock(product);
   $("pOriginal").value = product.originalPrice ?? "";
   $("pCategory").value = product.category || "";
   $("pType").value = product.type || "";
@@ -653,6 +671,7 @@ async function saveProduct(event) {
       price,
       originalPrice,
       stockQuantity,
+      inStock: $("pInStock").checked,
       category,
       badge: $("pBadge").value.trim(),
       type: $("pType").value.trim(),
@@ -782,7 +801,20 @@ $("productForm").onsubmit = saveProduct;
 
 $("productsTable").onclick = async (event) => {
   const editButton = event.target.closest("[data-edit]");
+  const stockButton = event.target.closest("[data-stock]");
   const deleteButton = event.target.closest("[data-del]");
+  if (stockButton) {
+    const product = state.products.find((item) => String(item.id) === stockButton.dataset.stock);
+    if (!product) return;
+    const nextInStock = !isProductInStock(product);
+    try {
+      await patchDocument("products/" + product.id, { inStock: nextInStock, updatedAt: new Date() });
+      product.inStock = nextInStock;
+      render();
+      msg(nextInStock ? "Product marked In Stock." : "Product marked Out of Stock.");
+    } catch (error) { msg(error.message || "Stock status could not be updated.", true); }
+    return;
+  }
   if (editButton) {
     const product = state.products.find((item) => String(item.id) === editButton.dataset.edit);
     if (product) edit(product);
@@ -798,18 +830,56 @@ $("productsTable").onclick = async (event) => {
   }
 };
 
-$("ordersTable").onclick = (event) => {
+$("ordersTable").onclick = async (event) => {
   const viewButton = event.target.closest("[data-view-order]");
   if (viewButton) { showOrderDetails(viewButton.dataset.viewOrder); return; }
+  const deleteButton = event.target.closest("[data-delete-order]");
+  if (deleteButton) { await deleteOrder(deleteButton.dataset.deleteOrder); return; }
   const button = event.target.closest("[data-pay]");
   if (button) pay(button.dataset.id, button.dataset.pay);
 };
 
-$("orderDetailsModal").addEventListener("click", (event) => {
+async function deleteOrder(orderId) {
+  const order = state.orders.find((item) => item.id === orderId);
+  if (!order) return;
+  if (!confirm("আপনি কি নিশ্চিতভাবে এই অর্ডারটি স্থায়ীভাবে ডিলিট করতে চান?")) return;
+  const paths = ["orders/" + order.id];
+  if (order.userId) paths.push("users/" + order.userId + "/orders/" + order.id);
+  try {
+    await deleteDocuments(paths);
+    state.orders = state.orders.filter((item) => item.id !== orderId);
+    closeOrderDetails();
+    render();
+    msg("Order deleted from Firestore.");
+  } catch (error) {
+    msg(error.message || "Order could not be deleted.", true);
+  }
+}
+
+$("customersTable").onclick = async (event) => {
+  const button = event.target.closest("[data-delete-customer]");
+  if (!button) return;
+  const uid = button.dataset.deleteCustomer;
+  if (!uid || !confirm("আপনি কি নিশ্চিতভাবে এই কাস্টমারের রেকর্ডটি ডিলিট করতে চান?")) return;
+  try {
+    await deleteDocument("users/" + uid);
+    state.customers = state.customers.filter((item) => item.id !== uid);
+    render();
+    msg("Customer Firestore profile document deleted. Firebase Authentication account was not deleted.");
+  } catch (error) {
+    msg(error.message || "Customer record could not be deleted.", true);
+  }
+};
+
+$("orderDetailsModal").addEventListener("click", async (event) => {
   if (event.target.matches("[data-modal-close]")) closeOrderDetails();
   if (event.target.closest("[data-print-invoice]")) {
     const order = state.orders.find((item) => item.id === $("orderDetailsModal").dataset.orderId);
     if (order) printOrderInvoice(order);
+    return;
+  }
+  if (event.target.closest("[data-modal-delete-order]")) {
+    await deleteOrder($("orderDetailsModal").dataset.orderId);
     return;
   }
   const statusButton = event.target.closest("[data-modal-order-status]");
