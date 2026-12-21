@@ -423,7 +423,7 @@ fun HomeScreen(
                         }
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "\"\${review.message}\"",
+                            text = "\"${review.message}\"",
                             fontSize = 13.sp,
                             fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
