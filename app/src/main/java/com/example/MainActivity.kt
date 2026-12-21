@@ -78,6 +78,7 @@ fun MainApp(viewModel: MainViewModel) {
     val isRepairUploading by viewModel.isRepairUploading.collectAsStateWithLifecycle()
     val repairUploadError by viewModel.repairUploadError.collectAsStateWithLifecycle()
     val products by viewModel.products.collectAsStateWithLifecycle()
+    val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
     val customerReviews by viewModel.customerReviews.collectAsStateWithLifecycle()
     val productReviews by viewModel.productReviews.collectAsStateWithLifecycle()
     val productQuestions by viewModel.productQuestions.collectAsStateWithLifecycle()
@@ -183,6 +184,7 @@ fun MainApp(viewModel: MainViewModel) {
                     isBangla = isBangla,
                     products = products,
                     customerReviews = customerReviews,
+                    remoteSettings = appSettings,
                     onNavigate = { viewModel.navigateTo(it) },
                     onToggleWishlist = { viewModel.toggleWishlist(it) },
                     onSetCategory = { viewModel.setCategory(it) }
@@ -192,6 +194,7 @@ fun MainApp(viewModel: MainViewModel) {
                     wishlistIds = wishlistIds,
                     isBangla = isBangla,
                     products = products,
+                    categories = appSettings.categories,
                     onSetCategory = { viewModel.setCategory(it) },
                     onNavigate = { viewModel.navigateTo(it) },
                     onToggleWishlist = { viewModel.toggleWishlist(it) }
@@ -238,6 +241,7 @@ fun MainApp(viewModel: MainViewModel) {
                     cartItems = cartItems,
                     couponDiscount = couponDiscount,
                     isBangla = isBangla,
+                    settings = appSettings,
                     onBack = { viewModel.goBack() },
                     onPlaceOrder = { payment, transactionId, details -> viewModel.placeOrder(payment, transactionId, details) }
                 )
