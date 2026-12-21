@@ -17,7 +17,8 @@ The Android customer app reads product documents from `products/{productId}`. Th
 | `badge` | string | no | Optional badge |
 | `colors` | array<string> | no | Available colors |
 | `type` | string | no | Existing product type |
-| `imageUrl` | string | no | Image URL |
+| `imageUrl` | string | no | First product image; retained for compatibility with older Android cards |
+| `images` | array<string> | no | Up to 4 compressed JPEG Base64 Data URLs; first item must match `imageUrl`. Each item should be no larger than 170 KiB so the product document stays below Firestore's 1 MiB document limit. |
 
 Example specifications:
 ```json
