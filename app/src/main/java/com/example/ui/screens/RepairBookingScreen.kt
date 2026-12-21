@@ -33,7 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
-import coil.compose.AsyncImage
+import com.example.ui.components.ProductImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -273,11 +273,11 @@ fun RepairBookingScreen(
                     ) {
                         photoUris.forEachIndexed { index, dataUrl ->
                             Box(Modifier.size(82.dp)) {
-                                AsyncImage(
-                                    model = dataUrl,
+                                ProductImage(
+                                    imageUrl = dataUrl,
                                     contentDescription = "Repair photo " + (index + 1),
-                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp))
+                                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)),
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
                                 )
                                 IconButton(
                                     onClick = { photoUris = photoUris.toMutableList().also { it.removeAt(index) } },
