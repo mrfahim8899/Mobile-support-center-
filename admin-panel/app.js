@@ -539,11 +539,23 @@ $("loginForm").addEventListener("submit", async (event) => {
   try {
     await signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value);
   } catch (error) {
-    const invalidCredential = ["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found"].includes(error.code);\n    $("loginStatus").textContent = invalidCredential ? dict[state.lang].invalidCredential : error.message;
+    const invalidCredential = ["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found"].includes(error.code);
+    $("loginStatus").textContent = invalidCredential ? dict[state.lang].invalidCredential : error.message;
   }
 });
 
-$("resetPasswordBtn").addEventListener("click", async () => {\n  const email = $("email").value.trim();\n  if (!email) { $("loginStatus").textContent = dict[state.lang].enterEmail; $("email").focus(); return; }\n  try {\n    await sendPasswordResetEmail(auth, email);\n    $("loginStatus").textContent = dict[state.lang].resetSent;\n  } catch (error) {\n    $("loginStatus").textContent = dict[state.lang].resetFailed + (error.message || "Unknown error");\n  }\n});\n\nonAuthStateChanged(auth, async (user) => {
+$("resetPasswordBtn").addEventListener("click", async () => {
+  const email = $("email").value.trim();
+  if (!email) { $("loginStatus").textContent = dict[state.lang].enterEmail; $("email").focus(); return; }
+  try {
+    await sendPasswordResetEmail(auth, email);
+    $("loginStatus").textContent = dict[state.lang].resetSent;
+  } catch (error) {
+    $("loginStatus").textContent = dict[state.lang].resetFailed + (error.message || "Unknown error");
+  }
+});
+
+onAuthStateChanged(auth, async (user) => {
   state.user = user;
   if (!user) {
     stop();
