@@ -89,7 +89,7 @@ fun CheckoutScreen(
                     Text((if (isBangla) "ডেলিভারি চার্জ: " else "Delivery charge: ") + "৳${deliveryCharge.toInt()}")
                     Text((if (isBangla) "মোট দাম: " else "Total: ") + "৳${String.format(java.util.Locale.US, "%.2f", total)}")
                     Text((if (isBangla) "ঠিকানা: " else "Address: ") + listOf(address.trim(), city.trim(), zip.trim()).filter { it.isNotBlank() }.joinToString(", "))
-                    Text((if (isBangla) "পেমেন্ট: " else "Payment: ") + paymentMethods[paymentMethodIndex])
+                    Text((if (isBangla) "পেমেন্ট: " else "Payment: ") + paymentMethods.getOrNull(paymentMethodIndex).orEmpty())
                 }
             },
             confirmButton = {
