@@ -362,6 +362,91 @@ function row(cells) {
   return "<tr>" + cells.map((cell) => "<td>" + cell + "</td>").join("") + "</tr>";
 }
 
+function orderLineItems(order) {
+  const raw = order.items ?? order.orderItems ?? order.products ?? order.cartItems ?? order.cart ?? [];
+  if (Array.isArray(raw)) return raw;
+  if (raw && typeof raw === "object") return Object.values(raw);
+  return [];
+}
+
+function orderItemView(item) {
+  const productId = item.productId ?? item.id ?? item.productID;
+  const product = state.products.find((entry) => String(entry.id) === String(productId));
+  const name = item.name ?? item.productName ?? item.title ?? product?.name ?? "Product";
+  const image = item.imageUrl ?? item.image ?? item.productImage ?? item.photoUrl ?? product?.imageUrl ?? "";
+  const quantity = Number(item.quantity ?? item.qty ?? item.count ?? 1) || 1;
+  const price = Number(item.price ?? item.unitPrice ?? item.sellingPrice ?? item.productPrice ?? product?.price ?? 0) || 0;
+  return { name, image, quantity, price, subtotal: Number(item.subtotal ?? item.lineTotal ?? (price * quantity)) || 0 };
+}
+
+function showOrderDetails(orderId) {
+  const order = state.orders.find((item) => item.id === orderId);
+  if (!order) return;
+  const modal = $("orderDetailsModal");
+  const addressValue = order.shippingAddress ?? order.deliveryAddress ?? order.address ?? "";
+  const address = typeof addressValue === "object"
+    ? [addressValue.addressLine, addressValue.address, addressValue.street, addressValue.city, addressValue.postalCode].filter(Boolean).join(", ")
+    : [addressValue, order.city, order.postalCode].filter(Boolean).join(", ");
+  const items = orderLineItems(order).map(orderItemView);
+  const itemRows = items.length ? items.map((item) =>
+    '<div class="order-item"><div class="order-item-image">' +
+    (item.image ? '<img src="' + esc(item.image) + '" alt="' + esc(item.name) + '">' : '<span>—</span>') +
+    '</div><div class="order-item-info"><b>' + esc(item.name) + '</b><small>৳' + esc(item.price) + ' × ' + esc(item.quantity) +
+    '</small></div><strong>৳' + esc(item.subtotal) + '</strong></div>'
+  ).join("") : '<p class="muted">এই অর্ডারের সঙ্গে পণ্যের তালিকা সংরক্ষিত নেই।</p>';
+  const statuses = ["Pending", "Verified", "Shipped", "Delivered", "Cancelled"];
+  modal.dataset.orderId = order.id;
+  $("orderDetailsContent").innerHTML =
+    '<div class="order-detail-grid">' +
+    '<div><small>Customer</small><b>' + esc(order.customerName || order.name || order.userId || "—") + '</b></div>' +
+    '<div><small>Phone</small><b>' + esc(order.customerPhone || order.phone || "—") + '</b></div>' +
+    '<div class="full"><small>Delivery address</small><b>' + esc(address || "—") + '</b></div>' +
+    '<div><small>Payment method</small><b>' + esc(order.paymentMethod || "—") + '</b></div>' +
+    '<div><small>Transaction ID</small><b>' + esc(order.transactionId || "—") + '</b></div>' +
+    '<div><small>Payment status</small><b>' + esc(order.paymentStatus || "—") + '</b></div>' +
+    '<div><small>Order status</small><b>' + esc(order.status || "Pending") + '</b></div></div>' +
+    '<h3>Ordered products</h3><div class="order-items-list">' + itemRows + '</div>' +
+    '<div class="order-total"><span>Total bill</span><strong>৳' +
+    esc(order.total ?? items.reduce((sum, item) => sum + item.subtotal, 0)) + '</strong></div>' +
+    '<h3>Update order status</h3><div class="order-status-actions">' +
+    statuses.map((status) => '<button type="button" data-modal-order-status="' + status + '"' +
+      (status === (order.status || "Pending") ? ' class="primary" disabled' : '') + '>' + status + '</button>').join("") +
+    '</div>';
+  modal.classList.remove("hidden");
+  modal.setAttribute("aria-hidden", "false");
+}
+
+function closeOrderDetails() {
+  const modal = $("orderDetailsModal");
+  modal.classList.add("hidden");
+  modal.setAttribute("aria-hidden", "true");
+  modal.dataset.orderId = "";
+}
+
+async function updateOrderStatusFromModal(status) {
+  const orderId = $("orderDetailsModal").dataset.orderId;
+  const order = state.orders.find((item) => item.id === orderId);
+  if (!order || !["Pending", "Verified", "Shipped", "Delivered", "Cancelled"].includes(status)) return;
+  try {
+    const history = Array.isArray(order.statusHistory) ? order.statusHistory : [];
+    const entry = { status, note: "Status updated by admin", at: Date.now() };
+    await applyOrderPatch(order, {
+      status,
+      trackingStatus: status,
+      statusHistory: [...history, entry],
+      updatedAt: new Date(),
+    });
+    order.status = status;
+    order.trackingStatus = status;
+    order.statusHistory = [...history, entry];
+    render();
+    showOrderDetails(orderId);
+    msg("Order status updated.");
+  } catch (error) {
+    msg(error.message || "Order status could not be updated.", true);
+  }
+}
+
 function render() {
   $("productCount").textContent = state.products.length;
   $("orderCount").textContent = state.orders.length;
@@ -391,10 +476,11 @@ function render() {
       esc(order.transactionId || "—"),
       "৳" + esc(order.total ?? "—"),
       esc(status),
+      '<button type="button" data-view-order="' + esc(order.id) + '">View</button> ' +
       '<button data-pay="Verified" data-id="' + esc(order.id) + '"' + (canVerify ? "" : " disabled") + '>Verify</button> ' +
       '<button class="danger" data-pay="Rejected" data-id="' + esc(order.id) + '"' + (canVerify ? "" : " disabled") + '>Reject</button> ' +
       '<select data-order="' + esc(order.id) + '">' +
-      ["Pending", "Processing", "Shipped", "Delivered", "Cancelled"].map((value) =>
+      ["Pending", "Verified", "Shipped", "Delivered", "Cancelled"].map((value) =>
         '<option value="' + value + '"' + (value === status ? " selected" : "") + '>' + value + "</option>"
       ).join("") + "</select>",
     ]);
@@ -663,9 +749,20 @@ $("productsTable").onclick = async (event) => {
 };
 
 $("ordersTable").onclick = (event) => {
+  const viewButton = event.target.closest("[data-view-order]");
+  if (viewButton) { showOrderDetails(viewButton.dataset.viewOrder); return; }
   const button = event.target.closest("[data-pay]");
   if (button) pay(button.dataset.id, button.dataset.pay);
 };
+
+$("orderDetailsModal").addEventListener("click", (event) => {
+  if (event.target.matches("[data-modal-close]")) closeOrderDetails();
+  const statusButton = event.target.closest("[data-modal-order-status]");
+  if (statusButton) updateOrderStatusFromModal(statusButton.dataset.modalOrderStatus);
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !$("orderDetailsModal").classList.contains("hidden")) closeOrderDetails();
+});
 $("ordersTable").onchange = async (event) => {
   const select = event.target.closest("[data-order]");
   if (!select) return;
