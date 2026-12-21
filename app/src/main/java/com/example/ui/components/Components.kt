@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -29,6 +33,40 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.Product
 import com.example.data.ShopInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Loads Cloudinary HTTPS URLs with Coil and decodes compressed Firestore
+ * data-URL fallbacks created when an unsigned Cloudinary upload is unavailable.
+ */
+@Composable
+fun ProductImage(
+    imageUrl: String,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop
+) {
+    if (imageUrl.startsWith("data:image/", ignoreCase = true)) {
+        val bitmap by produceState<Bitmap?>(initialValue = null, key1 = imageUrl) {
+            value = withContext(Dispatchers.IO) {
+                runCatching {
+                    val encoded = imageUrl.substringAfter(",", "")
+                    require(encoded.isNotBlank()) { "Image data is empty." }
+                    val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                }.getOrNull()
+            }
+        }
+        if (bitmap != null) {
+            Image(bitmap = bitmap!!.asImageBitmap(), contentDescription = contentDescription, modifier = modifier, contentScale = contentScale)
+        } else {
+            Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant))
+        }
+    } else {
+        coil.compose.AsyncImage(model = imageUrl, contentDescription = contentDescription, modifier = modifier, contentScale = contentScale)
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -241,13 +279,13 @@ fun ProductCard(
                     contentAlignment = Alignment.Center
                 ) {
                     if (product.imageUrl.isNotBlank()) {
-                        coil.compose.AsyncImage(
-                            model = product.imageUrl,
+                        ProductImage(
+                            imageUrl = product.imageUrl,
                             contentDescription = product.name,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clip(RoundedCornerShape(12.dp)),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                            contentScale = ContentScale.Crop
                         )
                     } else {
                         Icon(
