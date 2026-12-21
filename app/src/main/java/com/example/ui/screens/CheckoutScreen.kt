@@ -22,12 +22,14 @@ import androidx.compose.ui.unit.sp
 import com.example.model.CartItem
 import com.example.viewmodel.Screen
 import com.example.data.ShopInfo
+import com.example.model.AppRemoteSettings
 
 @Composable
 fun CheckoutScreen(
     cartItems: List<CartItem>,
     couponDiscount: Double,
     isBangla: Boolean,
+    settings: AppRemoteSettings = AppRemoteSettings(),
     onBack: () -> Unit,
     onPlaceOrder: (String, String?, Map<String, String>) -> Unit
 ) {
@@ -44,34 +46,38 @@ fun CheckoutScreen(
     var showConfirmDialog by remember { mutableStateOf(false) }
 
     val subtotal = cartItems.sumOf { it.product.price * it.quantity }
-    val total = subtotal * (1.0 - couponDiscount)
+    val deliveryCharge = if (city.contains("Pekua", ignoreCase = true)) settings.checkout.pekuaDelivery else settings.checkout.outsideDelivery
+    val total = subtotal * (1.0 - couponDiscount) + deliveryCharge
+    val minimumOrderMet = subtotal >= settings.checkout.minimumOrder
 
     val scrollState = rememberScrollState()
     val clipboardManager = LocalClipboardManager.current
 
-    val paymentMethods = if (isBangla) {
-        listOf("বিকাশ (bKash)", "নগদ (Nagad)", "ক্যাশ অন ডেলিভারি (COD)")
-    } else {
-        listOf("bKash", "Nagad", "Cash on Delivery (COD)")
+    val paymentKeys = buildList {
+        if (settings.checkout.bkashEnabled && settings.checkout.bkashNumber.isNotBlank()) add("bKash")
+        if (settings.checkout.nagadEnabled && settings.checkout.nagadNumber.isNotBlank()) add("Nagad")
+        if (settings.checkout.codEnabled) add("Cash on Delivery")
     }
-    val paymentNumber = when (paymentMethodIndex) {
-        0 -> ShopInfo.BKASH
-        1 -> ShopInfo.NAGAD
+    LaunchedEffect(paymentKeys) { if (paymentMethodIndex !in paymentKeys.indices) paymentMethodIndex = 0 }
+    val paymentMethods = paymentKeys.map { key -> when (key) {
+        "bKash" -> if (isBangla) "বিকাশ (bKash)" else "bKash"
+        "Nagad" -> if (isBangla) "নগদ (Nagad)" else "Nagad"
+        else -> if (isBangla) "ক্যাশ অন ডেলিভারি (COD)" else "Cash on Delivery (COD)"
+    } }
+    val selectedPaymentMethod = paymentKeys.getOrNull(paymentMethodIndex).orEmpty()
+    val paymentNumber = when (selectedPaymentMethod) {
+        "bKash" -> settings.checkout.bkashNumber
+        "Nagad" -> settings.checkout.nagadNumber
         else -> ""
     }
-    val isWalletPayment = paymentMethodIndex < 2
-    val selectedPaymentMethod = when (paymentMethodIndex) {
-        0 -> "bKash"
-        1 -> "Nagad"
-        else -> "Cash on Delivery"
-    }
+    val isWalletPayment = selectedPaymentMethod == "bKash" || selectedPaymentMethod == "Nagad"
     val phoneValid = Regex("^01[3-9]\\d{8}$").matches(phone.trim())
     val senderPhoneValid = Regex("^01[3-9]\\d{8}$").matches(senderPhone.trim())
     val transactionIdValid = Regex("^[A-Za-z0-9]{8,15}$").matches(transactionId.trim())
     val firstNameValid = firstName.trim().length >= 3
     val addressValid = address.trim().length >= 10
     val cityValid = city.trim().length >= 3
-    val formValid = firstNameValid && phoneValid && addressValid && cityValid &&
+    val formValid = paymentKeys.isNotEmpty() && minimumOrderMet && firstNameValid && phoneValid && addressValid && cityValid &&
         (!isWalletPayment || (senderPhoneValid && transactionIdValid && paymentNumber.isNotBlank()))
 
     if (showConfirmDialog) {
@@ -80,9 +86,10 @@ fun CheckoutScreen(
             title = { Text(if (isBangla) "অর্ডার নিশ্চিত করুন" else "Confirm your order") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text((if (isBangla) "ডেলিভারি চার্জ: " else "Delivery charge: ") + "৳${deliveryCharge.toInt()}")
                     Text((if (isBangla) "মোট দাম: " else "Total: ") + "৳${String.format(java.util.Locale.US, "%.2f", total)}")
                     Text((if (isBangla) "ঠিকানা: " else "Address: ") + listOf(address.trim(), city.trim(), zip.trim()).filter { it.isNotBlank() }.joinToString(", "))
-                    Text((if (isBangla) "পেমেন্ট: " else "Payment: ") + paymentMethods[paymentMethodIndex])
+                    Text((if (isBangla) "পেমেন্ট: " else "Payment: ") + paymentMethods.getOrNull(paymentMethodIndex).orEmpty())
                 }
             },
             confirmButton = {
@@ -127,12 +134,12 @@ fun CheckoutScreen(
 
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp)) {
-                Text(ShopInfo.SHOP_NAME, fontWeight = FontWeight.Bold)
+                Text(settings.store.name, fontWeight = FontWeight.Bold)
                 Text(ShopInfo.TAGLINE, style = MaterialTheme.typography.bodySmall)
-                Text((if (isBangla) "স্বত্বাধিকারী: " else "Owner: ") + ShopInfo.OWNER_NAME, style = MaterialTheme.typography.bodySmall)
-                Text(ShopInfo.ADDRESS, style = MaterialTheme.typography.bodySmall)
-                Text("${ShopInfo.PHONE}  •  ${ShopInfo.ALTERNATIVE_PHONE}", style = MaterialTheme.typography.bodySmall)
-                Text("WhatsApp: ${ShopInfo.WHATSAPP}  •  ${ShopInfo.EMAIL}", style = MaterialTheme.typography.bodySmall)
+                Text(settings.store.address, style = MaterialTheme.typography.bodySmall)
+                Text(settings.store.phone, style = MaterialTheme.typography.bodySmall)
+                Text("WhatsApp: ${settings.store.whatsapp}", style = MaterialTheme.typography.bodySmall)
+                Text(settings.store.openingHours, style = MaterialTheme.typography.bodySmall)
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -261,6 +268,7 @@ fun CheckoutScreen(
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(text = if (isBangla) "পেমেন্ট মাধ্যম" else "Payment Method", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Spacer(modifier = Modifier.height(12.dp))
+                if (paymentMethods.isEmpty()) Text(if (isBangla) "কোনো পেমেন্ট মাধ্যম বর্তমানে চালু নেই।" else "No payment method is currently available.", color = MaterialTheme.colorScheme.error)
                 paymentMethods.forEachIndexed { index, method ->
                     val isSelected = paymentMethodIndex == index
                     Surface(
@@ -342,12 +350,13 @@ fun CheckoutScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
+        if (!minimumOrderMet) Text((if (isBangla) "ন্যূনতম অর্ডার: " else "Minimum order: ") + "৳${settings.checkout.minimumOrder.toInt()}", color = MaterialTheme.colorScheme.error)
         Button(
             onClick = {
                 showValidationErrors = true
                 if (formValid) showConfirmDialog = true
             },
-            enabled = true,
+            enabled = paymentKeys.isNotEmpty() && minimumOrderMet,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)

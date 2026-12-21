@@ -211,7 +211,7 @@ fun CartScreen(
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(if (isBangla) "শিপিং" else "Shipping", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(if (isBangla) "ফ্রী" else "Free", fontWeight = FontWeight.Bold, color = Color(0xFF38CB89))
+                        Text(if (isBangla) "চেকআউটে হিসাব হবে" else "Calculated at checkout", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Divider(color = MaterialTheme.colorScheme.outlineVariant)

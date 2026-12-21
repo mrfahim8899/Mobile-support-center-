@@ -1,6 +1,8 @@
 package com.example
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -33,6 +35,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.AppBottomNavBar
 import com.example.ui.components.AppTopBar
@@ -78,6 +81,7 @@ fun MainApp(viewModel: MainViewModel) {
     val isRepairUploading by viewModel.isRepairUploading.collectAsStateWithLifecycle()
     val repairUploadError by viewModel.repairUploadError.collectAsStateWithLifecycle()
     val products by viewModel.products.collectAsStateWithLifecycle()
+    val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
     val customerReviews by viewModel.customerReviews.collectAsStateWithLifecycle()
     val productReviews by viewModel.productReviews.collectAsStateWithLifecycle()
     val productQuestions by viewModel.productQuestions.collectAsStateWithLifecycle()
@@ -94,6 +98,13 @@ fun MainApp(viewModel: MainViewModel) {
     val customerEmail by viewModel.customerEmail.collectAsStateWithLifecycle()
     val rememberedEmail by viewModel.rememberedEmail.collectAsStateWithLifecycle()
     val savedAddresses by viewModel.savedAddresses.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var updatePromptDismissed by remember { mutableStateOf(false) }
+    val installedVersionCode = remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionCode }.getOrDefault(0)
+    }
+    val configuredUpdate = appSettings.appUpdate
+    val updateAvailable = configuredUpdate.versionCode > installedVersionCode && configuredUpdate.downloadUrl.startsWith("https://")
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -124,6 +135,30 @@ fun MainApp(viewModel: MainViewModel) {
     }
 
     Box(Modifier.fillMaxSize()) {
+    if (appSettings.maintenance.enabled) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(if (isBangla) "রক্ষণাবেক্ষণ চলছে" else "Maintenance in progress") },
+            text = { Text(appSettings.maintenance.message) },
+            confirmButton = {}
+        )
+    } else if (updateAvailable && !updatePromptDismissed) {
+        AlertDialog(
+            onDismissRequest = { if (!configuredUpdate.forceUpdate) updatePromptDismissed = true },
+            title = { Text(if (isBangla) "নতুন আপডেট পাওয়া গেছে" else "App update available") },
+            text = { Text((if (isBangla) "নতুন ভার্সন: " else "New version: ") + configuredUpdate.versionName) },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(configuredUpdate.downloadUrl))) }
+                }) { Text(if (isBangla) "আপডেট করুন" else "Update now") }
+            },
+            dismissButton = {
+                if (!configuredUpdate.forceUpdate) {
+                    TextButton(onClick = { updatePromptDismissed = true }) { Text(if (isBangla) "পরে" else "Later") }
+                }
+            }
+        )
+    }
     val nCtx = androidx.compose.ui.platform.LocalContext.current
             var netOk by remember { mutableStateOf(isNetworkAvailable(nCtx)) }
             if (!netOk) {
@@ -138,6 +173,7 @@ fun MainApp(viewModel: MainViewModel) {
         modifier = Modifier.fillMaxSize(),
         topBar = {
             if (currentScreen !is Screen.OrderComplete && currentScreen !is Screen.SignIn) {
+                Column {
                 AppTopBar(
                     isBangla = isBangla,
                     isDarkMode = isDarkMode,
@@ -145,8 +181,16 @@ fun MainApp(viewModel: MainViewModel) {
                     onToggleTheme = { viewModel.toggleDarkMode() },
                     onMenuClick = { viewModel.navigateTo(Screen.Menu) },
                     onCartClick = { viewModel.navigateTo(Screen.Cart) },
-                    cartCount = cartCount
+                    cartCount = cartCount,
+                    shopName = appSettings.store.name
                 )
+                if (appSettings.notice.enabled && appSettings.notice.text.isNotBlank()) {
+                    val noticeColor = runCatching { Color(android.graphics.Color.parseColor(appSettings.notice.color)) }.getOrDefault(MaterialTheme.colorScheme.primary)
+                    Surface(color = noticeColor, modifier = Modifier.fillMaxWidth()) {
+                        androidx.compose.material3.Text(appSettings.notice.text, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    }
+                }
+                }
             }
         },
         bottomBar = {
@@ -183,6 +227,7 @@ fun MainApp(viewModel: MainViewModel) {
                     isBangla = isBangla,
                     products = products,
                     customerReviews = customerReviews,
+                    remoteSettings = appSettings,
                     onNavigate = { viewModel.navigateTo(it) },
                     onToggleWishlist = { viewModel.toggleWishlist(it) },
                     onSetCategory = { viewModel.setCategory(it) }
@@ -192,6 +237,8 @@ fun MainApp(viewModel: MainViewModel) {
                     wishlistIds = wishlistIds,
                     isBangla = isBangla,
                     products = products,
+                    categories = appSettings.categories,
+                    brands = appSettings.brands,
                     onSetCategory = { viewModel.setCategory(it) },
                     onNavigate = { viewModel.navigateTo(it) },
                     onToggleWishlist = { viewModel.toggleWishlist(it) }
@@ -238,6 +285,7 @@ fun MainApp(viewModel: MainViewModel) {
                     cartItems = cartItems,
                     couponDiscount = couponDiscount,
                     isBangla = isBangla,
+                    settings = appSettings,
                     onBack = { viewModel.goBack() },
                     onPlaceOrder = { payment, transactionId, details -> viewModel.placeOrder(payment, transactionId, details) }
                 )
@@ -278,7 +326,8 @@ fun MainApp(viewModel: MainViewModel) {
                 )
                 is Screen.Contact -> ContactScreen(
                     isBangla = isBangla,
-                    onShowToast = { viewModel.showToast(it) }
+                    onShowToast = { viewModel.showToast(it) },
+                    remoteSettings = appSettings
                 )
                 is Screen.SignIn -> SignInScreen(
                     isBangla = isBangla,

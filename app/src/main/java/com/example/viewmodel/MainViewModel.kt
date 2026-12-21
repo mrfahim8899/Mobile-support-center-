@@ -18,6 +18,14 @@ import com.example.model.CartItem
 import com.example.model.CustomerReview
 import com.example.model.Product
 import com.example.model.RepairOrder
+import com.example.model.AppRemoteSettings
+import com.example.model.AppBanner
+import com.example.model.AppNotice
+import com.example.model.AppCheckoutSettings
+import com.example.model.AppCoupon
+import com.example.model.AppStoreInfo
+import com.example.model.AppMaintenance
+import com.example.model.AppUpdate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -171,6 +179,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var productsListener: ListenerRegistration? = null
     private var ordersListener: ListenerRegistration? = null
     private var repairsListener: ListenerRegistration? = null
+    private var appSettingsListener: ListenerRegistration? = null
+
+    private val _appSettings = MutableStateFlow(AppRemoteSettings())
+    val appSettings: StateFlow<AppRemoteSettings> = _appSettings.asStateFlow()
 
     private val _cartItems = MutableStateFlow<List<CartItem>>(emptyList())
     val cartItems: StateFlow<List<CartItem>> = _cartItems.asStateFlow()
@@ -205,6 +217,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _rememberedEmail.value = prefs[stringPreferencesKey("remembered_email")].orEmpty()
         }
         loadProducts()
+        loadAppSettings()
         auth.currentUser?.let { user ->
             if (!user.isEmailVerified) {
                 auth.signOut()
@@ -237,6 +250,109 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleDarkMode() {
         _isDarkMode.update { !it }
         viewModelScope.launch { getApplication<Application>().settingsStore.edit { it[booleanPreferencesKey("dark_mode")] = _isDarkMode.value } }
+    }
+
+
+    private fun loadAppSettings() {
+        appSettingsListener?.remove()
+        appSettingsListener = db.collection("app_config").document("store_settings")
+            .addSnapshotListener { document, error ->
+                if (error != null) {
+                    // Keep safe built-in defaults when remote settings are unavailable.
+                    return@addSnapshotListener
+                }
+                if (document == null || !document.exists()) {
+                    _appSettings.value = AppRemoteSettings()
+                    return@addSnapshotListener
+                }
+                fun map(value: Any?): Map<*, *> = value as? Map<*, *> ?: emptyMap<Any, Any>()
+                fun string(source: Map<*, *>, key: String, fallback: String = ""): String =
+                    source[key] as? String ?: fallback
+                fun bool(source: Map<*, *>, key: String, fallback: Boolean): Boolean =
+                    source[key] as? Boolean ?: fallback
+                fun number(source: Map<*, *>, key: String, fallback: Double = 0.0): Double =
+                    (source[key] as? Number)?.toDouble() ?: fallback
+
+                val notice = map(document.get("notice"))
+                val checkout = map(document.get("checkout"))
+                val store = map(document.get("store"))
+                val maintenance = map(document.get("maintenance"))
+                val appUpdate = map(document.get("appUpdate"))
+                val banners = (document.get("banners") as? List<*>).orEmpty().mapNotNull { raw ->
+                    val item = map(raw)
+                    val title = string(item, "title")
+                    if (title.isBlank()) null else AppBanner(
+                        id = string(item, "id"),
+                        title = title,
+                        subtitle = string(item, "subtitle"),
+                        buttonText = string(item, "buttonText"),
+                        imageUrl = string(item, "imageUrl"),
+                        active = bool(item, "active", true)
+                    )
+                }
+                val categories = (document.get("categories") as? List<*>).orEmpty().mapNotNull { raw ->
+                    val item = map(raw)
+                    val name = string(item, "name").trim()
+                    if (name.isBlank() || !bool(item, "active", true)) null else name
+                }.distinct()
+                val brands = (document.get("brands") as? List<*>).orEmpty().mapNotNull { raw ->
+                    val item = map(raw)
+                    val name = string(item, "name").trim()
+                    if (name.isBlank() || !bool(item, "active", true)) null else name
+                }.distinct()
+                val coupons = (document.get("coupons") as? List<*>).orEmpty().mapNotNull { raw ->
+                    val item = map(raw)
+                    val code = string(item, "code").trim().uppercase()
+                    val value = number(item, "value")
+                    if (code.isBlank() || value <= 0.0 || !bool(item, "active", true)) null else AppCoupon(
+                        code = code,
+                        type = string(item, "type", "amount"),
+                        value = value,
+                        expiry = string(item, "expiry"),
+                        active = true
+                    )
+                }
+                _appSettings.value = AppRemoteSettings(
+                    banners = banners.filter { it.active },
+                    notice = AppNotice(
+                        enabled = bool(notice, "enabled", false),
+                        text = string(notice, "text"),
+                        color = string(notice, "color", "#f59e0b")
+                    ),
+                    categories = if (document.contains("categories")) categories else AppRemoteSettings().categories,
+                    brands = brands,
+                    checkout = AppCheckoutSettings(
+                        bkashEnabled = bool(checkout, "bkashEnabled", true),
+                        bkashAccountType = string(checkout, "bkashAccountType", "personal"),
+                        bkashNumber = string(checkout, "bkashNumber", "01789106501"),
+                        nagadEnabled = bool(checkout, "nagadEnabled", true),
+                        nagadNumber = string(checkout, "nagadNumber", "01847663254"),
+                        codEnabled = bool(checkout, "codEnabled", true),
+                        pekuaDelivery = number(checkout, "pekuaDelivery"),
+                        outsideDelivery = number(checkout, "outsideDelivery"),
+                        minimumOrder = number(checkout, "minimumOrder")
+                    ),
+                    coupons = coupons,
+                    store = AppStoreInfo(
+                        name = string(store, "name", "Mobile Support Centre"),
+                        address = string(store, "address", "Pekua New Market, Cox's Bazar"),
+                        phone = string(store, "phone", "01789106501"),
+                        whatsapp = string(store, "whatsapp", "01789106501"),
+                        mapsUrl = string(store, "mapsUrl"),
+                        openingHours = string(store, "openingHours", "সকাল ৯টা – রাত ১০টা")
+                    ),
+                    maintenance = AppMaintenance(
+                        enabled = bool(maintenance, "enabled", false),
+                        message = string(maintenance, "message", "মেইনটেন্যান্স চলছে, কিছুক্ষণ পর চেষ্টা করুন")
+                    ),
+                    appUpdate = AppUpdate(
+                        versionName = string(appUpdate, "versionName"),
+                        versionCode = number(appUpdate, "versionCode").toInt(),
+                        downloadUrl = string(appUpdate, "downloadUrl"),
+                        forceUpdate = bool(appUpdate, "forceUpdate", false)
+                    )
+                )
+            }
     }
 
     private fun loadProducts() {
@@ -463,12 +579,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun applyCoupon(code: String) {
-        if (code.trim().uppercase() == "SAVE10" || code.trim().uppercase() == "3LEGANT") {
+        val normalized = code.trim().uppercase()
+        val coupon = _appSettings.value.coupons.firstOrNull { it.code == normalized }
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        if (coupon == null && (normalized == "SAVE10" || normalized == "3LEGANT")) {
             _couponDiscount.value = 0.1
             showToast(if (_isBangla.value) "১০% ডিসকাউন্ট কুপন প্রয়োগ করা হয়েছে!" else "10% discount coupon applied!")
-        } else {
-            showToast(if (_isBangla.value) "অবৈধ কুপন কোড (SAVE10 দিন)" else "Invalid coupon code (Try SAVE10)")
+            return
         }
+        if (coupon == null || (coupon.expiry.isNotBlank() && coupon.expiry < today)) {
+            _couponDiscount.value = 0.0
+            showToast(if (_isBangla.value) "কুপন কোডটি সঠিক নয় বা মেয়াদ শেষ" else "Invalid or expired coupon code")
+            return
+        }
+        val subtotal = _cartItems.value.sumOf { it.product.price * it.quantity }
+        if (subtotal < _appSettings.value.checkout.minimumOrder) {
+            showToast(if (_isBangla.value) "কুপন ব্যবহারের জন্য ন্যূনতম অর্ডার পূরণ হয়নি" else "Minimum order amount not reached")
+            return
+        }
+        val amount = if (coupon.type == "percent") subtotal * (coupon.value.coerceIn(0.0, 100.0) / 100.0) else coupon.value
+        _couponDiscount.value = if (subtotal > 0.0) (amount / subtotal).coerceIn(0.0, 1.0) else 0.0
+        showToast(if (_isBangla.value) "কুপন ডিসকাউন্ট প্রয়োগ করা হয়েছে" else "Coupon discount applied")
     }
 
     private var isPlacingOrder = false
@@ -494,9 +625,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val normalizedMethod = paymentMethod.trim()
         val isCashOnDelivery = normalizedMethod.equals("Cash on Delivery", ignoreCase = true)
         val isWalletPayment = normalizedMethod.equals("bKash", ignoreCase = true) || normalizedMethod.equals("Nagad", ignoreCase = true)
-        if (!isCashOnDelivery && !isWalletPayment) {
-            return showToast(if (_isBangla.value) "এই পেমেন্ট মাধ্যমটি সক্রিয় নয়" else "This payment method is not active")
+        val checkoutSettings = _appSettings.value.checkout
+        val paymentEnabled = when {
+            normalizedMethod.equals("bKash", ignoreCase = true) -> checkoutSettings.bkashEnabled && checkoutSettings.bkashNumber.isNotBlank()
+            normalizedMethod.equals("Nagad", ignoreCase = true) -> checkoutSettings.nagadEnabled && checkoutSettings.nagadNumber.isNotBlank()
+            isCashOnDelivery -> checkoutSettings.codEnabled
+            else -> false
         }
+        if (!paymentEnabled) return showToast(if (_isBangla.value) "এই পেমেন্ট মাধ্যমটি বর্তমানে বন্ধ" else "This payment method is currently disabled")
         val trxId = transactionId?.trim().orEmpty()
         if (isWalletPayment && !Regex("^[A-Za-z0-9]{8,15}$").matches(trxId)) {
             return showToast(if (_isBangla.value) "সঠিক ৮–১৫ অক্ষরের Transaction ID দিন" else "Enter a valid 8–15 character alphanumeric Transaction ID")
@@ -518,9 +654,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return showToast(if (_isBangla.value) "পেমেন্ট পাঠানোর বৈধ নম্বর দিন" else "Enter a valid payment sender mobile number")
         }
 
-        isPlacingOrder = true
         val subtotal = items.sumOf { it.product.price * it.quantity }
-        val total = subtotal * (1.0 - _couponDiscount.value)
+        if (subtotal < checkoutSettings.minimumOrder) return showToast(if (_isBangla.value) "ন্যূনতম অর্ডার পরিমাণ পূরণ হয়নি" else "Minimum order amount not reached")
+        val deliveryCharge = if (city.contains("Pekua", ignoreCase = true)) checkoutSettings.pekuaDelivery else checkoutSettings.outsideDelivery
+        isPlacingOrder = true
+        val total = subtotal * (1.0 - _couponDiscount.value) + deliveryCharge
         val orderId = UUID.randomUUID().toString()
         val paymentStatus = if (isCashOnDelivery) "Unpaid - Cash on Delivery" else "Pending verification"
         val orderData = hashMapOf<String, Any>(
@@ -534,6 +672,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "postalCode" to postalCode,
             "items" to items.map { mapOf("productId" to it.product.id, "name" to it.product.name, "price" to it.product.price, "quantity" to it.quantity, "color" to it.selectedColor) },
             "subtotal" to subtotal,
+            "deliveryCharge" to deliveryCharge,
             "total" to total,
             "paymentMethod" to normalizedMethod,
             "paymentStatus" to paymentStatus,
@@ -1077,6 +1216,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         questionsListener?.remove()
         ordersListener?.remove()
         repairsListener?.remove()
+        appSettingsListener?.remove()
         super.onCleared()
     }
 

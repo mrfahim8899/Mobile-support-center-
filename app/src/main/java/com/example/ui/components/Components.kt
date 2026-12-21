@@ -77,7 +77,8 @@ fun AppTopBar(
     onToggleTheme: () -> Unit,
     onMenuClick: () -> Unit,
     onCartClick: () -> Unit,
-    cartCount: Int
+    cartCount: Int,
+    shopName: String = ShopInfo.SHOP_NAME
 ) {
     TopAppBar(
         title = {
@@ -96,7 +97,7 @@ fun AppTopBar(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = ShopInfo.SHOP_NAME,
+                    text = shopName,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
                     color = MaterialTheme.colorScheme.onBackground

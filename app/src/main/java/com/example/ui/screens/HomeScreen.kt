@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.sp
 import com.example.model.CustomerReview
 import com.example.data.ShopInfo
 import com.example.model.Product
+import com.example.model.AppRemoteSettings
+import com.example.ui.components.ProductImage
 import com.example.ui.components.ProductCard
 import com.example.viewmodel.Screen
 import kotlinx.coroutines.delay
@@ -38,18 +40,20 @@ fun HomeScreen(
     isBangla: Boolean,
     products: List<Product>,
     customerReviews: List<CustomerReview>,
+    remoteSettings: AppRemoteSettings = AppRemoteSettings(),
     onNavigate: (Screen) -> Unit,
     onToggleWishlist: (Int) -> Unit,
     onSetCategory: (String) -> Unit
 ) {
     val scrollState = rememberScrollState()
+    val activeBanners = remoteSettings.banners.filter { it.active }
 
     // Auto-rotating banner slide index (0, 1, 2)
     var bannerIndex by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {
             delay(3500)
-            bannerIndex = (bannerIndex + 1) % 3
+            bannerIndex = if (activeBanners.isNotEmpty()) (bannerIndex + 1) % activeBanners.size else (bannerIndex + 1) % 3
         }
     }
 
@@ -183,8 +187,25 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Animated Banner Content per slide
-                when (bannerIndex) {
+                // Admin-managed banner carousel; retain built-in promotions when none are configured.
+                if (activeBanners.isNotEmpty()) {
+                    val banner = activeBanners[bannerIndex.coerceIn(0, activeBanners.lastIndex)]
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (banner.imageUrl.isNotBlank()) ProductImage(
+                            imageUrl = banner.imageUrl,
+                            contentDescription = banner.title,
+                            modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(14.dp))
+                        )
+                        Text(banner.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        if (banner.subtitle.isNotBlank()) Text(banner.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                        if (banner.buttonText.isNotBlank()) Button(onClick = { onSetCategory("All"); onNavigate(Screen.Shop) }) { Text(banner.buttonText) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            activeBanners.forEachIndexed { index, _ ->
+                                Box(Modifier.size(if (index == bannerIndex) 14.dp else 6.dp, 6.dp).background(if (index == bannerIndex) MaterialTheme.colorScheme.primary else Color.LightGray, RoundedCornerShape(3.dp)))
+                            }
+                        }
+                    }
+                } else when (bannerIndex) {
                     0 -> {
                         Column {
                             Text(
@@ -305,7 +326,7 @@ fun HomeScreen(
         Spacer(modifier = Modifier.height(20.dp))
 
         // Category Chips
-        val categories = listOf("All", "Audio", "Charging", "Cases", "Wearables")
+        val categories = listOf("All") + remoteSettings.categories
         Row(
             modifier = Modifier
                 .horizontalScroll(rememberScrollState())
