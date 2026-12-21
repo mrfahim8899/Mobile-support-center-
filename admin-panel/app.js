@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
 const sharedConfig = await fetch("./firebase-config.json").then((response) => {
   if (!response.ok) throw new Error("Shared Firebase config could not be loaded.");
@@ -67,7 +67,7 @@ const dict = {
     recentOrders: "Recent orders", dashboard: "Dashboard", products: "Products", orders: "Orders & Payments",
     repairs: "Repair bookings", customers: "Customers", feedback: "Reviews & Questions", settings: "Settings",
     welcome: "Admin sign in", signIn: "Sign in", loginHint: "Use an admin account with trusted admin claim.",
-    theme: "Light / Dark", refresh: "Refresh", logout: "Sign out",
+    theme: "Light / Dark", refresh: "Refresh", logout: "Sign out", forgotPassword: "Forgot password?", resetSent: "Password reset email sent. Check your inbox and spam folder.", enterEmail: "Enter your admin email address first.", invalidCredential: "Email or password is incorrect. Use Forgot password? to reset it.", resetFailed: "Could not send password reset email: ",
   },
   bn: {
     name: "নাম", brand: "ব্র্যান্ড", sku: "মডেল / SKU", warranty: "ওয়ারেন্টি", price: "দাম",
@@ -79,7 +79,7 @@ const dict = {
     orders: "অর্ডার ও পেমেন্ট", repairs: "রিপেয়ার বুকিং", customers: "কাস্টমার",
     feedback: "রিভিউ ও প্রশ্ন", settings: "সেটিংস", welcome: "অ্যাডমিন লগইন",
     signIn: "লগইন", loginHint: "admin claim যুক্ত অ্যাকাউন্ট ব্যবহার করুন।",
-    theme: "লাইট / ডার্ক", refresh: "রিফ্রেশ", logout: "লগআউট",
+    theme: "লাইট / ডার্ক", refresh: "রিফ্রেশ", logout: "লগআউট", forgotPassword: "পাসওয়ার্ড ভুলে গেছেন?", resetSent: "পাসওয়ার্ড রিসেট ইমেইল পাঠানো হয়েছে। Inbox ও Spam দেখুন।", enterEmail: "আগে আপনার অ্যাডমিন ইমেইল লিখুন।", invalidCredential: "ইমেইল অথবা পাসওয়ার্ড ভুল। Forgot password? দিয়ে রিসেট করুন।", resetFailed: "পাসওয়ার্ড রিসেট ইমেইল পাঠানো যায়নি: ",
   },
 };
 
@@ -539,7 +539,19 @@ $("loginForm").addEventListener("submit", async (event) => {
   try {
     await signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value);
   } catch (error) {
-    $("loginStatus").textContent = error.message;
+    const invalidCredential = ["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found"].includes(error.code);
+    $("loginStatus").textContent = invalidCredential ? dict[state.lang].invalidCredential : error.message;
+  }
+});
+
+$("resetPasswordBtn").addEventListener("click", async () => {
+  const email = $("email").value.trim();
+  if (!email) { $("loginStatus").textContent = dict[state.lang].enterEmail; $("email").focus(); return; }
+  try {
+    await sendPasswordResetEmail(auth, email);
+    $("loginStatus").textContent = dict[state.lang].resetSent;
+  } catch (error) {
+    $("loginStatus").textContent = dict[state.lang].resetFailed + (error.message || "Unknown error");
   }
 });
 
