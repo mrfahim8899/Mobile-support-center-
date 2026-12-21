@@ -403,6 +403,8 @@ function clearForm() {
   $("productDocId").value = "";
   state.imageUrl = "";
   $("imageHint").textContent = "";
+  $("productUploadStatus").textContent = "";
+  $("productUploadStatus").dataset.loading = "false";
   $("productForm").classList.add("hidden");
 }
 
@@ -439,7 +441,7 @@ async function saveProduct(event) {
   const saveButton = $("saveProductBtn");
   const uploadStatus = $("productUploadStatus");
   if (saveButton) saveButton.disabled = true;
-  if (uploadStatus) uploadStatus.textContent = "";
+  if (uploadStatus) { uploadStatus.textContent = ""; uploadStatus.dataset.loading = "false"; }
   try {
     const oldId = $("productDocId").value;
     const id = oldId ? Number(oldId) : Math.max(0, ...state.products.map((product) => Number(product.id) || 0)) + 1;
@@ -461,7 +463,7 @@ async function saveProduct(event) {
       if (!file.type.startsWith("image/") || file.size >= 5 * 1024 * 1024) {
         throw new Error("Image must be an image file under 5 MB.");
       }
-      if (uploadStatus) uploadStatus.textContent = "Uploading image to Cloudinary…";
+      if (uploadStatus) { uploadStatus.textContent = "Uploading image to Cloudinary…"; uploadStatus.dataset.loading = "true"; }
       imageUrl = await uploadImageToCloudinary(file);
       if (uploadStatus) uploadStatus.textContent = "Image uploaded. Saving product…";
     }
@@ -492,9 +494,10 @@ async function saveProduct(event) {
     msg("Product saved.");
   } catch (error) {
     msg(error.message || "Product could not be saved.", true);
-    if (uploadStatus) uploadStatus.textContent = error.message || "Image upload failed.";
+    if (uploadStatus) { uploadStatus.textContent = error.message || "Image upload failed."; uploadStatus.dataset.loading = "false"; }
   } finally {
     if (saveButton) saveButton.disabled = false;
+    if (uploadStatus) uploadStatus.dataset.loading = "false";
   }
 }
 
