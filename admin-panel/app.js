@@ -254,7 +254,7 @@ async function patchDocument(path, data) {
 
 async function commitDocumentUpdates(entries) {
   const writes = entries.map(({ path, data, createOnly = false, mustExist = false }) => ({
-    update: { name: documentsUrl + "/" + path, fields: encodeFields(data) },
+    update: { name: documentsUrl.replace("https://firestore.googleapis.com/v1/", "") + "/" + path, fields: encodeFields(data) },
     updateMask: { fieldPaths: Object.keys(data) },
     ...(createOnly ? { currentDocument: { exists: false } } : {}),
     ...(mustExist ? { currentDocument: { exists: true } } : {}),
