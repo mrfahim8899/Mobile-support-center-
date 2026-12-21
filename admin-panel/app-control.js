@@ -1,0 +1,258 @@
+const DEFAULTS = {
+  banners: [],
+  notice: { enabled: false, text: "", color: "#f59e0b" },
+  categories: ["Smartphones", "Audio", "Charging", "Cases", "Repair Parts"].map((name) => ({ name, active: true })),
+  checkout: { bkashEnabled: true, bkashNumber: "01789106501", nagadEnabled: true, nagadNumber: "01847663254", codEnabled: true, pekuaDelivery: 0, outsideDelivery: 0, minimumOrder: 0 },
+  coupons: [],
+  store: { name: "Mobile Support Centre", address: "Pekua New Market, Cox's Bazar", phone: "01789106501", whatsapp: "01789106501", mapsUrl: "https://www.google.com/maps/search/?api=1&query=Pekua+New+Market+Cox%27s+Bazar", openingHours: "সকাল ৯টা – রাত ১০টা" },
+  maintenance: { enabled: false, message: "মেইনটেন্যান্স চলছে, কিছুক্ষণ পর চেষ্টা করুন" },
+  appUpdate: { versionName: "", versionCode: 0, downloadUrl: "", forceUpdate: false },
+};
+const $ = (id) => document.getElementById(id);
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const clone = (value) => JSON.parse(JSON.stringify(value));
+
+function encodeValue(value) {
+  if (value === null) return { nullValue: "NULL_VALUE" };
+  if (typeof value === "string") return { stringValue: value };
+  if (typeof value === "boolean") return { booleanValue: value };
+  if (typeof value === "number") return Number.isInteger(value) ? { integerValue: String(value) } : { doubleValue: value };
+  if (Array.isArray(value)) return { arrayValue: { values: value.map(encodeValue) } };
+  if (typeof value === "object") return { mapValue: { fields: encodeFields(value) } };
+  throw new Error("Unsupported setting value.");
+}
+function encodeFields(data) {
+  return Object.fromEntries(Object.entries(data).map(([key, value]) => [key, encodeValue(value)]));
+}
+function decodeValue(value) {
+  if ("stringValue" in value) return value.stringValue;
+  if ("integerValue" in value) return Number(value.integerValue);
+  if ("doubleValue" in value) return Number(value.doubleValue);
+  if ("booleanValue" in value) return value.booleanValue;
+  if ("nullValue" in value) return null;
+  if ("arrayValue" in value) return (value.arrayValue.values || []).map(decodeValue);
+  if ("mapValue" in value) return Object.fromEntries(Object.entries(value.mapValue.fields || {}).map(([key, item]) => [key, decodeValue(item)]));
+  return null;
+}
+function mergeDefaults(value) {
+  const result = clone(DEFAULTS);
+  for (const key of Object.keys(result)) {
+    if (value && value[key] !== undefined) {
+      result[key] = key === "categories" || key === "banners" || key === "coupons"
+        ? value[key]
+        : { ...result[key], ...(value[key] || {}) };
+    }
+  }
+  return result;
+}
+
+export function initAppControl(auth, config, databaseId) {
+  const root = $("appControlRoot");
+  if (!root || root.dataset.initialized === "true") return;
+  root.dataset.initialized = "true";
+  const documentsUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(config.projectId)}/databases/${encodeURIComponent(databaseId)}/documents`;
+  const docPath = "app_config/store_settings";
+  let settings = clone(DEFAULTS);
+  let exists = false;
+  let busy = false;
+
+  function status(message, error = false) {
+    const el = $("appControlStatus");
+    if (el) { el.textContent = message; el.style.color = error ? "#ff8585" : ""; }
+  }
+  async function request(path, options = {}) {
+    const user = auth.currentUser;
+    if (!user) throw new Error("অ্যাডমিন সেশন পাওয়া যায়নি। আবার লগইন করুন।");
+    const token = await user.getIdToken();
+    const response = await fetch(path.startsWith(":") ? documentsUrl + path : documentsUrl + "/" + path, {
+      method: options.method || "GET",
+      headers: { Authorization: "Bearer " + token, ...(options.body ? { "Content-Type": "application/json" } : {}) },
+      ...(options.body ? { body: JSON.stringify(options.body) } : {}),
+    });
+    if (!response.ok) {
+      let detail = "";
+      try { detail = (await response.json()).error?.message || ""; } catch {}
+      throw new Error(detail || `Firestore request failed (${response.status}).`);
+    }
+    return response.status === 204 ? null : response.json();
+  }
+  async function load() {
+    try {
+      const doc = await request(docPath);
+      const fields = Object.fromEntries(Object.entries(doc.fields || {}).map(([key, value]) => [key, decodeValue(value)]));
+      settings = mergeDefaults(fields);
+      exists = true;
+      render();
+      status("সেটিংস Firestore থেকে লোড হয়েছে।");
+    } catch (error) {
+      if (String(error.message).includes("(404)") || String(error.message).toLowerCase().includes("not found")) {
+        settings = clone(DEFAULTS); exists = false; render();
+        status("এখনো কোনো App Control সেটিংস নেই। প্রথমবার Save করলে app_config/store_settings তৈরি হবে।");
+      } else {
+        render();
+        status("সেটিংস পড়া যায়নি: " + error.message + " — Firestore Rules-এ admin-only app_config access প্রয়োজন।", true);
+      }
+    }
+  }
+  async function save() {
+    if (busy) return;
+    busy = true;
+    const button = $("saveAppControl");
+    if (button) button.disabled = true;
+    try {
+      const fields = encodeFields({ ...settings, updatedAt: new Date().toISOString(), updatedBy: auth.currentUser?.uid || "" });
+      const write = {
+        update: { name: documentsUrl.replace("https://firestore.googleapis.com/v1/", "") + "/" + docPath, fields },
+        updateMask: { fieldPaths: Object.keys(fields) },
+        ...(!exists ? { currentDocument: { exists: false } } : { currentDocument: { exists: true } }),
+      };
+      await request(":commit", { method: "POST", body: { writes: [write] } });
+      exists = true;
+      status("সেটিংস Firestore-এ সংরক্ষিত হয়েছে।");
+      return "";
+    } catch (error) {
+      return error.message || "Unknown Firestore error";
+    } finally {
+      busy = false;
+      if (button) button.disabled = false;
+    }
+  }
+
+  function render() {
+    root.innerHTML = `
+      <div class="section-head"><div><h2>App Control & Store Settings</h2><p class="muted">Customer App configuration · Firestore: app_config/store_settings</p></div><button id="reloadAppControl">Reload</button></div>
+      <div class="notice">এই প্যানেল থেকে সেটিংস সংরক্ষণ করা হবে। Customer Android App-এ এই কনফিগারেশন কার্যকর করতে অ্যাপের কোডে remote config reader থাকা প্রয়োজন; এই ধাপে Android ফাইল পরিবর্তন করা হচ্ছে না।</div>
+      <section class="glass card"><h3>১. Home Banner & Offers</h3>
+        <div class="form-grid"><div><label>Banner Title</label><input id="bannerTitle" maxlength="100"></div><div><label>Subtitle</label><input id="bannerSubtitle" maxlength="180"></div><div><label>Button Text</label><input id="bannerButton" maxlength="50"></div><div><label>Banner Image (Cloudinary / Base64)</label><input id="bannerImage" type="file" accept="image/*"></div></div>
+        <div class="toolbar"><button id="addBanner" class="primary">Add Banner</button></div><div id="bannerList"></div>
+      </section>
+      <section class="glass card"><h3>২. Live Notice / Announcement</h3>
+        <label><input id="noticeEnabled" type="checkbox" style="width:auto"> Notice bar চালু</label><label>Notice Text</label><textarea id="noticeText" maxlength="300"></textarea><label>Notice Color</label><input id="noticeColor" type="color" style="max-width:100px"></section>
+      <section class="glass card"><h3>৩. Category Manager</h3><div class="toolbar"><input id="newCategory" placeholder="নতুন Category name" style="max-width:300px"><button id="addCategory" class="primary">Add Category</button></div><div id="categoryList"></div></section>
+      <section class="glass card"><h3>৪. Payment & Checkout</h3>
+        <div class="form-grid"><div><label><input id="bkashEnabled" type="checkbox" style="width:auto"> bKash চালু</label><label>bKash Number</label><input id="bkashNumber" inputmode="tel"></div>
+        <div><label><input id="nagadEnabled" type="checkbox" style="width:auto"> Nagad চালু</label><label>Nagad Number</label><input id="nagadNumber" inputmode="tel"></div>
+        <div><label><input id="codEnabled" type="checkbox" style="width:auto"> Cash on Delivery চালু</label></div>
+        <div><label>পেকুয়ার ভেতরে Delivery Charge (৳)</label><input id="pekuaDelivery" type="number" min="0" step="1"></div>
+        <div><label>কক্সবাজার / বাইরের Delivery Charge (৳)</label><input id="outsideDelivery" type="number" min="0" step="1"></div>
+        <div><label>Minimum Order Amount (৳)</label><input id="minimumOrder" type="number" min="0" step="1"></div></div>
+      </section>
+      <section class="glass card"><h3>৫. Discount & Promo Codes</h3>
+        <div class="form-grid"><div><label>Coupon Code</label><input id="couponCode" maxlength="30"></div><div><label>Discount Type</label><select id="couponType"><option value="amount">Fixed ৳</option><option value="percent">Percentage %</option></select></div><div><label>Discount Value</label><input id="couponValue" type="number" min="0.01" step="0.01"></div><div><label>Expiry Date</label><input id="couponExpiry" type="date"></div></div>
+        <div class="toolbar"><button id="addCoupon" class="primary">Add Coupon</button></div><div id="couponList"></div>
+      </section>
+      <section class="glass card"><h3>৬. Store Information</h3>
+        <div class="form-grid"><div><label>Store Name</label><input id="storeName"></div><div><label>Helpline Number</label><input id="storePhone" inputmode="tel"></div><div class="full"><label>Address</label><input id="storeAddress"></div><div><label>WhatsApp Number</label><input id="storeWhatsapp" inputmode="tel"></div><div><label>Google Maps URL</label><input id="storeMaps" type="url"></div><div class="full"><label>Opening / Closing Hours</label><input id="storeHours"></div></div>
+      </section>
+      <section class="glass card"><h3>৭. Maintenance Mode</h3><label><input id="maintenanceEnabled" type="checkbox" style="width:auto"> Maintenance Mode চালু</label><label>Maintenance Message</label><textarea id="maintenanceMessage" maxlength="300"></textarea></section>
+      <section class="glass card"><h3>৮. App Version & Update</h3>
+        <div class="form-grid"><div><label>Version Name</label><input id="appVersionName" placeholder="যেমন 1.2.0"></div><div><label>Version Code</label><input id="appVersionCode" type="number" min="0" step="1"></div><div class="full"><label>APK Download URL</label><input id="appDownloadUrl" type="url" placeholder="https://..."></div></div><label><input id="forceUpdate" type="checkbox" style="width:auto"> Force update required</label>
+      </section>
+      <div class="toolbar" style="margin:16px 0"><button id="saveAppControl" class="primary">Save All App Settings</button></div><div id="appControlStatus" class="status" role="status" aria-live="polite"></div>`;
+    const set = (id, value) => { const el = $(id); if (el) el.value = value ?? ""; };
+    const check = (id, value) => { const el = $(id); if (el) el.checked = Boolean(value); };
+    check("noticeEnabled", settings.notice.enabled); set("noticeText", settings.notice.text); set("noticeColor", settings.notice.color || "#f59e0b");
+    for (const key of ["bkashEnabled","nagadEnabled","codEnabled","bkashNumber","nagadNumber","pekuaDelivery","outsideDelivery","minimumOrder"]) {
+      const value = settings.checkout[key]; key.endsWith("Enabled") ? check(key, value) : set(key, value);
+    }
+    for (const [id,key] of [["storeName","name"],["storeAddress","address"],["storePhone","phone"],["storeWhatsapp","whatsapp"],["storeMaps","mapsUrl"],["storeHours","openingHours"]]) set(id, settings.store[key]);
+    check("maintenanceEnabled", settings.maintenance.enabled); set("maintenanceMessage", settings.maintenance.message);
+    set("appVersionName", settings.appUpdate.versionName); set("appVersionCode", settings.appUpdate.versionCode); set("appDownloadUrl", settings.appUpdate.downloadUrl); check("forceUpdate", settings.appUpdate.forceUpdate);
+    $("bannerList").innerHTML = settings.banners.map((item, i) => `<div class="glass card"><b>${esc(item.title || "Untitled Banner")}</b> · ${item.active ? "Active" : "Inactive"}<p>${esc(item.subtitle || "")}</p>${item.imageUrl ? '<img class="preview" src="' + esc(item.imageUrl) + '" alt="Banner">' : ""}<div class="toolbar"><button data-banner-edit="${i}">Edit</button><label>Replace image <input type="file" accept="image/*" data-banner-image="${i}" style="max-width:190px"></label><button data-banner-toggle="${i}">${item.active ? "Deactivate" : "Activate"}</button><button class="danger" data-banner-delete="${i}">Delete</button></div></div>`).join("") || '<p class="muted">No banners added.</p>';
+    $("categoryList").innerHTML = settings.categories.map((item, i) => `<div class="toolbar card"><input data-category-name="${i}" value="${esc(item.name)}" style="max-width:260px"><span class="muted">${item.active ? "Shown" : "Hidden"}</span><button data-category-save="${i}">Rename</button><button data-category-toggle="${i}">${item.active ? "Hide" : "Show"}</button><button class="danger" data-category-delete="${i}">Delete</button></div>`).join("");
+    $("couponList").innerHTML = settings.coupons.map((item, i) => `<div class="toolbar card"><b>${esc(item.code)}</b><span>${item.type === "percent" ? item.value + "%" : "৳" + item.value}</span><span>${esc(item.expiry || "No expiry")}</span><span>${item.active ? "Active" : "Inactive"}</span><button data-coupon-toggle="${i}">${item.active ? "Deactivate" : "Activate"}</button><button class="danger" data-coupon-delete="${i}">Delete</button></div>`).join("") || '<p class="muted">No coupons added.</p>';
+    $("reloadAppControl").onclick = load;
+    $("saveAppControl").onclick = async () => {
+      settings.notice = { enabled: $("noticeEnabled").checked, text: $("noticeText").value.trim(), color: $("noticeColor").value };
+      settings.checkout = { bkashEnabled: $("bkashEnabled").checked, bkashNumber: $("bkashNumber").value.trim(), nagadEnabled: $("nagadEnabled").checked, nagadNumber: $("nagadNumber").value.trim(), codEnabled: $("codEnabled").checked, pekuaDelivery: Number($("pekuaDelivery").value || 0), outsideDelivery: Number($("outsideDelivery").value || 0), minimumOrder: Number($("minimumOrder").value || 0) };
+      for (const key of ["pekuaDelivery","outsideDelivery","minimumOrder"]) if (!Number.isFinite(settings.checkout[key]) || settings.checkout[key] < 0) return status("Delivery charge ও minimum order শূন্য বা তার বেশি হতে হবে।", true);
+      settings.store = { name: $("storeName").value.trim(), address: $("storeAddress").value.trim(), phone: $("storePhone").value.trim(), whatsapp: $("storeWhatsapp").value.trim(), mapsUrl: $("storeMaps").value.trim(), openingHours: $("storeHours").value.trim() };
+      settings.maintenance = { enabled: $("maintenanceEnabled").checked, message: $("maintenanceMessage").value.trim() || DEFAULTS.maintenance.message };
+      const versionCode = Number($("appVersionCode").value || 0);
+      if (!Number.isSafeInteger(versionCode) || versionCode < 0) return status("Version Code সঠিক সংখ্যা হতে হবে।", true);
+      settings.appUpdate = { versionName: $("appVersionName").value.trim(), versionCode, downloadUrl: $("appDownloadUrl").value.trim(), forceUpdate: $("forceUpdate").checked };
+      if (settings.appUpdate.downloadUrl && !/^https:\/\//i.test(settings.appUpdate.downloadUrl)) return status("APK URL অবশ্যই https:// দিয়ে শুরু হতে হবে।", true);
+      const error = await save();
+      if (error) status("Save হয়নি: " + error + "। Firestore Rules-এ app_config admin read/write অনুমতি প্রয়োজন।", true);
+    };
+    $("addBanner").onclick = async () => {
+      const title = $("bannerTitle").value.trim();
+      const file = $("bannerImage").files[0];
+      if (!title || !file) return status("Banner title এবং image দুটোই দিন।", true);
+      if (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) return status("Image 5 MB-এর কম হতে হবে।", true);
+      try {
+        status("Image upload হচ্ছে…");
+        let imageUrl = "";
+        try {
+          const form = new FormData(); form.append("file", file); form.append("upload_preset", "msc_unsigned");
+          const response = await fetch("https://api.cloudinary.com/v1_1/dxzz341hj/image/upload", { method:"POST", body:form });
+          const data = await response.json();
+          if (!response.ok || !data.secure_url) throw new Error(data.error?.message || "Cloudinary upload failed");
+          imageUrl = data.secure_url;
+        } catch (cloudError) {
+          if (file.size > 450 * 1024) throw new Error("Cloudinary ব্যর্থ হয়েছে; Base64 fallback-এর জন্য 450 KB-এর কম ছবি দিন। " + cloudError.message);
+          imageUrl = await new Promise((resolve,reject) => { const reader=new FileReader(); reader.onload=()=>resolve(reader.result); reader.onerror=reject; reader.readAsDataURL(file); });
+        }
+        settings.banners.push({ id: crypto.randomUUID(), title, subtitle: $("bannerSubtitle").value.trim(), buttonText: $("bannerButton").value.trim(), imageUrl, active: true });
+        const error = await save(); render(); if (error) status("Firestore save হয়নি: " + error, true);
+      } catch (error) { status("Banner যোগ হয়নি: " + error.message, true); }
+    };
+    $("bannerList").addEventListener("change", async (event) => {
+      const input = event.target.closest("[data-banner-image]");
+      if (!input || !input.files?.[0]) return;
+      const file = input.files[0];
+      if (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) return status("Image 5 MB-এর কম হতে হবে।", true);
+      try {
+        let imageUrl = "";
+        try {
+          const form = new FormData(); form.append("file", file); form.append("upload_preset", "msc_unsigned");
+          const response = await fetch("https://api.cloudinary.com/v1_1/dxzz341hj/image/upload", { method: "POST", body: form });
+          const data = await response.json();
+          if (!response.ok || !data.secure_url) throw new Error(data.error?.message || "Cloudinary upload failed");
+          imageUrl = data.secure_url;
+        } catch (error) {
+          if (file.size > 450 * 1024) throw new Error("Cloudinary ব্যর্থ; Base64 fallback-এর জন্য 450 KB-এর কম ছবি দিন।");
+          imageUrl = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(file); });
+        }
+        settings.banners[Number(input.dataset.bannerImage)].imageUrl = imageUrl;
+        const error = await save(); render();
+        if (error) status("ছবি পরিবর্তন হয়েছে, কিন্তু Firestore save হয়নি: " + error, true);
+      } catch (error) { status("ছবি পরিবর্তন হয়নি: " + error.message, true); }
+    });
+    $("bannerList").onclick = async (event) => {
+      const edit = event.target.closest("[data-banner-edit]"); const toggle = event.target.closest("[data-banner-toggle]"); const del = event.target.closest("[data-banner-delete]");
+      if (edit) { const item = settings.banners[Number(edit.dataset.bannerEdit)]; const title = prompt("Banner title", item.title || ""); if (title === null) return; const subtitle = prompt("Subtitle", item.subtitle || ""); if (subtitle === null) return; const buttonText = prompt("Button text", item.buttonText || ""); if (buttonText === null) return; Object.assign(item, { title: title.trim(), subtitle: subtitle.trim(), buttonText: buttonText.trim() }); }
+      if (toggle) settings.banners[Number(toggle.dataset.bannerToggle)].active = !settings.banners[Number(toggle.dataset.bannerToggle)].active;
+      if (del) settings.banners.splice(Number(del.dataset.bannerDelete),1);
+      if (edit || toggle || del) { const error = await save(); render(); if (error) status("Firestore save হয়নি: " + error, true); }
+    };
+    $("addCategory").onclick = async () => {
+      const name = $("newCategory").value.trim();
+      if (!name) return status("Category name লিখুন।", true);
+      if (settings.categories.some((item) => item.name.toLowerCase() === name.toLowerCase())) return status("এই Category আগে থেকেই আছে।", true);
+      settings.categories.push({ name, active: true }); const error = await save(); render(); if (error) status("Firestore save হয়নি: " + error, true);
+    };
+    $("categoryList").onclick = async (event) => {
+      const saveButton = event.target.closest("[data-category-save]"); const toggle = event.target.closest("[data-category-toggle]"); const del = event.target.closest("[data-category-delete]");
+      const action = saveButton || toggle || del; const i = Number(action.dataset.categorySave ?? action.dataset.categoryToggle ?? action.dataset.categoryDelete);
+      if (saveButton) { const name = root.querySelector('[data-category-name="' + i + '"]').value.trim(); if (!name) return status("Category name খালি রাখা যাবে না।", true); settings.categories[i].name = name; }
+      if (toggle) settings.categories[i].active = !settings.categories[i].active;
+      if (del) settings.categories.splice(i,1);
+      if (saveButton || toggle || del) { const error = await save(); render(); if (error) status("Firestore save হয়নি: " + error, true); }
+    };
+    $("addCoupon").onclick = async () => {
+      const code = $("couponCode").value.trim().toUpperCase(); const value = Number($("couponValue").value); const type = $("couponType").value; const expiry = $("couponExpiry").value;
+      if (!/^[A-Z0-9_-]{3,30}$/.test(code) || !Number.isFinite(value) || value <= 0) return status("Coupon code (৩-৩০ অক্ষর) ও সঠিক discount value দিন।", true);
+      if (type === "percent" && value > 100) return status("Percentage discount 100%-এর বেশি হতে পারবে না।", true);
+      if (settings.coupons.some((item) => item.code === code)) return status("এই Coupon Code আগে থেকেই আছে।", true);
+      settings.coupons.push({ code, type, value, expiry, active: true }); const error = await save(); render(); if (error) status("Firestore save হয়নি: " + error, true);
+    };
+    $("couponList").onclick = async (event) => {
+      const toggle = event.target.closest("[data-coupon-toggle]"); const del = event.target.closest("[data-coupon-delete]");
+      if (toggle) settings.coupons[Number(toggle.dataset.couponToggle)].active = !settings.coupons[Number(toggle.dataset.couponToggle)].active;
+      if (del) settings.coupons.splice(Number(del.dataset.couponDelete),1);
+      if (toggle || del) { await save(); render(); }
+    };
+  }
+  load();
+}
