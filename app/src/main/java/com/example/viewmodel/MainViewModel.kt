@@ -264,6 +264,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         brand = doc.getString("brand") ?: "",
                         modelSku = doc.getString("modelSku") ?: doc.getString("sku") ?: "",
                         warranty = doc.getString("warranty") ?: "",
+                        inStock = doc.getBoolean("inStock") ?: ((doc.get("stockQuantity") as? Number)?.toInt()?.let { it > 0 } ?: true),
+                        stockQuantity = (doc.get("stockQuantity") as? Number)?.toInt(),
                         specifications = (doc.get("specifications") as? Map<*, *>)
                             ?.mapNotNull { (key, value) ->
                                 val specKey = key as? String
@@ -420,13 +422,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun addToCart(product: Product, quantity: Int = 1, color: String = "#2B2F33") {
+        if (!product.inStock || product.stockQuantity == 0) {
+            showToast(if (_isBangla.value) "এই পণ্যটি বর্তমানে স্টকে নেই" else "This product is out of stock")
+            return
+        }
         _cartItems.update { current ->
             val list = current.toMutableList()
             val existing = list.find { it.product.id == product.id && it.selectedColor == color }
-            if (existing != null) {
-                existing.quantity += quantity
+            val requested = (existing?.quantity ?: 0) + quantity.coerceAtLeast(1)
+            val allowed = product.stockQuantity?.let { requested.coerceAtMost(it) } ?: requested
+            if (allowed <= 0) {
+                showToast(if (_isBangla.value) "স্টক শেষ" else "Out of stock")
+            } else if (existing != null) {
+                existing.quantity = allowed
             } else {
-                list.add(CartItem(product, quantity, color))
+                list.add(CartItem(product, allowed, color))
             }
             showToast(if (_isBangla.value) "${product.name} কার্টে যোগ করা হয়েছে" else "Added ${product.name} to cart")
             persistCart(list)
@@ -438,7 +448,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _cartItems.update { current ->
             current.mapNotNull { item ->
                 if (item.product.id == productId) {
-                    val newQty = item.quantity + delta
+                    val requested = item.quantity + delta
+                    val capped = item.product.stockQuantity?.let { requested.coerceAtMost(it) } ?: requested
+                    val newQty = if (!item.product.inStock || item.product.stockQuantity == 0) 0 else capped
                     if (newQty > 0) item.copy(quantity = newQty) else null
                 } else item
             }.also { persistCart(it) }
@@ -470,6 +482,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val user = auth.currentUser ?: return showToast(if (_isBangla.value) "প্রথমে লগইন করুন" else "Please sign in first")
         val items = _cartItems.value
         if (items.isEmpty()) return showToast(if (_isBangla.value) "আপনার কার্ট খালি" else "Your cart is empty")
+        val unavailableItem = items.firstOrNull { item ->
+            val latest = _products.value.firstOrNull { it.id == item.product.id }
+            latest == null || !latest.inStock || latest.stockQuantity == 0 ||
+                (latest.stockQuantity != null && item.quantity > latest.stockQuantity)
+        }
+        if (unavailableItem != null) {
+            return showToast(if (_isBangla.value) "কার্টে থাকা একটি পণ্যের স্টক পরিবর্তিত হয়েছে। কার্ট আপডেট করুন।" else "Stock changed for an item in your cart. Please update your cart.")
+        }
 
         val normalizedMethod = paymentMethod.trim()
         val isCashOnDelivery = normalizedMethod.equals("Cash on Delivery", ignoreCase = true)
