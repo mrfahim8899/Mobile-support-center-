@@ -2,6 +2,7 @@ package com.example.viewmodel
 
 import android.app.Application
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.launch
@@ -135,6 +136,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private val _rememberedEmail = MutableStateFlow("")
+    val rememberedEmail: StateFlow<String> = _rememberedEmail.asStateFlow()
+
     private val _isBangla = MutableStateFlow(false)
     val isBangla: StateFlow<Boolean> = _isBangla.asStateFlow()
 
@@ -182,6 +186,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val prefs = getApplication<Application>().settingsStore.data.first()
             _isBangla.value = prefs[booleanPreferencesKey("language_bangla")] ?: false
             _isDarkMode.value = prefs[booleanPreferencesKey("dark_mode")] ?: false
+            _rememberedEmail.value = prefs[stringPreferencesKey("remembered_email")].orEmpty()
         }
         loadProducts()
         auth.currentUser?.let { user ->
@@ -193,6 +198,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _customerName.value = user.displayName ?: user.email?.substringBefore("@") ?: "User"
             loadUserProfile(user.uid)
             loadUserData(user.uid)
+        }
+    }
+
+    fun setRememberedEmail(email: String, remember: Boolean) {
+        val value = if (remember) email.trim() else ""
+        _rememberedEmail.value = value
+        viewModelScope.launch {
+            getApplication<Application>().settingsStore.edit { prefs ->
+                if (value.isBlank()) prefs.remove(stringPreferencesKey("remembered_email"))
+                else prefs[stringPreferencesKey("remembered_email")] = value
+            }
         }
     }
 
