@@ -70,10 +70,10 @@ jobs:
           npm --prefix functions run build
       - name: Install Firestore rules test dependencies
         run: npm install --prefix tests
-      - name: Run Firestore security rules tests in emulator
+      - name: Run Firestore and Storage security rules tests in emulators
         run: |
           npm install --global firebase-tools
-          firebase --config firebase-emulator.json emulators:exec --only firestore --project demo-mobile-service-center "npm --prefix tests test"
+          firebase --config firebase-emulator.json emulators:exec --only firestore,storage --project demo-mobile-service-center "npm --prefix tests test"
       - name: Switch to Android-compatible JDK
         uses: actions/setup-java@v4
         with:
