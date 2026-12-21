@@ -22,6 +22,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.os.Build
+import android.util.Base64
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import androidx.compose.ui.platform.LocalContext
 import java.io.File
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -90,33 +98,24 @@ fun RepairBookingScreen(
 
     var photoUri by remember { mutableStateOf<String?>(null) }
     var photoSelectionError by remember { mutableStateOf<String?>(null) }
+    var isProcessingPhoto by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            // Stage the selected image immediately while the picker grant is active.
-            // App-private cache remains readable by the later upload coroutine.
-            val mimeType = context.contentResolver.getType(uri) ?: "image/jpeg"
-            val extension = when (mimeType.lowercase()) {
-                "image/png" -> "png"
-                "image/webp" -> "webp"
-                "image/heic", "image/heif" -> "heic"
-                else -> "jpg"
-            }
-            val stagedFile = File(context.cacheDir, "repair-photo-" + System.currentTimeMillis() + "." + extension)
+            isProcessingPhoto = true
             try {
-                val input = context.contentResolver.openInputStream(uri)
-                    ?: throw IllegalStateException("The selected photo could not be opened.")
-                input.use { source -> stagedFile.outputStream().use { target -> source.copyTo(target) } }
-                photoUri = Uri.fromFile(stagedFile).toString()
+                // Decode and compress while the system photo-picker grant is active.
+                photoUri = compressRepairPhotoSelection(context, uri)
                 photoSelectionError = null
             } catch (error: Exception) {
-                stagedFile.delete()
                 photoUri = null
                 photoSelectionError = error.localizedMessage
                     ?: if (isBangla) "ছবিটি পড়া যায়নি। আবার ছবি নির্বাচন করুন।"
                     else "Could not read the selected photo. Please choose it again."
+            } finally {
+                isProcessingPhoto = false
             }
         }
     }
@@ -237,7 +236,7 @@ fun RepairBookingScreen(
                         Text(text = if (isBangla) "ক্ষতিগ্রস্ত অংশের ছবি যোগ করুন" else "Attach damage photo", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Button(
-                        enabled = !isUploading,
+                        enabled = !isUploading && !isProcessingPhoto,
                         onClick = {
                             photoPickerLauncher.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -248,7 +247,7 @@ fun RepairBookingScreen(
                     ) {
                         Icon(Icons.Outlined.AddAPhoto, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isBangla) "ছবি বাছুন" else "Select Photo")
+                        Text(if (isProcessingPhoto) { if (isBangla) "ছবি প্রস্তুত হচ্ছে..." else "Processing photo..." } else if (isBangla) "ছবি বাছুন" else "Select Photo")
                     }
                 }
 
@@ -412,7 +411,7 @@ fun RepairBookingScreen(
                 }
                 Spacer(modifier = Modifier.height(16.dp))
                 Button(
-                    enabled = !isUploading,
+                    enabled = !isUploading && !isProcessingPhoto,
                     onClick = {
                         onCreateRepairOrder(
                             brandInput,
@@ -435,7 +434,7 @@ fun RepairBookingScreen(
                         .testTag("submit_repair_order_btn"),
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    if (isUploading) {
+                    if (isUploading || isProcessingPhoto) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     } else {
                         Icon(Icons.Default.CheckCircle, contentDescription = null)
@@ -451,5 +450,42 @@ fun RepairBookingScreen(
                 }
             }
         }
+    }
+}
+
+
+private fun compressRepairPhotoSelection(context: android.content.Context, uri: Uri): String {
+    val resolver = context.contentResolver
+    val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val source = ImageDecoder.createSource(resolver, uri)
+        ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            val width = info.size.width.coerceAtLeast(1)
+            val height = info.size.height.coerceAtLeast(1)
+            val scale = minOf(1f, 1200f / maxOf(width, height))
+            decoder.setTargetSize((width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1))
+            decoder.isMutableRequired = true
+        }
+    } else {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            ?: throw IOException("The selected photo could not be opened.")
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("Unsupported image format.")
+        var sample = 1
+        while (bounds.outWidth / sample > 1200 || bounds.outHeight / sample > 1200) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.RGB_565 }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            ?: throw IOException("The selected photo could not be decoded.")
+    }
+    try {
+        for (quality in listOf(86, 78, 70, 62, 54, 46, 38, 30)) {
+            val output = ByteArrayOutputStream()
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) throw IOException("Could not compress repair photo.")
+            val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+            val dataUrl = "data:image/jpeg;base64," + encoded
+            if (dataUrl.toByteArray(Charsets.UTF_8).size <= 400 * 1024) return dataUrl
+        }
+        throw IOException("The repair photo could not be compressed below 400 KB.")
+    } finally {
+        if (!bitmap.isRecycled) bitmap.recycle()
     }
 }
