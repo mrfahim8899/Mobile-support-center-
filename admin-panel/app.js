@@ -374,8 +374,7 @@ function whatsappButton(phone, message) {
 }
 function exportCsv(filename, headers, rows) {
   const quote = (value) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
-  const csv = "\uFEFF" + [headers, ...rows].map((line) => line.map(quote).join(",")).join("\r
-");
+  const csv = "\uFEFF" + [headers, ...rows].map((line) => line.map(quote).join(",")).join("\r\n");
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
   const link = document.createElement("a"); link.href = url; link.download = filename; document.body.append(link); link.click(); link.remove(); URL.revokeObjectURL(url);
 }
@@ -598,8 +597,7 @@ function edit(product) {
   $("pBadge").value = product.badge || "";
   $("pColors").value = (product.colors || []).join(",");
   $("pDescription").value = product.description || "";
-  $("pSpecs").value = Object.entries(product.specifications || {}).map(([key, value]) => key + "=" + value).join("
-");
+  $("pSpecs").value = Object.entries(product.specifications || {}).map(([key, value]) => key + "=" + value).join("\n");
   state.imageUrl = product.imageUrl || "";
   $("imageHint").textContent = state.imageUrl ? "Existing image retained unless replaced." : "";
   $("productForm").classList.remove("hidden");
