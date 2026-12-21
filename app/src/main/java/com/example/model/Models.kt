@@ -23,7 +23,9 @@ data class Product(
     val brand: String = "",
     val modelSku: String = "",
     val warranty: String = "",
-    val specifications: Map<String, String> = emptyMap()
+    val specifications: Map<String, String> = emptyMap(),
+    val inStock: Boolean = true,
+    val stockQuantity: Int? = null
 )
 
 data class CartItem(
