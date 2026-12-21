@@ -23,6 +23,12 @@ service cloud.firestore {
         );
     }
 
+    // Public customer-facing remote configuration; only trusted admins can mutate it.
+    match /app_config/{document=**} {
+      allow read: if true;
+      allow create, update, delete: if admin();
+    }
+
     // Product catalogue is public to read; only trusted admin claims can write.
     match /products/{productId} {
       allow read: if true;
@@ -53,7 +59,8 @@ service cloud.firestore {
     // Customer profile and address fields live on users/{userId}.
     match /users/{userId} {
       allow read: if owner(userId) || admin();
-      allow create, update, delete: if owner(userId);
+      allow create, update: if owner(userId);
+      allow delete: if owner(userId) || admin();
 
       match /cartItems/{itemId} {
         allow read, write: if owner(userId);
