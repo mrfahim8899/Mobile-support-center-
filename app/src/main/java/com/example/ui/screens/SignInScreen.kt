@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.painterResource
 import com.example.viewmodel.Screen
 import com.example.data.ShopInfo
-import kotlinx.coroutines.delay
 
 @Composable
 fun SignInScreen(
@@ -51,8 +50,7 @@ fun SignInScreen(
     rememberedEmail: String,
     onRememberEmail: (String, Boolean) -> Unit,
     onSignIn: (String, String, Boolean, (String?) -> Unit) -> Unit,
-    onSignUp: (String, String, String, String, String, (String?) -> Unit) -> Unit,
-    onSendRegistrationOtp: (String, (Boolean, String) -> Unit) -> Unit,
+    onSignUp: (String, String, String, String, (String?) -> Unit) -> Unit,
     onForgotPassword: (String, (String) -> Unit) -> Unit,
     onResendVerification: (String, String, (String) -> Unit) -> Unit,
     onShowToast: (String) -> Unit
@@ -68,19 +66,8 @@ fun SignInScreen(
     var isLoading by remember { mutableStateOf(false) }
     var showForgotDialog by remember { mutableStateOf(false) }
     var forgotEmail by remember { mutableStateOf("") }
-    var verificationCode by remember { mutableStateOf("") }
-    var otpSentToEmail by remember { mutableStateOf("") }
-    var resendSeconds by remember { mutableIntStateOf(0) }
-    var isSendingOtp by remember { mutableStateOf(false) }
     var showVerificationPage by remember { mutableStateOf(false) }
     var sentEmailAddress by remember { mutableStateOf("") }
-
-    LaunchedEffect(resendSeconds) {
-        if (resendSeconds > 0) {
-            delay(1000)
-            resendSeconds -= 1
-        }
-    }
 
     val appContext = LocalContext.current
     if (showVerificationPage) {
@@ -152,8 +139,14 @@ fun SignInScreen(
                         val currentUser = FirebaseAuth.getInstance().currentUser
                         currentUser?.reload()?.addOnCompleteListener {
                             if (currentUser.isEmailVerified) {
-                                Toast.makeText(appContext, if (isBangla) "ইমেইল ভেরিফাই সফল হয়েছে! স্বাগতম!" else "Email verified! Welcome!", Toast.LENGTH_SHORT).show()
-                                showVerificationPage = false; isRegisterMode = false
+                                onSignIn(email, password, false) { error ->
+                                    if (error == null) {
+                                        showVerificationPage = false
+                                        isRegisterMode = false
+                                    } else {
+                                        Toast.makeText(appContext, error, Toast.LENGTH_LONG).show()
+                                    }
+                                }
                             } else {
                                 Toast.makeText(appContext, if (isBangla) "এখনো লিংকে ক্লিক করা হয়নি! আগে জিমেইলের লিংকে ক্লিক করুন।" else "Not verified yet! Please click the link in your Gmail first.", Toast.LENGTH_LONG).show()
                             }
@@ -172,7 +165,12 @@ fun SignInScreen(
                 OutlinedButton(
                     onClick = {
                         FirebaseAuth.getInstance().currentUser?.sendEmailVerification()
-                        Toast.makeText(appContext, if (isBangla) "পুনরায় ভেরিফিকেশন লিংক পাঠানো হয়েছে!" else "Verification link resent!", Toast.LENGTH_SHORT).show()
+                            ?.addOnSuccessListener {
+                                Toast.makeText(appContext, if (isBangla) "পুনরায় ভেরিফিকেশন লিংক পাঠানো হয়েছে!" else "Verification link resent!", Toast.LENGTH_SHORT).show()
+                            }
+                            ?.addOnFailureListener { error ->
+                                Toast.makeText(appContext, error.localizedMessage ?: "Could not resend verification email.", Toast.LENGTH_LONG).show()
+                            }
                     },
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(14.dp)
@@ -247,9 +245,6 @@ fun SignInScreen(
             ) {
                 isRegisterMode = false
                 errorMessage = null
-                otpSentToEmail = ""
-                verificationCode = ""
-                resendSeconds = 0
             }
             TabButton(
                 title = if (isBangla) "রেজিস্ট্রেশন" else "Register",
@@ -258,9 +253,6 @@ fun SignInScreen(
             ) {
                 isRegisterMode = true
                 errorMessage = null
-                otpSentToEmail = ""
-                verificationCode = ""
-                resendSeconds = 0
             }
         }
 
@@ -354,66 +346,15 @@ fun SignInScreen(
                 shape = RoundedCornerShape(12.dp),
                 singleLine = true
             )
-            Spacer(modifier = Modifier.height(12.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = verificationCode,
-                        onValueChange = { verificationCode = it.filter(Char::isDigit).take(6) },
-                        label = { Text(if (isBangla) "ইমেইল ভেরিফিকেশন কোড" else "Email Verification Code") },
-                        leadingIcon = { Icon(Icons.Outlined.MarkEmailRead, contentDescription = null) },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        singleLine = true
-                    )
-                    Button(
-                        onClick = {
-                            errorMessage = null
-                            val cleanEmail = email.trim()
-                            when {
-                                name.isBlank() -> errorMessage = if (isBangla) "আপনার পূর্ণ নাম লিখুন" else "Enter your full name"
-                                !android.util.Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches() -> errorMessage = if (isBangla) "সঠিক ইমেইল ঠিকানা লিখুন" else "Enter a valid email address"
-                                password.length < 6 -> errorMessage = if (isBangla) "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে" else "Password must be at least 6 characters"
-                                resendSeconds > 0 || isSendingOtp -> Unit
-                                else -> {
-                                    isSendingOtp = true
-                                    onSendRegistrationOtp(cleanEmail) { success, message ->
-                                        isSendingOtp = false
-                                        errorMessage = message
-                                        if (success) {
-                                            otpSentToEmail = cleanEmail
-                                            resendSeconds = 60
-                                        }
-                                    }
-                                }
-                            }
-                        },
-                        enabled = !isSendingOtp && resendSeconds == 0,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        if (isSendingOtp) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        } else {
-                            Text(
-                                if (resendSeconds > 0) "${resendSeconds}s"
-                                else if (otpSentToEmail.isNotBlank()) (if (isBangla) "আবার পাঠান" else "Resend Code")
-                                else (if (isBangla) "কোড পাঠান" else "Send Code"),
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                }
-                Text(
-                    if (isBangla) "কোডটি ৫ মিনিট বৈধ থাকবে।" else "The verification code is valid for 5 minutes.",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = if (isBangla)
+                    "অ্যাকাউন্ট তৈরি হলে আপনার ইমেইলে Firebase-এর ভেরিফিকেশন লিংক পাঠানো হবে।"
+                else
+                    "After account creation, Firebase will email you a verification link.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         } else {
             // Remember Me & Forgot Password
             Row(
@@ -454,22 +395,14 @@ fun SignInScreen(
                 errorMessage = null
                 isLoading = true
                 if (isRegisterMode) {
-                    val isOtpValid = verificationCode.length == 6 && otpSentToEmail == email.trim()
-                    if (!isOtpValid) {
+                    onSignUp(name, email, password, phone) { err ->
                         isLoading = false
-                        errorMessage = if (isBangla) "ইমেইল ঠিকানা মিলিয়ে ৬ সংখ্যার কোড দিন" else "Send a code to this email and enter the 6-digit code."
-                    } else {
-                        onSignUp(name, email, password, phone, verificationCode) { err ->
-                            isLoading = false
-                            if (err != null) {
-                                errorMessage = err
-                            } else {
-                                isRegisterMode = false
-                                verificationCode = ""
-                                otpSentToEmail = ""
-                                password = ""
-                                onShowToast(if (isBangla) "রেজিস্ট্রেশন সফল হয়েছে।" else "Registration completed successfully.")
-                            }
+                        if (err != null) {
+                            errorMessage = err
+                        } else {
+                            sentEmailAddress = email.trim()
+                            showVerificationPage = true
+                            errorMessage = null
                         }
                     }
                 } else {
