@@ -820,11 +820,27 @@ $("nav").onclick = (event) => {
   if (button) page(button.dataset.page);
 };
 $("newProductBtn").onclick = () => {
-  $("productForm").reset();
-  $("productDocId").value = "";
-  state.imageUrl = "";
+  clearForm();
   $("productForm").classList.remove("hidden");
 };
+$("pImage").addEventListener("change", (event) => {
+  const incoming = Array.from(event.target.files || []);
+  const remaining = Math.max(0, 4 - state.productImages.length - state.selectedProductFiles.length);
+  if (incoming.length > remaining) msg("You can select a maximum of 4 product images.", true);
+  state.selectedProductFiles.push(...incoming.slice(0, remaining));
+  event.target.value = "";
+  renderProductImagePreviews();
+});
+$("productImagePreviews").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-remove-product-image]");
+  if (!button) return;
+  const [kind, rawIndex] = button.dataset.removeProductImage.split(":");
+  const index = Number(rawIndex);
+  if (kind === "existing") state.productImages.splice(index, 1);
+  if (kind === "file") state.selectedProductFiles.splice(index, 1);
+  state.imageUrl = state.productImages[0] || "";
+  renderProductImagePreviews();
+});
 $("cancelProduct").onclick = clearForm;
 $("productForm").onsubmit = saveProduct;
 
