@@ -244,7 +244,7 @@ fun RepairBookingScreen(
                         Text(text = if (isBangla) "ক্ষতিগ্রস্ত অংশের ছবি যোগ করুন" else "Attach damage photo", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Button(
-                        enabled = !isUploading && !isProcessingPhoto,
+                        enabled = !isUploading && !isProcessingPhoto && photoUris.size < 3,
                         onClick = {
                             photoPickerLauncher.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -255,7 +255,7 @@ fun RepairBookingScreen(
                     ) {
                         Icon(Icons.Outlined.AddAPhoto, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isProcessingPhoto) { if (isBangla) "ছবি প্রস্তুত হচ্ছে..." else "Processing photo..." } else if (isBangla) "ছবি বাছুন" else "Select Photo")
+                        Text(if (isProcessingPhoto) { if (isBangla) "ছবি প্রস্তুত হচ্ছে..." else "Processing photos..." } else if (isBangla) "ছবি বাছুন (সর্বোচ্চ ৩টি)" else "Select photos (max 3)")
                     }
                 }
 
