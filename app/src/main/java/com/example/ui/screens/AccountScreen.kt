@@ -334,8 +334,8 @@ fun AccountScreen(
                                     Text("Total: ৳${order["total"]} | ${order["paymentMethod"]}", fontSize = 11.sp)
                                     Text((if (isBangla) "পেমেন্ট: " else "Payment: ") + (order["paymentStatus"] ?: "—").toString(), fontSize = 11.sp)
                                     Text(order["createdAt"].toString(), fontSize = 10.sp)
-                                    val trackingSteps = listOf("Pending", "Verified", "Shipped", "Delivered")
-                                    val trackingIndex = trackingSteps.indexOf(order["status"].toString())
+                                    val trackingSteps = listOf("Order Placed", "Verified", "Shipped", "Delivered")
+                                    val trackingIndex = when (order["status"].toString()) { "Pending", "Order Placed" -> 0; else -> trackingSteps.indexOf(order["status"].toString()) }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         trackingSteps.forEachIndexed { index, step ->
                                             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
@@ -344,7 +344,7 @@ fun AccountScreen(
                                                     color = if (trackingIndex >= index && order["status"].toString() != "Cancelled") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                                                     modifier = Modifier.size(18.dp)
                                                 ) {}
-                                                Text(if (isBangla) listOf("নতুন", "যাচাই", "পাঠানো", "পৌঁছেছে")[index] else step, fontSize = 9.sp)
+                                                Text(if (isBangla) listOf("অর্ডার করা হয়েছে", "যাচাই", "পাঠানো", "পৌঁছেছে")[index] else step, fontSize = 9.sp)
                                             }
                                         }
                                     }
