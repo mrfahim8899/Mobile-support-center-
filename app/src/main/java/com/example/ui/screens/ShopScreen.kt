@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,12 +35,14 @@ fun ShopScreen(
     onToggleWishlist: (Int) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    var sortExpanded by remember { mutableStateOf(false) }
+    var sortLowToHigh by remember { mutableStateOf(true) }
 
     val filteredProducts = products.filter { product ->
         val matchesCategory = selectedCategory == "All" || product.category == selectedCategory
-        val matchesQuery = searchQuery.isBlank() || product.name.contains(searchQuery, ignoreCase = true) || product.description.contains(searchQuery, ignoreCase = true)
+        val matchesQuery = searchQuery.isBlank() || listOf(product.name, product.description, product.brand, product.modelSku).any { it.contains(searchQuery.trim(), ignoreCase = true) }
         matchesCategory && matchesQuery
-    }
+    }.sortedBy { if (sortLowToHigh) it.price else -it.price }
 
     Column(
         modifier = Modifier
@@ -104,9 +107,15 @@ fun ShopScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(Icons.Outlined.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(text = if (isBangla) "ফিল্টার" else "Filter", fontWeight = FontWeight.Medium)
+            Box {
+                TextButton(onClick = { sortExpanded = true }) {
+                    Icon(Icons.Outlined.Sort, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(if (isBangla) (if (sortLowToHigh) "কম দাম" else "বেশি দাম") else (if (sortLowToHigh) "Low to High" else "High to Low"))
+                }
+                DropdownMenu(expanded = sortExpanded, onDismissRequest = { sortExpanded = false }) {
+                    DropdownMenuItem(text = { Text(if (isBangla) "দাম: কম থেকে বেশি" else "Price: Low to High"), onClick = { sortLowToHigh = true; sortExpanded = false })
+                    DropdownMenuItem(text = { Text(if (isBangla) "দাম: বেশি থেকে কম" else "Price: High to Low"), onClick = { sortLowToHigh = false; sortExpanded = false })
+                }
             }
             Text(text = "${filteredProducts.size} ${if (isBangla) "টি আইটেম" else "items"}", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
