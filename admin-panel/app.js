@@ -490,6 +490,12 @@ async function updateOrderStatusFromModal(status) {
   }
 }
 
+function isProductInStock(product) {
+  return product.inStock === undefined
+    ? Number(product.stockQuantity ?? 0) > 0
+    : product.inStock !== false;
+}
+
 function render() {
   $("productCount").textContent = state.products.length;
   $("orderCount").textContent = state.orders.length;
@@ -507,10 +513,10 @@ function render() {
     "<b>" + esc(product.name) + "</b><br><small>#" + esc(product.id) + "</small>",
     esc(product.category),
     "৳" + esc(product.price),
-    (product.inStock === false || (product.inStock === undefined && Number(product.stockQuantity ?? 0) === 0)
-      ? '<span class="stock-badge stock-out">Out of Stock</span>'
-      : '<span class="stock-badge stock-low">In Stock · ' + esc(product.stockQuantity ?? 0) + '</span>'),
-    '<button data-edit="' + esc(product.id) + '">Edit</button> <button type="button" data-stock="' + esc(product.id) + '">' + (product.inStock === false ? "Mark In Stock" : "Mark Out of Stock") + '</button> <button class="danger" data-del="' + esc(product.id) + '">Delete</button>',
+    (isProductInStock(product)
+      ? '<span class="stock-badge stock-low">In Stock · ' + esc(product.stockQuantity ?? 0) + '</span>'
+      : '<span class="stock-badge stock-out">Out of Stock</span>'),
+    '<button data-edit="' + esc(product.id) + '">Edit</button> <button type="button" data-stock="' + esc(product.id) + '">' + (isProductInStock(product) ? "Mark Out of Stock" : "Mark In Stock") + '</button> <button class="danger" data-del="' + esc(product.id) + '">Delete</button>',
   ])).join("");
 
   $("ordersTable").innerHTML = state.orders.map((order) => {
@@ -602,7 +608,7 @@ function edit(product) {
   $("pWarranty").value = product.warranty || "";
   $("pPrice").value = product.price ?? "";
   $("pStock").value = Number(product.stockQuantity ?? 0);
-  $("pInStock").checked = product.inStock === undefined ? Number(product.stockQuantity ?? 0) > 0 : product.inStock !== false;
+  $("pInStock").checked = isProductInStock(product);
   $("pOriginal").value = product.originalPrice ?? "";
   $("pCategory").value = product.category || "";
   $("pType").value = product.type || "";
@@ -800,7 +806,7 @@ $("productsTable").onclick = async (event) => {
   if (stockButton) {
     const product = state.products.find((item) => String(item.id) === stockButton.dataset.stock);
     if (!product) return;
-    const nextInStock = product.inStock === false;
+    const nextInStock = !isProductInStock(product);
     try {
       await patchDocument("products/" + product.id, { inStock: nextInStock, updatedAt: new Date() });
       product.inStock = nextInStock;
