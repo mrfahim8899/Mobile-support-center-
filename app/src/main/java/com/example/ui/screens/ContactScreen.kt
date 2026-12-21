@@ -15,11 +15,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.ShopInfo
+import com.example.model.AppRemoteSettings
 
 @Composable
 fun ContactScreen(
     isBangla: Boolean,
-    onShowToast: (String) -> Unit
+    onShowToast: (String) -> Unit,
+    remoteSettings: AppRemoteSettings = AppRemoteSettings()
 ) {
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
@@ -52,7 +54,7 @@ fun ContactScreen(
             shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(18.dp)) {
-                Text(ShopInfo.SHOP_NAME, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text(remoteSettings.store.name, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Text(ShopInfo.TAGLINE, fontSize = 13.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Spacer(Modifier.height(6.dp))
                 Text(ShopInfo.BUSINESS, fontSize = 13.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -63,10 +65,9 @@ fun ContactScreen(
 
         // Verified shop contact information
         val infos = listOf(
-            Triple(Icons.Outlined.LocationOn, if (isBangla) "ঠিকানা" else "Address", ShopInfo.ADDRESS),
-            Triple(Icons.Outlined.Phone, if (isBangla) "ফোন" else "Phone", ShopInfo.PHONE),
-            Triple(Icons.Outlined.PhoneAndroid, if (isBangla) "বিকল্প ফোন" else "Alternative Phone", ShopInfo.ALTERNATIVE_PHONE),
-            Triple(Icons.Outlined.Chat, "WhatsApp", ShopInfo.WHATSAPP),
+            Triple(Icons.Outlined.LocationOn, if (isBangla) "ঠিকানা" else "Address", remoteSettings.store.address),
+            Triple(Icons.Outlined.Phone, if (isBangla) "ফোন" else "Phone", remoteSettings.store.phone),
+            Triple(Icons.Outlined.Chat, "WhatsApp", remoteSettings.store.whatsapp),
             Triple(Icons.Outlined.Email, if (isBangla) "ইমেইল" else "Email", ShopInfo.EMAIL)
         )
 
@@ -98,9 +99,9 @@ fun ContactScreen(
             Column(Modifier.padding(16.dp)) {
                 Text(if (isBangla) "পেমেন্ট তথ্য" else "Payment Information", fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
-                Text("bKash: ${ShopInfo.BKASH}")
-                Text("Nagad: ${ShopInfo.NAGAD}")
-                Text(ShopInfo.PAYMENT_COD)
+                if (remoteSettings.checkout.bkashEnabled) Text("bKash: ${remoteSettings.checkout.bkashNumber}")
+                if (remoteSettings.checkout.nagadEnabled) Text("Nagad: ${remoteSettings.checkout.nagadNumber}")
+                if (remoteSettings.checkout.codEnabled) Text(ShopInfo.PAYMENT_COD)
             }
         }
         Spacer(Modifier.height(16.dp))
