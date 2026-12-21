@@ -86,14 +86,14 @@ fun ShopScreen(
         }
 
         // Category Chips
-        val categories = listOf("All") + categories
+        val categoryOptions = listOf("All") + categories
         Row(
             modifier = Modifier
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            categories.forEach { cat ->
+            categoryOptions.forEach { cat ->
                 FilterChip(
                     selected = selectedCategory == cat,
                     onClick = { onSetCategory(cat) },
