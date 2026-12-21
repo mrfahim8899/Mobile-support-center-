@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -27,6 +29,7 @@ fun ContactScreen(
     var email by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     val scrollState = rememberScrollState()
+    val uriHandler = LocalUriHandler.current
 
     Column(
         modifier = Modifier
@@ -70,6 +73,11 @@ fun ContactScreen(
             Triple(Icons.Outlined.Chat, "WhatsApp", remoteSettings.store.whatsapp),
             Triple(Icons.Outlined.Email, if (isBangla) "ইমেইল" else "Email", ShopInfo.EMAIL)
         )
+
+        Text((if (isBangla) "খোলা থাকার সময়: " else "Opening hours: ") + remoteSettings.store.openingHours, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
+        if (remoteSettings.store.mapsUrl.startsWith("https://")) {
+            Text(if (isBangla) "Google Maps-এ দোকান দেখুন" else "View store on Google Maps", color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { runCatching { uriHandler.openUri(remoteSettings.store.mapsUrl) } }.padding(vertical = 8.dp))
+        }
 
         infos.forEach { (icon, title, detail) ->
             Card(
