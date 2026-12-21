@@ -1,5 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";\nimport { initAppControl } from "./app-control.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import { initAppControl } from "./app-control.js";
 
 const sharedConfig = await fetch("./firebase-config.json").then((response) => {
   if (!response.ok) throw new Error("Shared Firebase config could not be loaded.");
@@ -373,7 +374,8 @@ function whatsappButton(phone, message) {
 }
 function exportCsv(filename, headers, rows) {
   const quote = (value) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
-  const csv = "\uFEFF" + [headers, ...rows].map((line) => line.map(quote).join(",")).join("\r\n");
+  const csv = "\uFEFF" + [headers, ...rows].map((line) => line.map(quote).join(",")).join("\r
+");
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
   const link = document.createElement("a"); link.href = url; link.download = filename; document.body.append(link); link.click(); link.remove(); URL.revokeObjectURL(url);
 }
@@ -575,7 +577,8 @@ function clearForm() {
 
 function specs(text) {
   const result = {};
-  text.split("\n").forEach((line) => {
+  text.split("
+").forEach((line) => {
     const separator = line.indexOf("=");
     if (separator > 0) result[line.slice(0, separator).trim()] = line.slice(separator + 1).trim();
   });
@@ -596,7 +599,8 @@ function edit(product) {
   $("pBadge").value = product.badge || "";
   $("pColors").value = (product.colors || []).join(",");
   $("pDescription").value = product.description || "";
-  $("pSpecs").value = Object.entries(product.specifications || {}).map(([key, value]) => key + "=" + value).join("\n");
+  $("pSpecs").value = Object.entries(product.specifications || {}).map(([key, value]) => key + "=" + value).join("
+");
   state.imageUrl = product.imageUrl || "";
   $("imageHint").textContent = state.imageUrl ? "Existing image retained unless replaced." : "";
   $("productForm").classList.remove("hidden");
@@ -752,7 +756,8 @@ onAuthStateChanged(auth, async (user) => {
     $("appView").classList.remove("hidden");
     $("logoutBtn").classList.remove("hidden");
     $("refreshBtn").classList.remove("hidden");
-    start();\n    initAppControl(auth, config, databaseId);
+    start();
+    initAppControl(auth, config, databaseId);
     msg("Connected to the configured Firestore database.");
   } catch (error) {
     msg(error.message, true);
