@@ -3,7 +3,7 @@ const DEFAULTS = {
   notice: { enabled: false, text: "", color: "#f59e0b" },
   categories: ["Smartphones", "Audio", "Charging", "Cases", "Repair Parts"].map((name) => ({ name, active: true })),
   brands: [],
-  checkout: { bkashEnabled: true, bkashNumber: "01789106501", nagadEnabled: true, nagadNumber: "01847663254", codEnabled: true, pekuaDelivery: 0, outsideDelivery: 0, minimumOrder: 0 },
+  checkout: { bkashEnabled: true, bkashAccountType: "personal", bkashNumber: "01789106501", nagadEnabled: true, nagadNumber: "01847663254", codEnabled: true, pekuaDelivery: 0, outsideDelivery: 0, minimumOrder: 0 },
   coupons: [],
   store: { name: "Mobile Support Centre", address: "Pekua New Market, Cox's Bazar", phone: "01789106501", whatsapp: "01789106501", mapsUrl: "https://www.google.com/maps/search/?api=1&query=Pekua+New+Market+Cox%27s+Bazar", openingHours: "সকাল ৯টা – রাত ১০টা" },
   maintenance: { enabled: false, message: "মেইনটেন্যান্স চলছে, কিছুক্ষণ পর চেষ্টা করুন" },
@@ -132,7 +132,7 @@ export function initAppControl(auth, config, databaseId) {
       <section class="glass card"><h3>৩. Category Manager</h3><div class="toolbar"><input id="newCategory" placeholder="নতুন Category name" style="max-width:300px"><button id="addCategory" class="primary">Add Category</button></div><div id="categoryList"></div></section>
       <section class="glass card"><h3>৪. Brand Manager</h3><div class="toolbar"><input id="newBrand" placeholder="নতুন Brand name" maxlength="60" style="max-width:300px"><button id="addBrand" class="primary">Add Brand</button></div><div id="brandList"></div></section>
       <section class="glass card"><h3>৫. Payment & Checkout</h3>
-        <div class="form-grid"><div><label><input id="bkashEnabled" type="checkbox" style="width:auto"> bKash চালু</label><label>bKash Number</label><input id="bkashNumber" inputmode="tel"></div>
+        <div class="form-grid"><div><label><input id="bkashEnabled" type="checkbox" style="width:auto"> bKash চালু</label><label>bKash Account Type</label><select id="bkashAccountType"><option value="personal">Personal</option><option value="merchant">Merchant</option></select><label>bKash Number</label><input id="bkashNumber" inputmode="tel"></div>
         <div><label><input id="nagadEnabled" type="checkbox" style="width:auto"> Nagad চালু</label><label>Nagad Number</label><input id="nagadNumber" inputmode="tel"></div>
         <div><label><input id="codEnabled" type="checkbox" style="width:auto"> Cash on Delivery চালু</label></div>
         <div><label>পেকুয়ার ভেতরে Delivery Charge (৳)</label><input id="pekuaDelivery" type="number" min="0" step="1"></div>
@@ -157,6 +157,7 @@ export function initAppControl(auth, config, databaseId) {
     for (const key of ["bkashEnabled","nagadEnabled","codEnabled","bkashNumber","nagadNumber","pekuaDelivery","outsideDelivery","minimumOrder"]) {
       const value = settings.checkout[key]; key.endsWith("Enabled") ? check(key, value) : set(key, value);
     }
+    set("bkashAccountType", settings.checkout.bkashAccountType || "personal");
     for (const [id,key] of [["storeName","name"],["storeAddress","address"],["storePhone","phone"],["storeWhatsapp","whatsapp"],["storeMaps","mapsUrl"],["storeHours","openingHours"]]) set(id, settings.store[key]);
     check("maintenanceEnabled", settings.maintenance.enabled); set("maintenanceMessage", settings.maintenance.message);
     set("appVersionName", settings.appUpdate.versionName); set("appVersionCode", settings.appUpdate.versionCode); set("appDownloadUrl", settings.appUpdate.downloadUrl); check("forceUpdate", settings.appUpdate.forceUpdate);
@@ -167,7 +168,7 @@ export function initAppControl(auth, config, databaseId) {
     $("reloadAppControl").onclick = load;
     $("saveAppControl").onclick = async () => {
       settings.notice = { enabled: $("noticeEnabled").checked, text: $("noticeText").value.trim(), color: $("noticeColor").value };
-      settings.checkout = { bkashEnabled: $("bkashEnabled").checked, bkashNumber: $("bkashNumber").value.trim(), nagadEnabled: $("nagadEnabled").checked, nagadNumber: $("nagadNumber").value.trim(), codEnabled: $("codEnabled").checked, pekuaDelivery: Number($("pekuaDelivery").value || 0), outsideDelivery: Number($("outsideDelivery").value || 0), minimumOrder: Number($("minimumOrder").value || 0) };
+      settings.checkout = { bkashEnabled: $("bkashEnabled").checked, bkashAccountType: $("bkashAccountType").value, bkashNumber: $("bkashNumber").value.trim(), nagadEnabled: $("nagadEnabled").checked, nagadNumber: $("nagadNumber").value.trim(), codEnabled: $("codEnabled").checked, pekuaDelivery: Number($("pekuaDelivery").value || 0), outsideDelivery: Number($("outsideDelivery").value || 0), minimumOrder: Number($("minimumOrder").value || 0) };
       for (const key of ["pekuaDelivery","outsideDelivery","minimumOrder"]) if (!Number.isFinite(settings.checkout[key]) || settings.checkout[key] < 0) return status("Delivery charge ও minimum order শূন্য বা তার বেশি হতে হবে।", true);
       settings.store = { name: $("storeName").value.trim(), address: $("storeAddress").value.trim(), phone: $("storePhone").value.trim(), whatsapp: $("storeWhatsapp").value.trim(), mapsUrl: $("storeMaps").value.trim(), openingHours: $("storeHours").value.trim() };
       settings.maintenance = { enabled: $("maintenanceEnabled").checked, message: $("maintenanceMessage").value.trim() || DEFAULTS.maintenance.message };
