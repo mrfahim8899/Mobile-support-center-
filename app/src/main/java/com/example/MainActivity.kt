@@ -89,6 +89,7 @@ fun MainApp(viewModel: MainViewModel) {
     val customerName by viewModel.customerName.collectAsStateWithLifecycle()
     val customerPhone by viewModel.customerPhone.collectAsStateWithLifecycle()
     val customerEmail by viewModel.customerEmail.collectAsStateWithLifecycle()
+    val rememberedEmail by viewModel.rememberedEmail.collectAsStateWithLifecycle()
     val savedAddresses by viewModel.savedAddresses.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -273,6 +274,8 @@ fun MainApp(viewModel: MainViewModel) {
                 )
                 is Screen.SignIn -> SignInScreen(
                     isBangla = isBangla,
+                    rememberedEmail = rememberedEmail,
+                    onRememberEmail = { email, remember -> viewModel.setRememberedEmail(email, remember) },
                     onSignIn = { email, pass, remember, onResult ->
                         viewModel.signIn(email, pass, remember, onSuccess = { onResult(null) }, onError = { onResult(it) })
                     },
