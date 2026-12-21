@@ -209,7 +209,7 @@ export function initAppControl(auth, config, databaseId) {
     };
     $("categoryList").onclick = async (event) => {
       const saveButton = event.target.closest("[data-category-save]"); const toggle = event.target.closest("[data-category-toggle]"); const del = event.target.closest("[data-category-delete]");
-      const i = Number((saveButton || toggle || del)?.dataset.categorySave ?? (toggle || {}).dataset?.categoryToggle ?? (del || {}).dataset?.categoryDelete);
+      const action = saveButton || toggle || del; const i = Number(action.dataset.categorySave ?? action.dataset.categoryToggle ?? action.dataset.categoryDelete);
       if (saveButton) { const name = root.querySelector('[data-category-name="' + i + '"]').value.trim(); if (!name) return status("Category name খালি রাখা যাবে না।", true); settings.categories[i].name = name; }
       if (toggle) settings.categories[i].active = !settings.categories[i].active;
       if (del) settings.categories.splice(i,1);
