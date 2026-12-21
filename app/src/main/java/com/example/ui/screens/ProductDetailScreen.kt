@@ -19,9 +19,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.*
-import coil.compose.AsyncImage
 import com.example.model.Product
 import com.example.ui.components.ProductCard
+import com.example.ui.components.ProductImage
 import com.example.viewmodel.Screen
 
 @Composable
@@ -45,7 +45,7 @@ fun ProductDetailScreen(
             Text(if (isBangla) "ফিরে যান" else "Back")
         }
         Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).aspectRatio(1.2f).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-            if (product.imageUrl.isNotBlank()) AsyncImage(product.imageUrl, product.name, Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+            if (product.imageUrl.isNotBlank()) ProductImage(product.imageUrl, product.name, Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
             else Icon(Icons.Outlined.ShoppingBag, product.name, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(90.dp))
         }
         Column(Modifier.padding(20.dp)) {
