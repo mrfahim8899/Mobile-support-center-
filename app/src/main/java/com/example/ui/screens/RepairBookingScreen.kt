@@ -84,7 +84,7 @@ fun RepairBookingScreen(
     }
     var preferredDate by remember { mutableStateOf(dateOptions.first()) }
     var preferredTime by remember { mutableStateOf("10:00 AM - 12:00 PM") }
-    var paymentMethod by remember { mutableStateOf("bKash") } // bKash, Nagad, Rocket, Cash Payment
+    var paymentMethod by remember { mutableStateOf("bKash") } // bKash, Nagad, Cash Payment
 
     var photoUri by remember { mutableStateOf<String?>(null) }
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -334,11 +334,11 @@ fun RepairBookingScreen(
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
-                Text(text = if (isBangla) "পেমেন্ট মাধ্যম (বিকাশ নগদ রকেট ক্যাশ)" else "Payment Method (bKash, Nagad, Rocket, Cash)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(text = if (isBangla) "পেমেন্ট মাধ্যম (বিকাশ নগদ ক্যাশ)" else "Payment Method (bKash, Nagad, Cash)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf("bKash", "Nagad", "Rocket", "Cash Payment").forEach { method ->
+                    listOf("bKash", "Nagad", "Cash Payment").forEach { method ->
                         val isSel = paymentMethod == method
                         Surface(
                             onClick = { paymentMethod = method },
@@ -352,7 +352,6 @@ fun RepairBookingScreen(
                                         when(method) {
                                             "bKash" -> "বিকাশ"
                                             "Nagad" -> "নগদ"
-                                            "Rocket" -> "রকেট"
                                             else -> "ক্যাশ"
                                         }
                                     } else method,

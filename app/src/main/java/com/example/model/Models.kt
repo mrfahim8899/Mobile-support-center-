@@ -50,7 +50,9 @@ data class RepairOrder(
     val dateCreated: String,
     val technicianName: String = "Fahim",
     val technicianPhone: String = "01789106501",
-    val technicianRating: Float = 4.9f
+    val technicianRating: Float = 4.9f,
+    val finalCost: Double? = null,
+    val technicianNote: String = ""
 )
 
 data class Article(

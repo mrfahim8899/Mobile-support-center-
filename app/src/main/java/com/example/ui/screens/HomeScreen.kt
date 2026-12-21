@@ -66,7 +66,11 @@ fun HomeScreen(
     }
 
     var searchQuery by remember { mutableStateOf("") }
-    val searchResults = if (searchQuery.isBlank()) emptyList() else products.filter { it.name.contains(searchQuery, ignoreCase = true) || it.description.contains(searchQuery, ignoreCase = true) }
+    var sortExpanded by remember { mutableStateOf(false) }
+    var sortLowToHigh by remember { mutableStateOf(true) }
+    val searchResults = if (searchQuery.isBlank()) emptyList() else products.filter { product ->
+        listOf(product.name, product.description, product.brand, product.modelSku).any { it.contains(searchQuery.trim(), ignoreCase = true) }
+    }.sortedBy { if (sortLowToHigh) it.price else -it.price }
 
     Column(
         modifier = Modifier
@@ -86,6 +90,19 @@ fun HomeScreen(
             shape = RoundedCornerShape(12.dp),
             singleLine = true
         )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.End) {
+            Box {
+                TextButton(onClick = { sortExpanded = true }) {
+                    Icon(Icons.Outlined.Sort, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (isBangla) (if (sortLowToHigh) "দাম: কম থেকে বেশি" else "দাম: বেশি থেকে কম") else (if (sortLowToHigh) "Price: Low to High" else "Price: High to Low"))
+                }
+                DropdownMenu(expanded = sortExpanded, onDismissRequest = { sortExpanded = false }) {
+                    DropdownMenuItem(text = { Text(if (isBangla) "কম থেকে বেশি" else "Low to High") }, onClick = { sortLowToHigh = true; sortExpanded = false })
+                    DropdownMenuItem(text = { Text(if (isBangla) "বেশি থেকে কম" else "High to Low") }, onClick = { sortLowToHigh = false; sortExpanded = false })
+                }
+            }
+        }
 
         if (searchQuery.isNotBlank()) {
             // Show Search Results

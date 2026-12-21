@@ -170,6 +170,15 @@ fun RepairTrackingScreen(
                             Divider(color = MaterialTheme.colorScheme.outlineVariant)
                             Spacer(modifier = Modifier.height(12.dp))
 
+                            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text((if (isBangla) "আনুমানিক খরচ: " else "Estimated Cost: ") + "৳${order.estimatedCost.toInt()}", fontWeight = FontWeight.SemiBold)
+                                    order.finalCost?.let { Text((if (isBangla) "চূড়ান্ত খরচ: " else "Final Cost: ") + "৳${it.toInt()}", fontWeight = FontWeight.Bold) }
+                                    if (order.technicianNote.isNotBlank()) Text((if (isBangla) "টেকনিশিয়ানের নোট: " else "Technician Note: ") + order.technicianNote, fontSize = 13.sp)
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+
                             // Technician Details Section (টেকনিশিয়ানের তথ্য)
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceVariant,

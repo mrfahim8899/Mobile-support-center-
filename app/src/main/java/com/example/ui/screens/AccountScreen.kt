@@ -63,6 +63,8 @@ fun AccountScreen(
     onUpdateProfile: (String, String, String) -> Unit,
     onAddAddress: (String) -> Unit,
     onRemoveAddress: (String) -> Unit,
+    onCancelOrder: (String) -> Unit,
+    onAddToCart: (Product) -> Unit,
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
@@ -74,6 +76,7 @@ fun AccountScreen(
     var editPhone by remember(customerPhone) { mutableStateOf(customerPhone) }
     var editEmail by remember(customerEmail) { mutableStateOf(customerEmail) }
     var newAddressInput by remember { mutableStateOf("") }
+    var pendingCancelOrderId by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier
@@ -103,6 +106,8 @@ fun AccountScreen(
             }
         }
 
+        Spacer(modifier = Modifier.height(16.dp))
+        StoreContactCard(isBangla = isBangla)
         Spacer(modifier = Modifier.height(16.dp))
 
         // Profile Information Card
@@ -329,7 +334,40 @@ fun AccountScreen(
                                     Text("Total: ৳${order["total"]} | ${order["paymentMethod"]}", fontSize = 11.sp)
                                     Text((if (isBangla) "পেমেন্ট: " else "Payment: ") + (order["paymentStatus"] ?: "—").toString(), fontSize = 11.sp)
                                     Text(order["createdAt"].toString(), fontSize = 10.sp)
-                                    Text(if (isBangla) "ট্র্যাকিং: অর্ডার গ্রহণ করা হয়েছে; স্ট্যাটাস পরিবর্তন হলে এখানে দেখাবে।" else "Tracking: Order received. Status updates appear here.", fontSize = 11.sp)
+                                    val trackingSteps = listOf("Order Placed", "Verified", "Shipped", "Delivered")
+                                    val trackingIndex = when (order["status"].toString()) { "Pending", "Order Placed" -> 0; else -> trackingSteps.indexOf(order["status"].toString()) }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        trackingSteps.forEachIndexed { index, step ->
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = if (trackingIndex >= index && order["status"].toString() != "Cancelled") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                                    modifier = Modifier.size(18.dp)
+                                                ) {}
+                                                Text(if (isBangla) listOf("অর্ডার করা হয়েছে", "যাচাই", "পাঠানো", "পৌঁছেছে")[index] else step, fontSize = 9.sp)
+                                            }
+                                        }
+                                    }
+                                    Text(if (isBangla) "ডিজিটাল রসিদ / মেমো" else "Digital Receipt / Memo", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Text((if (isBangla) "গ্রাহক: " else "Customer: ") + (order["customerName"] ?: "").toString(), fontSize = 10.sp)
+                                    Text((if (isBangla) "ফোন: " else "Phone: ") + (order["customerPhone"] ?: "").toString(), fontSize = 10.sp)
+                                    val orderItems = order["items"] as? List<*>
+                                    orderItems.orEmpty().forEach { rawItem ->
+                                        (rawItem as? Map<*, *>)?.let { item ->
+                                            Text("${item["name"] ?: "Product"} × ${item["quantity"] ?: 1} — ৳${item["price"] ?: 0}", fontSize = 11.sp)
+                                        }
+                                    }
+                                    Text((if (isBangla) "ঠিকানা: " else "Address: ") + listOf(order["shippingAddress"], order["city"], order["postalCode"]).filterNotNull().joinToString(", "), fontSize = 10.sp)
+                                    if (order["status"].toString() == "Pending") {
+                                        OutlinedButton(
+                                            onClick = { pendingCancelOrderId = order["orderId"].toString() },
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                                        ) {
+                                            Icon(Icons.Default.Cancel, contentDescription = null)
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(if (isBangla) "অর্ডার বাতিল" else "Cancel Order")
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -352,7 +390,9 @@ fun AccountScreen(
                                     Column(modifier = Modifier.padding(12.dp)) {
                                         Text("${ord.orderId} - ${ord.deviceBrand} ${ord.deviceModel}", fontWeight = FontWeight.Bold)
                                         Text("Issue: ${ord.issueType}", fontSize = 12.sp)
-                                        Text("Status: ${ord.status} | Cost: ৳${ord.estimatedCost.toInt()}", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                        Text("Status: ${ord.status} | Estimated: ৳${ord.estimatedCost.toInt()}", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                    ord.finalCost?.let { Text((if (isBangla) "চূড়ান্ত খরচ: " else "Final Cost: ") + "৳${it.toInt()}", fontSize = 11.sp) }
+                                    if (ord.technicianNote.isNotBlank()) Text((if (isBangla) "টেকনিশিয়ানের নোট: " else "Technician Note: ") + ord.technicianNote, fontSize = 11.sp)
                                     }
                                 }
                             }
@@ -412,8 +452,11 @@ fun AccountScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             wishProds.forEach { prod ->
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(prod.name, fontWeight = FontWeight.SemiBold)
-                                    Text("৳${prod.price.toInt()}", color = MaterialTheme.colorScheme.primary)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(prod.name, fontWeight = FontWeight.SemiBold)
+                                        Text("৳${prod.price.toInt()}", color = MaterialTheme.colorScheme.primary)
+                                    }
+                                    TextButton(onClick = { onAddToCart(prod) }) { Text(if (isBangla) "কার্টে যোগ" else "Add to Cart") }
                                 }
                             }
                         }
@@ -454,7 +497,6 @@ fun AccountScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("bKash: ${ShopInfo.BKASH} (Default)", fontWeight = FontWeight.SemiBold)
                         Text("Nagad: ${ShopInfo.NAGAD}", fontWeight = FontWeight.SemiBold)
-                        Text(if (ShopInfo.ROCKET.isBlank()) "Rocket: Not configured yet" else "Rocket: ${ShopInfo.ROCKET}", fontWeight = FontWeight.SemiBold)
                         Text(ShopInfo.PAYMENT_COD, fontWeight = FontWeight.SemiBold)
                     }
                 },
@@ -592,5 +634,19 @@ fun AccountScreen(
                 dismissButton = { TextButton(onClick = { deletePassword = ""; activeDialog = null }) { Text("Cancel") } }
             )
         }
+    }
+    pendingCancelOrderId?.let { orderId ->
+        AlertDialog(
+            onDismissRequest = { pendingCancelOrderId = null },
+            title = { Text(if (isBangla) "অর্ডার বাতিল নিশ্চিত করুন" else "Confirm Order Cancellation") },
+            text = { Text(if (isBangla) "আপনি কি নিশ্চিতভাবে অর্ডারটি বাতিল করতে চান?" else "Are you sure you want to cancel this order?") },
+            confirmButton = {
+                TextButton(
+                    onClick = { onCancelOrder(orderId); pendingCancelOrderId = null },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) { Text(if (isBangla) "হ্যাঁ, বাতিল করুন" else "Yes, Cancel") }
+            },
+            dismissButton = { TextButton(onClick = { pendingCancelOrderId = null }) { Text(if (isBangla) "না" else "No") } }
+        )
     }
 }

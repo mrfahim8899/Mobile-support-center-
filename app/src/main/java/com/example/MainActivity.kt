@@ -262,6 +262,8 @@ fun MainApp(viewModel: MainViewModel) {
                     onUpdateProfile = { name, phone, email -> viewModel.updateProfile(name, phone, email) },
                     onAddAddress = { addr -> viewModel.addAddress(addr) },
                     onRemoveAddress = { addr -> viewModel.removeAddress(addr) },
+                    onCancelOrder = { id -> viewModel.cancelOrder(id) },
+                    onAddToCart = { product -> viewModel.addToCart(product) },
                     onSignOut = { viewModel.signOut() }
                 )
                 is Screen.Blog -> BlogScreen(
