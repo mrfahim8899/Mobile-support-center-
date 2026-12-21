@@ -33,7 +33,7 @@ fun StoreContactCard(isBangla: Boolean) {
                 Button(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + ShopInfo.PHONE))) }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Outlined.Call, contentDescription = null)
                     Spacer(Modifier.width(4.dp))
-                    Text(if (isBangla) "কল করুন" else "Call Now")
+                    Text(if (isBangla) "কল করুন · 01789106501" else "Call Now · 01789106501")
                 }
                 Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ShopInfo.WHATSAPP_URL))) }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Outlined.Chat, contentDescription = null)
