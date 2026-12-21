@@ -171,6 +171,7 @@ fun MainApp(viewModel: MainViewModel) {
         modifier = Modifier.fillMaxSize(),
         topBar = {
             if (currentScreen !is Screen.OrderComplete && currentScreen !is Screen.SignIn) {
+                Column {
                 AppTopBar(
                     isBangla = isBangla,
                     isDarkMode = isDarkMode,
@@ -181,6 +182,13 @@ fun MainApp(viewModel: MainViewModel) {
                     cartCount = cartCount,
                     shopName = appSettings.store.name
                 )
+                if (appSettings.notice.enabled && appSettings.notice.text.isNotBlank()) {
+                    val noticeColor = runCatching { Color(android.graphics.Color.parseColor(appSettings.notice.color)) }.getOrDefault(MaterialTheme.colorScheme.primary)
+                    Surface(color = noticeColor, modifier = Modifier.fillMaxWidth()) {
+                        androidx.compose.material3.Text(appSettings.notice.text, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    }
+                }
+                }
             }
         },
         bottomBar = {
