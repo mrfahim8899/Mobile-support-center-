@@ -178,7 +178,8 @@ fun MainApp(viewModel: MainViewModel) {
                     onToggleTheme = { viewModel.toggleDarkMode() },
                     onMenuClick = { viewModel.navigateTo(Screen.Menu) },
                     onCartClick = { viewModel.navigateTo(Screen.Cart) },
-                    cartCount = cartCount
+                    cartCount = cartCount,
+                    shopName = appSettings.store.name
                 )
             }
         },
@@ -314,7 +315,8 @@ fun MainApp(viewModel: MainViewModel) {
                 )
                 is Screen.Contact -> ContactScreen(
                     isBangla = isBangla,
-                    onShowToast = { viewModel.showToast(it) }
+                    onShowToast = { viewModel.showToast(it) },
+                    remoteSettings = appSettings
                 )
                 is Screen.SignIn -> SignInScreen(
                     isBangla = isBangla,
