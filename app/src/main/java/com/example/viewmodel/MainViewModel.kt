@@ -12,7 +12,6 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.ListenerRegistration
-import com.google.firebase.functions.FirebaseFunctions
 import com.example.data.DataSource
 import com.example.model.Article
 import com.example.model.CartItem
@@ -72,7 +71,6 @@ sealed class Screen {
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val auth = FirebaseAuth.getInstance()
     private val db = FirebaseFirestore.getInstance(application.getString(com.example.R.string.firestore_database_id))
-    private val functions = FirebaseFunctions.getInstance("asia-south1")
     private val cloudinaryClient = OkHttpClient()
 
     private val _customerName = MutableStateFlow("")
@@ -741,66 +739,65 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
     }
 
-    fun sendRegistrationOtp(email: String, onResult: (Boolean, String) -> Unit) {
-        if (email.isBlank()) {
-            onResult(false, if (_isBangla.value) "ইমেইল লিখুন" else "Enter your email address.")
-            return
-        }
-        functions.getHttpsCallable("sendRegistrationOtp")
-            .call(mapOf("email" to email.trim()))
-            .addOnSuccessListener {
-                onResult(true, if (_isBangla.value) "ইমেইলে ৬ সংখ্যার কোড পাঠানো হয়েছে। কোডটি ৫ মিনিট বৈধ থাকবে।" else "A 6-digit code was sent. It is valid for 5 minutes.")
-            }
-            .addOnFailureListener { error ->
-                onResult(false, error.localizedMessage ?: if (_isBangla.value) "কোড পাঠানো যায়নি" else "Could not send the verification code.")
-            }
-    }
-
     fun signUp(
         name: String,
         email: String,
         pass: String,
         phone: String,
-        otp: String,
         onSuccess: () -> Unit,
         onError: (String?) -> Unit
     ) {
-        if (email.isBlank() || pass.isBlank() || name.isBlank() || otp.length != 6) {
-            onError(if (_isBangla.value) "নাম, ইমেইল, পাসওয়ার্ড ও ৬ সংখ্যার কোড দিন" else "Enter your name, email, password and 6-digit code.")
+        val cleanName = name.trim()
+        val cleanEmail = email.trim()
+        val cleanPhone = phone.trim()
+        if (cleanName.isBlank() || cleanEmail.isBlank() || pass.isBlank()) {
+            onError(if (_isBangla.value) "নাম, ইমেইল ও পাসওয়ার্ড দিন" else "Enter your name, email and password.")
             return
         }
         if (pass.length < 6) {
             onError(if (_isBangla.value) "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে" else "Password must be at least 6 characters")
             return
         }
-        val payload = mapOf(
-            "name" to name.trim(),
-            "email" to email.trim(),
-            "password" to pass,
-            "phone" to phone.trim(),
-            "code" to otp.trim()
-        )
-        functions.getHttpsCallable("completeRegistration")
-            .call(payload)
-            .addOnSuccessListener {
-                auth.signInWithEmailAndPassword(email.trim(), pass)
-                    .addOnSuccessListener { result ->
-                        val user = result.user
-                        if (user == null) {
-                            onError(if (_isBangla.value) "অ্যাকাউন্ট তৈরি হয়েছে, কিন্তু লগইন করা যায়নি। আবার লগইন করুন।" else "Account created, but sign-in failed. Please sign in.")
-                            return@addOnSuccessListener
-                        }
-                        _customerEmail.value = user.email ?: email.trim()
-                        _customerName.value = name.trim()
-                        _customerPhone.value = phone.trim()
-                        loadUserProfile(user.uid)
-                        loadUserData(user.uid)
-                        _currentScreen.value = Screen.Home
-                        showToast(if (_isBangla.value) "ইমেইল যাচাই সম্পন্ন; অ্যাকাউন্ট তৈরি হয়েছে।" else "Email verified and account created successfully.")
-                        onSuccess()
+
+        auth.createUserWithEmailAndPassword(cleanEmail, pass)
+            .addOnSuccessListener { result ->
+                val user = result.user
+                if (user == null) {
+                    onError(if (_isBangla.value) "Firebase অ্যাকাউন্ট তৈরি করেনি। আবার চেষ্টা করুন।" else "Firebase did not return the newly created account. Please try again.")
+                    return@addOnSuccessListener
+                }
+
+                val profile = hashMapOf<String, Any>(
+                    "uid" to user.uid,
+                    "name" to cleanName,
+                    "email" to (user.email ?: cleanEmail),
+                    "phone" to cleanPhone,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+                db.collection("users").document(user.uid)
+                    .set(profile, com.google.firebase.firestore.SetOptions.merge())
+                    .addOnSuccessListener {
+                        user.sendEmailVerification()
+                            .addOnSuccessListener {
+                                _customerEmail.value = user.email ?: cleanEmail
+                                _customerName.value = cleanName
+                                _customerPhone.value = cleanPhone
+                                onSuccess()
+                            }
+                            .addOnFailureListener { error ->
+                                onError(
+                                    (if (_isBangla.value) "অ্যাকাউন্ট তৈরি ও তথ্য সংরক্ষণ হয়েছে, কিন্তু ভেরিফিকেশন ইমেইল পাঠানো যায়নি: "
+                                     else "Account and profile were created, but the verification email could not be sent: ") +
+                                        (error.localizedMessage ?: "Unknown error")
+                                )
+                            }
                     }
                     .addOnFailureListener { error ->
-                        onError(error.localizedMessage ?: "Account created. Please sign in.")
+                        onError(
+                            (if (_isBangla.value) "অ্যাকাউন্ট তৈরি হয়েছে, কিন্তু Firestore-এ প্রোফাইল সেভ হয়নি: "
+                             else "Account was created, but the Firestore profile could not be saved: ") +
+                                (error.localizedMessage ?: "Unknown error")
+                        )
                     }
             }
             .addOnFailureListener { error ->
