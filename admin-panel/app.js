@@ -521,7 +521,7 @@ function render() {
       '<select data-order="' + esc(order.id) + '">' +
       ["Pending", "Verified", "Shipped", "Delivered", "Cancelled"].map((value) =>
         '<option value="' + value + '"' + (value === status ? " selected" : "") + '>' + value + "</option>"
-      ).join("") + "</select><div class='repair-edit'><label>Estimated Cost (৳)</label><input class='inline-field' type='number' min='0' step='0.01' data-repair-estimated value='" + esc(repair.estimatedCost ?? "") + "'><label>Final Cost (৳)</label><input class='inline-field' type='number' min='0' step='0.01' data-repair-final value='" + esc(repair.finalCost ?? "") + "'><label>Technician Note</label><textarea class='inline-field' data-repair-note>" + esc(repair.technicianNote || "") + "</textarea><button type='button' data-repair-save='" + esc(repair.ref.path) + "'>Save Cost / Note</button></div>",
+      ).join("") + "</select>",
     ]);
   }).join("");
 
@@ -539,14 +539,14 @@ function render() {
     const repairMessage = "Repair " + repairId + " status: " + status;
     return row([
       esc(repair.orderId || repair.id),
-      esc(repair.ref.path.split("/")[1] || "—"),
+      esc(repair.ref.path.split("/")[1] || "—") + "<br><small>" + esc(repairPhone || "Phone unavailable") + "</small> " + whatsappButton(repairPhone, repairMessage),
       esc([repair.deviceBrand, repair.deviceModel].filter(Boolean).join(" ")),
       esc(repair.customDescription || repair.issueType || "—") + "<br>" + photo,
-      esc(status) + "<br>" + whatsappButton(repairPhone, repairMessage),
+      esc(status),
       '<select data-repair-path="' + esc(repair.ref.path) + '">' +
       ["Pending", "Confirmed", "Repairing", "Ready for Delivery", "Completed", "Cancelled"].map((value) =>
         '<option value="' + value + '"' + (value === status ? " selected" : "") + '>' + value + "</option>"
-      ).join("") + "</select>",
+      ).join("") + "</select><div class='repair-edit'><label>Estimated Cost (৳)</label><input class='inline-field' type='number' min='0' step='0.01' data-repair-estimated value='" + esc(repair.estimatedCost ?? "") + "'><label>Final Cost (৳)</label><input class='inline-field' type='number' min='0' step='0.01' data-repair-final value='" + esc(repair.finalCost ?? "") + "'><label>Technician Note</label><textarea class='inline-field' data-repair-note>" + esc(repair.technicianNote || "") + "</textarea><button type='button' data-repair-save='" + esc(repair.ref.path) + "'>Save Cost / Note</button></div>",
     ]);
   }).join("");
 
