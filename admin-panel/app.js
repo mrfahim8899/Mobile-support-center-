@@ -538,7 +538,7 @@ function render() {
       '<select data-order="' + esc(order.id) + '">' +
       ["Pending", "Verified", "Shipped", "Delivered", "Cancelled"].map((value) =>
         '<option value="' + value + '"' + (value === status ? " selected" : "") + '>' + value + "</option>"
-      ).join("") + "</select> <button type="button" class="danger" data-delete-order="' + esc(order.id) + '">Delete Order</button>',
+      ).join("") + '</select> <button type="button" class="danger" data-delete-order="' + esc(order.id) + '">Delete Order</button>',
     ]);
   }).join("");
 
