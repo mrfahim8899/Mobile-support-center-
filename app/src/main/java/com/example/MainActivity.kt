@@ -285,11 +285,8 @@ fun MainApp(viewModel: MainViewModel) {
                     onSignIn = { email, pass, remember, onResult ->
                         viewModel.signIn(email, pass, remember, onSuccess = { onResult(null) }, onError = { onResult(it) })
                     },
-                    onSignUp = { name, email, pass, phone, otp, onResult ->
-                        viewModel.signUp(name, email, pass, phone, otp, onSuccess = { onResult(null) }, onError = { onResult(it) })
-                    },
-                    onSendRegistrationOtp = { email, onResult ->
-                        viewModel.sendRegistrationOtp(email, onResult)
+                    onSignUp = { name, email, pass, phone, onResult ->
+                        viewModel.signUp(name, email, pass, phone, onSuccess = { onResult(null) }, onError = { onResult(it) })
                     },
                     onForgotPassword = { email, onComplete ->
                         viewModel.forgotPassword(email, onComplete)
