@@ -21,7 +21,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import com.example.ui.components.ProductImage
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.draw.clip
@@ -179,11 +179,11 @@ fun RepairTrackingScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     repairPhotos.take(3).forEachIndexed { index, photo ->
-                                        AsyncImage(
-                                            model = photo,
+                                        ProductImage(
+                                            imageUrl = photo,
                                             contentDescription = "Repair photo " + (index + 1),
-                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                            modifier = Modifier.size(88.dp).clip(RoundedCornerShape(8.dp))
+                                            modifier = Modifier.size(88.dp).clip(RoundedCornerShape(8.dp)),
+                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
                                         )
                                     }
                                 }
