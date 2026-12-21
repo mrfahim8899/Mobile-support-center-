@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";\nimport { initAppControl } from "./app-control.js";
 
 const sharedConfig = await fetch("./firebase-config.json").then((response) => {
   if (!response.ok) throw new Error("Shared Firebase config could not be loaded.");
@@ -752,7 +752,7 @@ onAuthStateChanged(auth, async (user) => {
     $("appView").classList.remove("hidden");
     $("logoutBtn").classList.remove("hidden");
     $("refreshBtn").classList.remove("hidden");
-    start();
+    start();\n    initAppControl(auth, config, databaseId);
     msg("Connected to the configured Firestore database.");
   } catch (error) {
     msg(error.message, true);
