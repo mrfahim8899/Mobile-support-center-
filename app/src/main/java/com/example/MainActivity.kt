@@ -1,6 +1,8 @@
 package com.example
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -33,6 +35,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.AppBottomNavBar
 import com.example.ui.components.AppTopBar
@@ -95,6 +98,13 @@ fun MainApp(viewModel: MainViewModel) {
     val customerEmail by viewModel.customerEmail.collectAsStateWithLifecycle()
     val rememberedEmail by viewModel.rememberedEmail.collectAsStateWithLifecycle()
     val savedAddresses by viewModel.savedAddresses.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var updatePromptDismissed by remember { mutableStateOf(false) }
+    val installedVersionCode = remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionCode }.getOrDefault(0)
+    }
+    val configuredUpdate = appSettings.appUpdate
+    val updateAvailable = configuredUpdate.versionCode > installedVersionCode && configuredUpdate.downloadUrl.startsWith("https://")
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -125,6 +135,28 @@ fun MainApp(viewModel: MainViewModel) {
     }
 
     Box(Modifier.fillMaxSize()) {
+    if (appSettings.maintenance.enabled) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(if (isBangla) "রক্ষণাবেক্ষণ চলছে" else "Maintenance in progress") },
+            text = { Text(appSettings.maintenance.message) },
+            confirmButton = {}
+        )
+    } else if (updateAvailable && !updatePromptDismissed) {
+        AlertDialog(
+            onDismissRequest = { if (!configuredUpdate.forceUpdate) updatePromptDismissed = true },
+            title = { Text(if (isBangla) "নতুন আপডেট পাওয়া গেছে" else "App update available") },
+            text = { Text((if (isBangla) "নতুন ভার্সন: " else "New version: ") + configuredUpdate.versionName) },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(configuredUpdate.downloadUrl))) }
+                }) { Text(if (isBangla) "আপডেট করুন" else "Update now") }
+            },
+            dismissButton = if (configuredUpdate.forceUpdate) null else ({
+                TextButton(onClick = { updatePromptDismissed = true }) { Text(if (isBangla) "পরে" else "Later") }
+            })
+        )
+    }
     val nCtx = androidx.compose.ui.platform.LocalContext.current
             var netOk by remember { mutableStateOf(isNetworkAvailable(nCtx)) }
             if (!netOk) {
