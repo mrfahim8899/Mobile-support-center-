@@ -172,7 +172,8 @@ export function initAppControl(auth, config, databaseId) {
       if (!Number.isSafeInteger(versionCode) || versionCode < 0) return status("Version Code সঠিক সংখ্যা হতে হবে।", true);
       settings.appUpdate = { versionName: $("appVersionName").value.trim(), versionCode, downloadUrl: $("appDownloadUrl").value.trim(), forceUpdate: $("forceUpdate").checked };
       if (settings.appUpdate.downloadUrl && !/^https:\/\//i.test(settings.appUpdate.downloadUrl)) return status("APK URL অবশ্যই https:// দিয়ে শুরু হতে হবে।", true);
-      await save();
+      const error = await save();
+      if (error) status("Save হয়নি: " + error + "। Firestore Rules-এ app_config admin read/write অনুমতি প্রয়োজন।", true);
     };
     $("addBanner").onclick = async () => {
       const title = $("bannerTitle").value.trim();
