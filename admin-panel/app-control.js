@@ -158,7 +158,7 @@ export function initAppControl(auth, config, databaseId) {
     for (const [id,key] of [["storeName","name"],["storeAddress","address"],["storePhone","phone"],["storeWhatsapp","whatsapp"],["storeMaps","mapsUrl"],["storeHours","openingHours"]]) set(id, settings.store[key]);
     check("maintenanceEnabled", settings.maintenance.enabled); set("maintenanceMessage", settings.maintenance.message);
     set("appVersionName", settings.appUpdate.versionName); set("appVersionCode", settings.appUpdate.versionCode); set("appDownloadUrl", settings.appUpdate.downloadUrl); check("forceUpdate", settings.appUpdate.forceUpdate);
-    $("bannerList").innerHTML = settings.banners.map((item, i) => `<div class="glass card"><b>${esc(item.title || "Untitled Banner")}</b> · ${item.active ? "Active" : "Inactive"}<p>${esc(item.subtitle || "")}</p>${item.imageUrl ? '<img class="preview" src="' + esc(item.imageUrl) + '" alt="Banner">' : ""}<div class="toolbar"><button data-banner-toggle="${i}">${item.active ? "Deactivate" : "Activate"}</button><button class="danger" data-banner-delete="${i}">Delete</button></div></div>`).join("") || '<p class="muted">No banners added.</p>';
+    $("bannerList").innerHTML = settings.banners.map((item, i) => `<div class="glass card"><b>${esc(item.title || "Untitled Banner")}</b> · ${item.active ? "Active" : "Inactive"}<p>${esc(item.subtitle || "")}</p>${item.imageUrl ? '<img class="preview" src="' + esc(item.imageUrl) + '" alt="Banner">' : ""}<div class="toolbar"><button data-banner-edit="${i}">Edit</button><button data-banner-toggle="${i}">${item.active ? "Deactivate" : "Activate"}</button><button class="danger" data-banner-delete="${i}">Delete</button></div></div>`).join("") || '<p class="muted">No banners added.</p>';
     $("categoryList").innerHTML = settings.categories.map((item, i) => `<div class="toolbar card"><input data-category-name="${i}" value="${esc(item.name)}" style="max-width:260px"><span class="muted">${item.active ? "Shown" : "Hidden"}</span><button data-category-save="${i}">Rename</button><button data-category-toggle="${i}">${item.active ? "Hide" : "Show"}</button><button class="danger" data-category-delete="${i}">Delete</button></div>`).join("");
     $("couponList").innerHTML = settings.coupons.map((item, i) => `<div class="toolbar card"><b>${esc(item.code)}</b><span>${item.type === "percent" ? item.value + "%" : "৳" + item.value}</span><span>${esc(item.expiry || "No expiry")}</span><span>${item.active ? "Active" : "Inactive"}</span><button data-coupon-toggle="${i}">${item.active ? "Deactivate" : "Activate"}</button><button class="danger" data-coupon-delete="${i}">Delete</button></div>`).join("") || '<p class="muted">No coupons added.</p>';
     $("reloadAppControl").onclick = load;
@@ -197,10 +197,11 @@ export function initAppControl(auth, config, databaseId) {
       } catch (error) { status("Banner যোগ হয়নি: " + error.message, true); }
     };
     $("bannerList").onclick = async (event) => {
-      const toggle = event.target.closest("[data-banner-toggle]"); const del = event.target.closest("[data-banner-delete]");
+      const edit = event.target.closest("[data-banner-edit]"); const toggle = event.target.closest("[data-banner-toggle]"); const del = event.target.closest("[data-banner-delete]");
+      if (edit) { const item = settings.banners[Number(edit.dataset.bannerEdit)]; const title = prompt("Banner title", item.title || ""); if (title === null) return; const subtitle = prompt("Subtitle", item.subtitle || ""); if (subtitle === null) return; const buttonText = prompt("Button text", item.buttonText || ""); if (buttonText === null) return; Object.assign(item, { title: title.trim(), subtitle: subtitle.trim(), buttonText: buttonText.trim() }); }
       if (toggle) settings.banners[Number(toggle.dataset.bannerToggle)].active = !settings.banners[Number(toggle.dataset.bannerToggle)].active;
       if (del) settings.banners.splice(Number(del.dataset.bannerDelete),1);
-      if (toggle || del) { const error = await save(); render(); if (error) status("Firestore save হয়নি: " + error, true); }
+      if (edit || toggle || del) { const error = await save(); render(); if (error) status("Firestore save হয়নি: " + error, true); }
     };
     $("addCategory").onclick = async () => {
       const name = $("newCategory").value.trim();
