@@ -48,6 +48,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun SignInScreen(
     isBangla: Boolean,
+    rememberedEmail: String,
+    onRememberEmail: (String, Boolean) -> Unit,
     onSignIn: (String, String, Boolean, (String?) -> Unit) -> Unit,
     onSignUp: (String, String, String, String, String, (String?) -> Unit) -> Unit,
     onSendRegistrationOtp: (String, (Boolean, String) -> Unit) -> Unit,
@@ -56,7 +58,7 @@ fun SignInScreen(
     onShowToast: (String) -> Unit
 ) {
     var isRegisterMode by remember { mutableStateOf(false) }
-    var email by remember { mutableStateOf("") }
+    var email by remember(rememberedEmail) { mutableStateOf(rememberedEmail) }
     var password by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
@@ -474,6 +476,7 @@ fun SignInScreen(
                     onSignIn(email, password, rememberMe) { err ->
                         isLoading = false
                         if (err != null) errorMessage = err
+                        else onRememberEmail(email, rememberMe)
                     }
                 }
             },

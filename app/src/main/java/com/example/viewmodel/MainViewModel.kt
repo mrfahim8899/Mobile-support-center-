@@ -2,6 +2,7 @@ package com.example.viewmodel
 
 import android.app.Application
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.launch
@@ -16,6 +17,7 @@ import com.google.firebase.storage.FirebaseStorage
 import com.example.data.DataSource
 import com.example.model.Article
 import com.example.model.CartItem
+import com.example.model.CustomerReview
 import com.example.model.Product
 import com.example.model.RepairOrder
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -135,6 +137,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private val _rememberedEmail = MutableStateFlow("")
+    val rememberedEmail: StateFlow<String> = _rememberedEmail.asStateFlow()
+
     private val _isBangla = MutableStateFlow(false)
     val isBangla: StateFlow<Boolean> = _isBangla.asStateFlow()
 
@@ -149,6 +154,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val productReviews: StateFlow<List<Map<String, Any>>> = _productReviews.asStateFlow()
     private val _productQuestions = MutableStateFlow<List<Map<String, Any>>>(emptyList())
     val productQuestions: StateFlow<List<Map<String, Any>>> = _productQuestions.asStateFlow()
+    private val _customerReviews = MutableStateFlow<List<CustomerReview>>(emptyList())
+    val customerReviews: StateFlow<List<CustomerReview>> = _customerReviews.asStateFlow()
     private val _myReviews = MutableStateFlow<List<Map<String, Any>>>(emptyList())
     val myReviews: StateFlow<List<Map<String, Any>>> = _myReviews.asStateFlow()
     private var reviewsListener: ListenerRegistration? = null
@@ -182,6 +189,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val prefs = getApplication<Application>().settingsStore.data.first()
             _isBangla.value = prefs[booleanPreferencesKey("language_bangla")] ?: false
             _isDarkMode.value = prefs[booleanPreferencesKey("dark_mode")] ?: false
+            _rememberedEmail.value = prefs[stringPreferencesKey("remembered_email")].orEmpty()
         }
         loadProducts()
         auth.currentUser?.let { user ->
@@ -193,6 +201,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _customerName.value = user.displayName ?: user.email?.substringBefore("@") ?: "User"
             loadUserProfile(user.uid)
             loadUserData(user.uid)
+        }
+    }
+
+    fun setRememberedEmail(email: String, remember: Boolean) {
+        val value = if (remember) email.trim() else ""
+        _rememberedEmail.value = value
+        viewModelScope.launch {
+            getApplication<Application>().settingsStore.edit { prefs ->
+                if (value.isBlank()) prefs.remove(stringPreferencesKey("remembered_email"))
+                else prefs[stringPreferencesKey("remembered_email")] = value
+            }
         }
     }
 
@@ -242,10 +261,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }.getOrNull()
             }
             _products.value = loaded
+            loadCustomerReviews()
             auth.currentUser?.uid?.let { uid ->
                 loadMyReviews(uid)
                 loadCartItems(uid)
             }
+        }
+    }
+
+    private fun loadCustomerReviews() {
+        val currentProducts = _products.value
+        if (currentProducts.isEmpty()) {
+            _customerReviews.value = emptyList()
+            return
+        }
+        val results = java.util.Collections.synchronizedList(mutableListOf<CustomerReview>())
+        var remaining = currentProducts.size
+        currentProducts.forEach { product ->
+            db.collection("products").document(product.id.toString()).collection("reviews")
+                .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                .limit(5)
+                .get()
+                .addOnCompleteListener { task ->
+                    if (task.isSuccessful) {
+                        task.result?.documents?.forEach { document ->
+                            val message = document.getString("message")?.trim().orEmpty()
+                            if (message.isNotBlank()) {
+                                results.add(CustomerReview(
+                                    userName = document.getString("userName")?.takeIf(String::isNotBlank) ?: "Customer",
+                                    message = message,
+                                    productName = product.name,
+                                    createdAtMillis = document.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+                                ))
+                            }
+                        }
+                    }
+                    remaining--
+                    if (remaining == 0) {
+                        _customerReviews.value = results.sortedByDescending { it.createdAtMillis }.take(10)
+                    }
+                }
         }
     }
 
@@ -302,7 +357,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "createdAt" to FieldValue.serverTimestamp()
         )
         db.collection("products").document(productId.toString()).collection(collection).add(payload)
-            .addOnSuccessListener { showToast(if (_isBangla.value) "সফলভাবে Firestore-এ সংরক্ষিত হয়েছে" else "Your ${type} was saved") }
+            .addOnSuccessListener {
+                if (type == "review") loadCustomerReviews()
+                showToast(if (_isBangla.value) "সফলভাবে Firestore-এ সংরক্ষিত হয়েছে" else "Your ${type} was saved")
+            }
             .addOnFailureListener { showToast(it.localizedMessage ?: if (_isBangla.value) "সংরক্ষণ করা যায়নি" else "Could not save ${type}") }
     }
 

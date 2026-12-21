@@ -147,10 +147,5 @@ object DataSource {
         )
     )
 
-    val customerReviews = listOf(
-        Triple("Tanvir Ahmed", "Bought original iPhone 16 Pro Max case and screen protector. Super premium quality and fast delivery in Dhaka!", "⭐ 5.0 (Verified Buyer)"),
-        Triple("Sharmin Akter", "Did battery replacement for my iPhone 14 Pro at their service centre. Got it back within 2 hours with 100% health! Highly recommended.", "⭐ 5.0 (Repair Customer)"),
-        Triple("Fahim Morshed", "Best mobile accessories shop with authentic products and polite customer support. Will order again!", "⭐ 5.0 (Verified Buyer)"),
-        Triple("Nusrat Jahan", "The MagSafe power bank is a lifesaver for my daily commute. Authentic Apple gear at best price.", "⭐ 5.0 (Verified Buyer)")
-    )
+
 }
