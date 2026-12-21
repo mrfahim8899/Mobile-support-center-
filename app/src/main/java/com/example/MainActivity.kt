@@ -228,6 +228,7 @@ fun MainApp(viewModel: MainViewModel) {
                     isBangla = isBangla,
                     products = products,
                     categories = appSettings.categories,
+                    brands = appSettings.brands,
                     onSetCategory = { viewModel.setCategory(it) },
                     onNavigate = { viewModel.navigateTo(it) },
                     onToggleWishlist = { viewModel.toggleWishlist(it) }
