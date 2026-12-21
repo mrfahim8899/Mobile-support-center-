@@ -812,6 +812,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val remotePhotoUrl = if (photoUri.isNullOrBlank()) null
+                    else if (photoUri.startsWith("data:image/jpeg;base64,")) photoUri
                     else compressRepairPhotoAsDataUrl(Uri.parse(photoUri))
                 val newOrder = RepairOrder(
                     orderId = randomId,
