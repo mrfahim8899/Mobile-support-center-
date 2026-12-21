@@ -551,7 +551,12 @@ function render() {
 
   $("repairsTable").innerHTML = state.repairs.map((repair) => {
     const status = repair.status || "Pending";
-    const photo = repair.photoUri ? '<a href="' + esc(repair.photoUri) + '" target="_blank" rel="noopener">View photo</a>' : "—";
+    const repairPhotos = Array.isArray(repair.photos) && repair.photos.length ? repair.photos : (repair.photoUri ? [repair.photoUri] : []);
+    const photo = repairPhotos.length
+      ? '<div class="product-image-previews">' + repairPhotos.slice(0, 3).map((url, index) =>
+          '<a href="' + esc(url) + '" target="_blank" rel="noopener"><img class="preview" src="' + esc(url) + '" alt="Repair photo ' + (index + 1) + '"></a>'
+        ).join("") + '</div>'
+      : "—";
     const repairUid = repair.ref.path.split("/")[1] || repair.userId || "";
     const repairCustomer = state.customers.find((customer) => customer.id === repairUid);
     const repairPhone = repair.customerPhone || repair.phone || repairCustomer?.phone || "";
