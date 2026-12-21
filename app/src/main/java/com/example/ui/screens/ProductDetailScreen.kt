@@ -4,6 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -11,6 +13,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -37,6 +40,11 @@ fun ProductDetailScreen(
     var tab by remember { mutableStateOf(0) }
     var dlg by remember { mutableStateOf("") }
     var txt by remember { mutableStateOf("") }
+    val galleryScope = rememberCoroutineScope()
+    val galleryImages = remember(product.id, product.images, product.imageUrl) {
+        (product.images.ifEmpty { listOf(product.imageUrl) }).filter { it.isNotBlank() }.distinct().take(4)
+    }
+    val galleryState = rememberPagerState(pageCount = { galleryImages.size.coerceAtLeast(1) })
     LaunchedEffect(product.id) { onLoadFeedback(product.id) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
@@ -44,9 +52,50 @@ fun ProductDetailScreen(
             Icon(Icons.Outlined.ArrowBack, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp))
             Text(if (isBangla) "ফিরে যান" else "Back")
         }
-        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).aspectRatio(1.2f).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-            if (product.imageUrl.isNotBlank()) ProductImage(product.imageUrl, product.name, Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
-            else Icon(Icons.Outlined.ShoppingBag, product.name, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(90.dp))
+        if (galleryImages.isNotEmpty()) {
+            HorizontalPager(
+                state = galleryState,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).aspectRatio(1.2f)
+                    .clip(RoundedCornerShape(16.dp))
+            ) { page ->
+                ProductImage(
+                    galleryImages[page],
+                    product.name + " image " + (page + 1),
+                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentScale = ContentScale.Crop
+                )
+            }
+            if (galleryImages.size > 1) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    galleryImages.forEachIndexed { index, image ->
+                        val selected = galleryState.currentPage == index
+                        Box(
+                            modifier = Modifier.padding(horizontal = 4.dp).size(if (selected) 58.dp else 50.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                                .clickable { galleryScope.launch { galleryState.animateScrollToPage(index) } },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ProductImage(image, product.name + " thumbnail " + (index + 1), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        }
+                    }
+                }
+                Text(
+                    text = (galleryState.currentPage + 1).toString() + " / " + galleryImages.size,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).aspectRatio(1.2f).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.ShoppingBag, product.name, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(90.dp))
+            }
         }
         Column(Modifier.padding(20.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {

@@ -15,7 +15,7 @@ const $ = (id) => document.getElementById(id);
 
 const CLOUDINARY_UPLOAD_URL = "https://api.cloudinary.com/v1_1/dxzz341hj/image/upload";
 const CLOUDINARY_UPLOAD_PRESET = "msc_unsigned";
-const FIRESTORE_IMAGE_DATA_URL_LIMIT = 600 * 1024;
+const FIRESTORE_IMAGE_DATA_URL_LIMIT = 170 * 1024;
 
 async function uploadImageToCloudinary(file) {
   const formData = new FormData();
@@ -36,7 +36,7 @@ async function compressImageToFirestoreDataUrl(file) {
   if (!file.type.startsWith("image/")) throw new Error("Selected file is not an image.");
   const bitmap = await createImageBitmap(file);
   try {
-    const maxDimension = 1280;
+    const maxDimension = 960;
     const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
@@ -47,7 +47,7 @@ async function compressImageToFirestoreDataUrl(file) {
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
 
-    for (const quality of [0.78, 0.68, 0.58, 0.48, 0.38]) {
+    for (const quality of [0.72, 0.62, 0.52, 0.42, 0.32, 0.24]) {
       const dataUrl = canvas.toDataURL("image/jpeg", quality);
       if (new Blob([dataUrl]).size <= FIRESTORE_IMAGE_DATA_URL_LIMIT) return dataUrl;
     }
@@ -86,6 +86,8 @@ const state = {
   readStatus: {},
   unsubs: [],
   imageUrl: "",
+  productImages: [],
+  selectedProductFiles: [],
   lang: localStorage.getItem("msc-lang") || "en",
   theme: localStorage.getItem("msc-theme") || "dark",
 };
@@ -509,7 +511,7 @@ function render() {
   $("todayOrderCount").textContent = state.orders.filter((order) => { const date = order.createdAt instanceof Date ? order.createdAt : new Date(order.createdAt || 0); return !Number.isNaN(date.getTime()) && date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate(); }).length;
 
   $("productsTable").innerHTML = state.products.map((product) => row([
-    product.imageUrl ? '<img class="preview" src="' + esc(product.imageUrl) + '" alt="' + esc(product.name) + '">' : "—",
+    ((product.images?.[0] || product.imageUrl) ? '<img class="preview" src="' + esc(product.images?.[0] || product.imageUrl) + '" alt="' + esc(product.name) + '">' : "—"),
     "<b>" + esc(product.name) + "</b><br><small>#" + esc(product.id) + "</small>",
     esc(product.category),
     "৳" + esc(product.price),
@@ -549,7 +551,12 @@ function render() {
 
   $("repairsTable").innerHTML = state.repairs.map((repair) => {
     const status = repair.status || "Pending";
-    const photo = repair.photoUri ? '<a href="' + esc(repair.photoUri) + '" target="_blank" rel="noopener">View photo</a>' : "—";
+    const repairPhotos = Array.isArray(repair.photos) && repair.photos.length ? repair.photos : (repair.photoUri ? [repair.photoUri] : []);
+    const photo = repairPhotos.length
+      ? '<div class="product-image-previews">' + repairPhotos.slice(0, 3).map((url, index) =>
+          '<a href="' + esc(url) + '" target="_blank" rel="noopener"><img class="preview" src="' + esc(url) + '" alt="Repair photo ' + (index + 1) + '"></a>'
+        ).join("") + '</div>'
+      : "—";
     const repairUid = repair.ref.path.split("/")[1] || repair.userId || "";
     const repairCustomer = state.customers.find((customer) => customer.id === repairUid);
     const repairPhone = repair.customerPhone || repair.phone || repairCustomer?.phone || "";
@@ -581,11 +588,32 @@ function render() {
   ).join("") || "—";
 }
 
+function renderProductImagePreviews() {
+  const container = $("productImagePreviews");
+  if (!container) return;
+  const items = [
+    ...state.productImages.map((src, index) => ({ kind: "existing", src, index })),
+    ...state.selectedProductFiles.map((file, index) => ({ kind: "file", src: URL.createObjectURL(file), index, file })),
+  ];
+  container.innerHTML = items.map((item, index) => {
+    const label = item.kind === "existing" ? "Saved image" : "New image";
+    return '<div class="product-image-preview"><img src="' + esc(item.src) + '" alt="' + label + ' ' + (index + 1) + '"><button type="button" aria-label="Remove image" data-remove-product-image="' + item.kind + ':' + item.index + '">×</button></div>';
+  }).join("");
+  container.querySelectorAll('img[src^="blob:"]').forEach((img) => {
+    img.addEventListener("load", () => URL.revokeObjectURL(img.src), { once: true });
+  });
+  $("imageHint").textContent = items.length + "/4 images selected";
+}
+
 function clearForm() {
   $("productForm").reset();
   $("productDocId").value = "";
   state.imageUrl = "";
+  state.productImages = [];
+  state.selectedProductFiles = [];
+  $("pImage").value = "";
   $("imageHint").textContent = "";
+  $("productImagePreviews").innerHTML = "";
   $("productUploadStatus").textContent = "";
   $("productUploadStatus").dataset.loading = "false";
   $("productForm").classList.add("hidden");
@@ -616,8 +644,13 @@ function edit(product) {
   $("pColors").value = (product.colors || []).join(",");
   $("pDescription").value = product.description || "";
   $("pSpecs").value = Object.entries(product.specifications || {}).map(([key, value]) => key + "=" + value).join("\n");
-  state.imageUrl = product.imageUrl || "";
-  $("imageHint").textContent = state.imageUrl ? "Existing image retained unless replaced." : "";
+  state.productImages = Array.isArray(product.images) && product.images.length
+    ? product.images.filter((value) => typeof value === "string" && value)
+    : (product.imageUrl ? [product.imageUrl] : []);
+  state.imageUrl = state.productImages[0] || "";
+  state.selectedProductFiles = [];
+  $("pImage").value = "";
+  renderProductImagePreviews();
   $("productForm").classList.remove("hidden");
 }
 
@@ -644,22 +677,22 @@ async function saveProduct(event) {
       throw new Error("Original price must be a valid amount greater than zero.");
     }
 
-    let imageUrl = state.imageUrl;
-    const file = $("pImage").files[0];
-    if (file) {
-      if (!file.type.startsWith("image/") || file.size >= 5 * 1024 * 1024) {
-        throw new Error("Image must be an image file under 5 MB.");
-      }
-      if (uploadStatus) { uploadStatus.textContent = "Uploading image to Cloudinary…"; uploadStatus.dataset.loading = "true"; }
-      let usedFirestoreFallback = false;
-      imageUrl = await uploadProductImage(file, (cloudinaryError) => {
-        usedFirestoreFallback = true;
-        if (uploadStatus) uploadStatus.textContent = `Cloudinary upload failed (${cloudinaryError.message}). Compressing image for Firestore fallback…`;
-      });
-      if (uploadStatus) uploadStatus.textContent = usedFirestoreFallback
-        ? "Cloudinary unavailable. Compressed image saved with product in Firestore."
-        : "Image uploaded to Cloudinary. Saving product…";
+    if (state.productImages.length + state.selectedProductFiles.length > 4) {
+      throw new Error("A product can have a maximum of 4 images.");
     }
+    if (state.selectedProductFiles.some((file) => !file.type.startsWith("image/") || file.size >= 5 * 1024 * 1024)) {
+      throw new Error("Each image must be an image file under 5 MB.");
+    }
+    const newImages = [];
+    for (let index = 0; index < state.selectedProductFiles.length; index += 1) {
+      if (uploadStatus) {
+        uploadStatus.textContent = "Compressing image " + (index + 1) + " of " + state.selectedProductFiles.length + "…";
+        uploadStatus.dataset.loading = "true";
+      }
+      newImages.push(await compressImageToFirestoreDataUrl(state.selectedProductFiles[index]));
+    }
+    const images = [...state.productImages, ...newImages].slice(0, 4);
+    const imageUrl = images[0] || "";
     const data = {
       id,
       name,
@@ -677,6 +710,7 @@ async function saveProduct(event) {
       type: $("pType").value.trim(),
       colors: $("pColors").value.split(",").map((value) => value.trim()).filter(Boolean),
       imageUrl,
+      images,
       updatedAt: new Date(),
       ...(!oldId ? { createdAt: new Date() } : {}),
     };
@@ -791,11 +825,27 @@ $("nav").onclick = (event) => {
   if (button) page(button.dataset.page);
 };
 $("newProductBtn").onclick = () => {
-  $("productForm").reset();
-  $("productDocId").value = "";
-  state.imageUrl = "";
+  clearForm();
   $("productForm").classList.remove("hidden");
 };
+$("pImage").addEventListener("change", (event) => {
+  const incoming = Array.from(event.target.files || []);
+  const remaining = Math.max(0, 4 - state.productImages.length - state.selectedProductFiles.length);
+  if (incoming.length > remaining) msg("You can select a maximum of 4 product images.", true);
+  state.selectedProductFiles.push(...incoming.slice(0, remaining));
+  event.target.value = "";
+  renderProductImagePreviews();
+});
+$("productImagePreviews").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-remove-product-image]");
+  if (!button) return;
+  const [kind, rawIndex] = button.dataset.removeProductImage.split(":");
+  const index = Number(rawIndex);
+  if (kind === "existing") state.productImages.splice(index, 1);
+  if (kind === "file") state.selectedProductFiles.splice(index, 1);
+  state.imageUrl = state.productImages[0] || "";
+  renderProductImagePreviews();
+});
 $("cancelProduct").onclick = clearForm;
 $("productForm").onsubmit = saveProduct;
 

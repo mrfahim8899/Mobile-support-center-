@@ -20,6 +20,7 @@ data class Product(
     val reviewsCount: Int = 12,
     val type: String = "bud", // bud, chg, cas, pb, cab, wat, std, spk
     val imageUrl: String = "",
+    val images: List<String> = emptyList(),
     val brand: String = "",
     val modelSku: String = "",
     val warranty: String = "",
@@ -54,7 +55,8 @@ data class RepairOrder(
     val technicianPhone: String = "01789106501",
     val technicianRating: Float = 4.9f,
     val finalCost: Double? = null,
-    val technicianNote: String = ""
+    val technicianNote: String = "",
+    val photos: List<String> = emptyList()
 )
 
 data class Article(

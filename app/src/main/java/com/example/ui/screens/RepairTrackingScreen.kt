@@ -21,6 +21,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.ProductImage
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.draw.clip
 import com.example.model.RepairOrder
 import com.example.viewmodel.Screen
 
@@ -164,6 +168,25 @@ fun RepairTrackingScreen(
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(text = if (isBangla) "শিডিউল" else "Schedule", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                                 Text(text = "${order.preferredDate}, ${order.preferredTime}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            }
+
+                            val repairPhotos = order.photos.ifEmpty { listOfNotNull(order.photoUri) }
+                            if (repairPhotos.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(if (isBangla) "আপলোড করা ছবি" else "Uploaded photos", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    repairPhotos.take(3).forEachIndexed { index, photo ->
+                                        ProductImage(
+                                            imageUrl = photo,
+                                            contentDescription = "Repair photo " + (index + 1),
+                                            modifier = Modifier.size(88.dp).clip(RoundedCornerShape(8.dp)),
+                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                        )
+                                    }
+                                }
                             }
 
                             Spacer(modifier = Modifier.height(12.dp))
