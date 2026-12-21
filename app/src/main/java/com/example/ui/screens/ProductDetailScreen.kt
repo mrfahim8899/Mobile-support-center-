@@ -65,7 +65,8 @@ fun ProductDetailScreen(
             Text(product.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
             Row {
-                Text(if (isBangla) "স্ট্যাটাস: স্টকে আছে" else "Status: In Stock", color = Color(0xFF16A34A), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                val outOfStock = !product.inStock || product.stockQuantity == 0
+                Text(if (outOfStock) (if (isBangla) "স্টক শেষ" else "Out of Stock") else (if (isBangla) "স্ট্যাটাস: স্টকে আছে" else "Status: In Stock"), color = if (outOfStock) MaterialTheme.colorScheme.error else Color(0xFF16A34A), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 Spacer(Modifier.width(12.dp)); Text("SKU: MSC-${product.id}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
             Spacer(Modifier.height(8.dp))
@@ -89,7 +90,7 @@ fun ProductDetailScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { if (qty > 1) qty-- }) { Icon(Icons.Outlined.Remove, null) }
                         Text("$qty", fontWeight = FontWeight.Bold)
-                        IconButton(onClick = { qty++ }) { Icon(Icons.Outlined.Add, null) }
+                        IconButton(onClick = { if (product.stockQuantity == null || qty < product.stockQuantity) qty++ }, enabled = !(!product.inStock || product.stockQuantity == 0) && (product.stockQuantity == null || qty < product.stockQuantity)) { Icon(Icons.Outlined.Add, null) }
                     }
                 }
                 val isW = wishlistIds.contains(product.id)
@@ -100,10 +101,10 @@ fun ProductDetailScreen(
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = { onAddToCart(product, qty, "Standard") }, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f).height(48.dp)) {
+                OutlinedButton(onClick = { onAddToCart(product, qty, "Standard") }, enabled = product.inStock && product.stockQuantity != 0, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f).height(48.dp)) {
                     Text(if (isBangla) "কার্টে যোগ করুন" else "Add to Cart", fontWeight = FontWeight.Bold)
                 }
-                Button(onClick = { onAddToCart(product, qty, "Standard"); onNavigate(Screen.Cart) }, shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEA580C)), modifier = Modifier.weight(1f).height(48.dp)) {
+                Button(onClick = { onAddToCart(product, qty, "Standard"); onNavigate(Screen.Cart) }, enabled = product.inStock && product.stockQuantity != 0, shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEA580C)), modifier = Modifier.weight(1f).height(48.dp)) {
                     Text(if (isBangla) "এখনই কিনুন" else "Buy Now", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
