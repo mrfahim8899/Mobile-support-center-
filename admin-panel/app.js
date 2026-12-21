@@ -358,6 +358,39 @@ function start() {
   watch("questions", (rows) => { state.questions = rows; }, true);
 }
 
+
+function normalizeWhatsAppNumber(phone) {
+  let digits = String(phone || "").replace(/\D/g, "");
+  if (!digits) return "8801789106501";
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  if (digits.startsWith("88")) return digits;
+  if (digits.startsWith("0")) return "88" + digits;
+  return "880" + digits;
+}
+function whatsappButton(phone, message) {
+  const number = normalizeWhatsAppNumber(phone);
+  return '<a class="wa-btn" href="https://wa.me/' + number + '?text=' + encodeURIComponent(message) + '" target="_blank" rel="noopener noreferrer">WhatsApp</a>';
+}
+function exportCsv(filename, headers, rows) {
+  const quote = (value) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+  const csv = "\uFEFF" + [headers, ...rows].map((line) => line.map(quote).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+  const link = document.createElement("a"); link.href = url; link.download = filename; document.body.append(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+}
+function printOrderInvoice(order) {
+  const popup = window.open("", "_blank");
+  if (!popup) { msg("Allow pop-ups to print the invoice.", true); return; }
+  const addressValue = order.shippingAddress ?? order.deliveryAddress ?? order.address ?? "";
+  const address = typeof addressValue === "object" ? [addressValue.addressLine, addressValue.address, addressValue.street, addressValue.city, addressValue.postalCode].filter(Boolean).join(", ") : [addressValue, order.city, order.postalCode].filter(Boolean).join(", ");
+  const items = orderLineItems(order).map(orderItemView);
+  const dateValue = order.createdAt instanceof Date ? order.createdAt : new Date(order.createdAt || Date.now());
+  const date = Number.isNaN(dateValue.getTime()) ? "—" : dateValue.toLocaleString("en-BD");
+  const rows = items.map((item) => "<tr><td>" + esc(item.name) + "</td><td>" + esc(item.quantity) + "</td><td>৳" + esc(item.price) + "</td><td>৳" + esc(item.subtotal) + "</td></tr>").join("");
+  const total = order.total ?? items.reduce((sum, item) => sum + item.subtotal, 0);
+  popup.document.write('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Invoice ' + esc(order.orderId || order.id) + '</title><style>body{font:14px Arial,sans-serif;color:#111;margin:0;padding:24px}.invoice{max-width:760px;margin:auto}.head{text-align:center;border-bottom:2px solid #222;padding-bottom:14px}h1{margin:0 0 5px;font-size:25px}.meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:20px 0}.meta div{padding:8px;border:1px solid #ddd}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{padding:10px;border:1px solid #ccc;text-align:left}th{background:#f2f2f2}.total{text-align:right;font-size:19px;font-weight:bold;margin-top:18px}.foot{text-align:center;margin-top:35px;color:#555}@media print{body{padding:0}.no-print{display:none}}</style></head><body><main class="invoice"><header class="head"><h1>Mobile Support Centre</h1><div>Pekua New Market, Cox\'s Bazar</div><div>Helpline: 01789106501</div><h2>INVOICE / MEMO</h2></header><section class="meta"><div><b>Customer:</b> ' + esc(order.customerName || order.name || "—") + '</div><div><b>Phone:</b> ' + esc(order.customerPhone || order.phone || "—") + '</div><div><b>Address:</b> ' + esc(address || "—") + '</div><div><b>Order ID:</b> ' + esc(order.orderId || order.id) + '</div><div><b>Date:</b> ' + esc(date) + '</div><div><b>Payment Status:</b> ' + esc(order.paymentStatus || order.status || "—") + '</div></section><table><thead><tr><th>Product</th><th>Qty</th><th>Unit Price</th><th>Amount</th></tr></thead><tbody>' + (rows || '<tr><td colspan="4">Product details unavailable</td></tr>') + '</tbody></table><div class="total">Total: ৳' + esc(total) + '</div><p>Payment Method: ' + esc(order.paymentMethod || "—") + '</p><footer class="foot">Thank you for shopping with Mobile Support Centre.</footer><p class="no-print"><button onclick="window.print()">Print / Save PDF</button></p></main><script>window.onload=function(){window.print()}<\/script></body></html>');
+  popup.document.close();
+}
+
 function row(cells) {
   return "<tr>" + cells.map((cell) => "<td>" + cell + "</td>").join("") + "</tr>";
 }
@@ -408,6 +441,7 @@ function showOrderDetails(orderId) {
     '<h3>Ordered products</h3><div class="order-items-list">' + itemRows + '</div>' +
     '<div class="order-total"><span>Total bill</span><strong>৳' +
     esc(order.total ?? items.reduce((sum, item) => sum + item.subtotal, 0)) + '</strong></div>' +
+    '<div class="toolbar" style="margin:14px 0"><button type="button" class="invoice-btn" data-print-invoice>Print Invoice / Memo</button></div>' +
     '<h3>Update order status</h3><div class="order-status-actions">' +
     statuses.map((status) => '<button type="button" data-modal-order-status="' + status + '"' +
       (status === (order.status || "Pending") ? ' class="primary" disabled' : '') + '>' + status + '</button>').join("") +
@@ -454,12 +488,17 @@ function render() {
   $("repairCount").textContent = state.repairs.length;
   $("reviewsCount").textContent = state.reviews.length;
   $("questionsCount").textContent = state.questions.length;
+  const revenue = state.orders.filter((order) => ["Verified", "Delivered"].includes(String(order.status || ""))).reduce((sum, order) => sum + (Number(order.total) || 0), 0);
+  $("totalRevenue").textContent = "৳" + revenue.toLocaleString("en-BD", { maximumFractionDigits: 2 });
+  const now = new Date();
+  $("todayOrderCount").textContent = state.orders.filter((order) => { const date = order.createdAt instanceof Date ? order.createdAt : new Date(order.createdAt || 0); return !Number.isNaN(date.getTime()) && date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate(); }).length;
 
   $("productsTable").innerHTML = state.products.map((product) => row([
     product.imageUrl ? '<img class="preview" src="' + esc(product.imageUrl) + '" alt="' + esc(product.name) + '">' : "—",
     "<b>" + esc(product.name) + "</b><br><small>#" + esc(product.id) + "</small>",
     esc(product.category),
     "৳" + esc(product.price),
+    (Number(product.stockQuantity ?? 0) === 0 ? '<span class="stock-badge stock-out">Out of Stock</span>' : Number(product.stockQuantity) < 5 ? '<span class="stock-badge stock-low">Low Stock · ' + esc(product.stockQuantity) + '</span>' : esc(product.stockQuantity)),
     '<button data-edit="' + esc(product.id) + '">Edit</button> <button class="danger" data-del="' + esc(product.id) + '">Delete</button>',
   ])).join("");
 
@@ -470,7 +509,7 @@ function render() {
       && Boolean(order.transactionId) && payment === "Pending verification";
     return row([
       esc(order.orderId || order.id),
-      esc(order.customerName || order.userId) + "<br><small>" + esc(order.customerPhone || "") + "</small><br><small>" + esc(order.customerEmail || "") + "</small>",
+      esc(order.customerName || order.userId) + "<br><small>" + esc(order.customerPhone || order.phone || "") + "</small> " + whatsappButton(order.customerPhone || order.phone, "Order " + (order.orderId || order.id) + " status: " + status) + "<br><small>" + esc(order.customerEmail || "") + "</small>",
       esc([order.shippingAddress, order.city, order.postalCode].filter(Boolean).join(", ") || "—"),
       esc(order.paymentMethod || "—") + "<br>" + esc(payment),
       esc(order.transactionId || "—"),
@@ -493,16 +532,21 @@ function render() {
   $("repairsTable").innerHTML = state.repairs.map((repair) => {
     const status = repair.status || "Pending";
     const photo = repair.photoUri ? '<a href="' + esc(repair.photoUri) + '" target="_blank" rel="noopener">View photo</a>' : "—";
+    const repairUid = repair.ref.path.split("/")[1] || repair.userId || "";
+    const repairCustomer = state.customers.find((customer) => customer.id === repairUid);
+    const repairPhone = repair.customerPhone || repair.phone || repairCustomer?.phone || "";
+    const repairId = repair.orderId || repair.id;
+    const repairMessage = "Repair " + repairId + " status: " + status;
     return row([
       esc(repair.orderId || repair.id),
-      esc(repair.ref.path.split("/")[1] || "—"),
+      esc(repair.ref.path.split("/")[1] || "—") + "<br><small>" + esc(repairPhone || "Phone unavailable") + "</small> " + whatsappButton(repairPhone, repairMessage),
       esc([repair.deviceBrand, repair.deviceModel].filter(Boolean).join(" ")),
       esc(repair.customDescription || repair.issueType || "—") + "<br>" + photo,
       esc(status),
       '<select data-repair-path="' + esc(repair.ref.path) + '">' +
       ["Pending", "Confirmed", "Repairing", "Ready for Delivery", "Completed", "Cancelled"].map((value) =>
         '<option value="' + value + '"' + (value === status ? " selected" : "") + '>' + value + "</option>"
-      ).join("") + "</select>",
+      ).join("") + "</select><div class='repair-edit'><label>Estimated Cost (৳)</label><input class='inline-field' type='number' min='0' step='0.01' data-repair-estimated value='" + esc(repair.estimatedCost ?? "") + "'><label>Final Cost (৳)</label><input class='inline-field' type='number' min='0' step='0.01' data-repair-final value='" + esc(repair.finalCost ?? "") + "'><label>Technician Note</label><textarea class='inline-field' data-repair-note>" + esc(repair.technicianNote || "") + "</textarea><button type='button' data-repair-save='" + esc(repair.ref.path) + "'>Save Cost / Note</button></div>",
     ]);
   }).join("");
 
@@ -545,6 +589,7 @@ function edit(product) {
   $("pSku").value = product.modelSku || "";
   $("pWarranty").value = product.warranty || "";
   $("pPrice").value = product.price ?? "";
+  $("pStock").value = Number(product.stockQuantity ?? 0);
   $("pOriginal").value = product.originalPrice ?? "";
   $("pCategory").value = product.category || "";
   $("pType").value = product.type || "";
@@ -570,6 +615,8 @@ async function saveProduct(event) {
     const category = $("pCategory").value.trim();
     const price = Number($("pPrice").value);
     const originalPrice = $("pOriginal").value.trim() ? Number($("pOriginal").value) : undefined;
+    const stockQuantity = Number($("pStock").value);
+    if (!Number.isSafeInteger(stockQuantity) || stockQuantity < 0) throw new Error("Stock quantity must be a whole number of 0 or more.");
     if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Product ID is invalid. Refresh the product list and try again.");
     if (!name) throw new Error("Product name is required.");
     if (!category) throw new Error("Product category is required.");
@@ -604,6 +651,7 @@ async function saveProduct(event) {
       description: $("pDescription").value.trim(),
       price,
       originalPrice,
+      stockQuantity,
       category,
       badge: $("pBadge").value.trim(),
       type: $("pType").value.trim(),
@@ -757,6 +805,11 @@ $("ordersTable").onclick = (event) => {
 
 $("orderDetailsModal").addEventListener("click", (event) => {
   if (event.target.matches("[data-modal-close]")) closeOrderDetails();
+  if (event.target.closest("[data-print-invoice]")) {
+    const order = state.orders.find((item) => item.id === $("orderDetailsModal").dataset.orderId);
+    if (order) printOrderInvoice(order);
+    return;
+  }
   const statusButton = event.target.closest("[data-modal-order-status]");
   if (statusButton) updateOrderStatusFromModal(statusButton.dataset.modalOrderStatus);
 });
@@ -780,6 +833,24 @@ $("ordersTable").onchange = async (event) => {
   } catch (error) {
     msg(error.message, true);
   }
+};
+
+$("repairsTable").onclick = async (event) => {
+  const button = event.target.closest("[data-repair-save]");
+  if (!button) return;
+  const rowElement = button.closest("tr");
+  const estimatedInput = rowElement.querySelector("[data-repair-estimated]");
+  const finalInput = rowElement.querySelector("[data-repair-final]");
+  const noteInput = rowElement.querySelector("[data-repair-note]");
+  const estimatedCost = estimatedInput.value.trim() === "" ? null : Number(estimatedInput.value);
+  const finalCost = finalInput.value.trim() === "" ? null : Number(finalInput.value);
+  if ([estimatedCost, finalCost].some((value) => value !== null && (!Number.isFinite(value) || value < 0))) { msg("Repair cost must be a valid non-negative amount.", true); return; }
+  try {
+    await patchDocument(button.dataset.repairSave, { estimatedCost, finalCost, technicianNote: noteInput.value.trim(), updatedAt: new Date() });
+    const repair = state.repairs.find((item) => item.ref.path === button.dataset.repairSave);
+    if (repair) Object.assign(repair, { estimatedCost, finalCost, technicianNote: noteInput.value.trim() });
+    msg("Repair cost and technician note saved.");
+  } catch (error) { msg(error.message || "Repair details could not be saved.", true); }
 };
 
 $("repairsTable").onchange = async (event) => {
@@ -810,6 +881,9 @@ $("feedbackTable").onclick = async (event) => {
     msg(error.message, true);
   }
 };
+
+$("exportOrdersBtn").onclick = () => exportCsv("mobile-support-centre-orders.csv", ["Order ID","Customer Name","Phone","Email","Address","Payment Method","Transaction ID","Payment Status","Order Status","Total","Created At"], state.orders.map((order) => [order.orderId || order.id, order.customerName || order.name, order.customerPhone || order.phone, order.customerEmail, [order.shippingAddress, order.city, order.postalCode].filter(Boolean).join(", "), order.paymentMethod, order.transactionId, order.paymentStatus, order.status, order.total, order.createdAt instanceof Date ? order.createdAt.toISOString() : order.createdAt]));
+$("exportCustomersBtn").onclick = () => exportCsv("mobile-support-centre-customers.csv", ["UID","Name","Email","Phone","Created At"], state.customers.map((customer) => [customer.id, customer.name, customer.email, customer.phone, customer.createdAt instanceof Date ? customer.createdAt.toISOString() : customer.createdAt]));
 
 $("langBtn").onclick = () => {
   state.lang = state.lang === "en" ? "bn" : "en";
