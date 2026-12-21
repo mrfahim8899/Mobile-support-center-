@@ -4,6 +4,9 @@ package com.example.ui.screens
 import android.widget.Toast
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.os.Build
+import android.net.Uri
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,6 +35,8 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -122,37 +127,66 @@ fun AccountScreen(
             ) {
                     val uid = FirebaseAuth.getInstance().currentUser?.uid
                     var profileBitmap by remember { mutableStateOf<Bitmap?>(null) }
+                    var isSavingProfilePhoto by remember { mutableStateOf(false) }
+                    val profileScope = rememberCoroutineScope()
 
                     LaunchedEffect(uid) {
                         if (uid != null) {
-                            firestore.collection("users").document(uid).get()
-                                .addOnSuccessListener { doc ->
-                                    val b64 = doc.getString("profilePhotoBase64")
-                                    if (!b64.isNullOrEmpty()) {
-                                        try {
-                                            val bytes = Base64.decode(b64, Base64.DEFAULT)
-                                            profileBitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                                        } catch (_: Exception) {}
-                                    }
+                            firestore.collection("users").document(uid).get().addOnSuccessListener { doc ->
+                                val stored = doc.getString("photoUrl") ?: doc.getString("profileImage") ?: doc.getString("profilePhotoBase64")
+                                if (!stored.isNullOrBlank()) {
+                                    runCatching {
+                                        val bytes = Base64.decode(stored.substringAfter("base64,", stored), Base64.DEFAULT)
+                                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                    }.getOrNull()?.let { profileBitmap = it }
                                 }
+                            }
                         }
                     }
 
                     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-                        if (uri != null && uid != null) {
-                            try {
-                                val stream = context.contentResolver.openInputStream(uri)
-                                val orig = BitmapFactory.decodeStream(stream)
-                                if (orig != null) {
-                                    val scaled = Bitmap.createScaledBitmap(orig, 160, 160, true)
-                                    profileBitmap = scaled
-                                    val out = ByteArrayOutputStream()
-                                    scaled.compress(Bitmap.CompressFormat.JPEG, 60, out)
-                                    val b64 = Base64.encodeToString(out.toByteArray(), Base64.DEFAULT)
-                                    firestore.collection("users").document(uid)
-                                        .set(mapOf("profilePhotoBase64" to b64), SetOptions.merge())
+                        if (uri != null && uid != null && !isSavingProfilePhoto) {
+                            isSavingProfilePhoto = true
+                            profileScope.launch {
+                                val result = try {
+                                    withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        val bitmap = decodeProfilePhoto(context, uri)
+                                        val output = ByteArrayOutputStream()
+                                        var dataUrl: String? = null
+                                        for (quality in listOf(86, 78, 70, 62, 54, 46, 38)) {
+                                            output.reset()
+                                            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
+                                                throw IllegalStateException("Could not compress profile photo.")
+                                            }
+                                            val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                                            val candidate = "data:image/jpeg;base64," + encoded
+                                            if (candidate.toByteArray(Charsets.UTF_8).size <= 400 * 1024) {
+                                                dataUrl = candidate
+                                                break
+                                            }
+                                        }
+                                        bitmap to (dataUrl ?: throw IllegalStateException("Profile photo could not be compressed below 400 KB."))
+                                    }
+                                } catch (error: Exception) {
+                                    isSavingProfilePhoto = false
+                                    Toast.makeText(context, error.localizedMessage ?: "Could not process profile photo.", Toast.LENGTH_LONG).show()
+                                    null
                                 }
-                            } catch (_: Exception) {}
+                                if (result != null) {
+                                    val (bitmap, dataUrl) = result
+                                    firestore.collection("users").document(uid)
+                                        .set(mapOf("photoUrl" to dataUrl, "profileImage" to dataUrl), SetOptions.merge())
+                                        .addOnSuccessListener {
+                                            profileBitmap = bitmap
+                                            isSavingProfilePhoto = false
+                                            Toast.makeText(context, if (isBangla) "প্রোফাইল ছবি সংরক্ষিত হয়েছে" else "Profile photo saved", Toast.LENGTH_SHORT).show()
+                                        }
+                                        .addOnFailureListener { error ->
+                                            isSavingProfilePhoto = false
+                                            Toast.makeText(context, error.localizedMessage ?: "Profile photo could not be saved.", Toast.LENGTH_LONG).show()
+                                        }
+                                }
+                            }
                         }
                     }
 
@@ -649,4 +683,30 @@ fun AccountScreen(
             dismissButton = { TextButton(onClick = { pendingCancelOrderId = null }) { Text(if (isBangla) "না" else "No") } }
         )
     }
+}
+
+
+private fun decodeProfilePhoto(context: android.content.Context, uri: Uri): Bitmap {
+    val decoded = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val source = ImageDecoder.createSource(context.contentResolver, uri)
+        ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            val width = info.size.width.coerceAtLeast(1)
+            val height = info.size.height.coerceAtLeast(1)
+            val scale = 300f / maxOf(width, height)
+            decoder.setTargetSize((width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1))
+            decoder.isMutableRequired = true
+        }
+    } else {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalArgumentException("Unsupported profile image.")
+        var sample = 1
+        while (bounds.outWidth / sample > 1200 || bounds.outHeight / sample > 1200) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.RGB_565 }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            ?: throw IllegalArgumentException("Could not open selected profile photo.")
+    }
+    val scaled = Bitmap.createScaledBitmap(decoded, 300, 300, true)
+    if (scaled !== decoded) decoded.recycle()
+    return scaled
 }
