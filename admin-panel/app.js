@@ -577,8 +577,7 @@ function clearForm() {
 
 function specs(text) {
   const result = {};
-  text.split("
-").forEach((line) => {
+  text.split("\n").forEach((line) => {
     const separator = line.indexOf("=");
     if (separator > 0) result[line.slice(0, separator).trim()] = line.slice(separator + 1).trim();
   });
