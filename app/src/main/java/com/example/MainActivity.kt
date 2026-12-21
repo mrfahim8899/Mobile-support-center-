@@ -76,6 +76,7 @@ fun MainApp(viewModel: MainViewModel) {
     val wishlistIds by viewModel.wishlistIds.collectAsStateWithLifecycle()
     val repairOrders by viewModel.repairOrders.collectAsStateWithLifecycle()
     val products by viewModel.products.collectAsStateWithLifecycle()
+    val customerReviews by viewModel.customerReviews.collectAsStateWithLifecycle()
     val productReviews by viewModel.productReviews.collectAsStateWithLifecycle()
     val productQuestions by viewModel.productQuestions.collectAsStateWithLifecycle()
     val myReviews by viewModel.myReviews.collectAsStateWithLifecycle()
@@ -179,6 +180,7 @@ fun MainApp(viewModel: MainViewModel) {
                     wishlistIds = wishlistIds,
                     isBangla = isBangla,
                     products = products,
+                    customerReviews = customerReviews,
                     onNavigate = { viewModel.navigateTo(it) },
                     onToggleWishlist = { viewModel.toggleWishlist(it) },
                     onSetCategory = { viewModel.setCategory(it) }
