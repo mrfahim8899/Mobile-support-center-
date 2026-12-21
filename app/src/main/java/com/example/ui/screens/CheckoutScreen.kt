@@ -46,7 +46,7 @@ fun CheckoutScreen(
     var showConfirmDialog by remember { mutableStateOf(false) }
 
     val subtotal = cartItems.sumOf { it.product.price * it.quantity }
-    val deliveryCharge = if (city.trim().equals("Pekua", ignoreCase = true)) settings.checkout.pekuaDelivery else settings.checkout.outsideDelivery
+    val deliveryCharge = if (city.contains("Pekua", ignoreCase = true)) settings.checkout.pekuaDelivery else settings.checkout.outsideDelivery
     val total = subtotal * (1.0 - couponDiscount) + deliveryCharge
     val minimumOrderMet = subtotal >= settings.checkout.minimumOrder
 
@@ -86,6 +86,7 @@ fun CheckoutScreen(
             title = { Text(if (isBangla) "অর্ডার নিশ্চিত করুন" else "Confirm your order") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text((if (isBangla) "ডেলিভারি চার্জ: " else "Delivery charge: ") + "৳${deliveryCharge.toInt()}")
                     Text((if (isBangla) "মোট দাম: " else "Total: ") + "৳${String.format(java.util.Locale.US, "%.2f", total)}")
                     Text((if (isBangla) "ঠিকানা: " else "Address: ") + listOf(address.trim(), city.trim(), zip.trim()).filter { it.isNotBlank() }.joinToString(", "))
                     Text((if (isBangla) "পেমেন্ট: " else "Payment: ") + paymentMethods[paymentMethodIndex])
