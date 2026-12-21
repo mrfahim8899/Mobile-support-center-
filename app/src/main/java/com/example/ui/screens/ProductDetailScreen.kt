@@ -78,7 +78,7 @@ fun ProductDetailScreen(
             Spacer(Modifier.height(12.dp))
             Button(onClick = {
                 val m = Uri.encode("Hello Mobile Support Centre! Interested in: ${product.name} (৳${product.price.toInt()})")
-                try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me"))) } catch (e: Exception) { Toast.makeText(ctx, "WhatsApp not found", Toast.LENGTH_SHORT).show() }
+                try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(com.example.data.ShopInfo.WHATSAPP_URL))) } catch (e: Exception) { Toast.makeText(ctx, "WhatsApp not found", Toast.LENGTH_SHORT).show() }
             }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth().height(44.dp)) {
                 Icon(Icons.Outlined.Chat, null, tint = Color.White, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
                 Text(if (isBangla) "হোয়াটসঅ্যাপে চ্যাট করুন" else "Chat on WhatsApp", color = Color.White, fontWeight = FontWeight.Bold)
@@ -107,6 +107,8 @@ fun ProductDetailScreen(
                     Text(if (isBangla) "এখনই কিনুন" else "Buy Now", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
+            Spacer(Modifier.height(20.dp))
+            StoreContactCard(isBangla = isBangla)
             Spacer(Modifier.height(20.dp))
             val tabs = if (isBangla) listOf("স্পেসিফিকেশন", "বিবরণ", "রিভিউ", "প্রশ্ন") else listOf("Specification", "Description", "Reviews", "Questions")
             ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
@@ -156,11 +158,11 @@ fun ProductDetailScreen(
                 }
             }
         }
-        if (relatedProducts.any { it.id != product.id }) {
+        if (relatedProducts.any { it.id != product.id && it.category.equals(product.category, ignoreCase = true) }) {
             Text(if (isBangla) "অনুরূপ পণ্য" else "Similar Products", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
             Spacer(Modifier.height(8.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
-                relatedProducts.filter { it.id != product.id }.take(4).forEach { rel -> ProductCard(rel, wishlistIds.contains(rel.id), isBangla, { onNavigate(Screen.ProductDetail(rel)) }, { onToggleWishlist(rel.id) }) }
+                relatedProducts.filter { it.id != product.id && it.category.equals(product.category, ignoreCase = true) }.take(4).forEach { rel -> ProductCard(rel, wishlistIds.contains(rel.id), isBangla, { onNavigate(Screen.ProductDetail(rel)) }, { onToggleWishlist(rel.id) }) }
             }
         }
     }
