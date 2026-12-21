@@ -353,8 +353,9 @@ fun AccountScreen(
                                     Text((if (isBangla) "ফোন: " else "Phone: ") + (order["customerPhone"] ?: "").toString(), fontSize = 10.sp)
                                     val orderItems = order["items"] as? List<*>
                                     orderItems.orEmpty().forEach { rawItem ->
-                                        val item = rawItem as? Map<*, *> ?: return@forEach
-                                        Text("${item["name"] ?: "Product"} × ${item["quantity"] ?: 1} — ৳${item["price"] ?: 0}", fontSize = 11.sp)
+                                        (rawItem as? Map<*, *>)?.let { item ->
+                                            Text("${item["name"] ?: "Product"} × ${item["quantity"] ?: 1} — ৳${item["price"] ?: 0}", fontSize = 11.sp)
+                                        }
                                     }
                                     Text((if (isBangla) "ঠিকানা: " else "Address: ") + listOf(order["shippingAddress"], order["city"], order["postalCode"]).filterNotNull().joinToString(", "), fontSize = 10.sp)
                                     if (order["status"].toString() == "Pending") {
