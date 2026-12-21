@@ -678,6 +678,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun cancelOrder(orderId: String) {
+        val user = auth.currentUser ?: return showToast(if (_isBangla.value) "প্রথমে লগইন করুন" else "Please sign in first")
+        val order = _orderHistory.value.firstOrNull { it["orderId"] == orderId }
+            ?: return showToast(if (_isBangla.value) "অর্ডার পাওয়া যায়নি" else "Order not found")
+        if (order["status"].toString() != "Pending") return showToast(if (_isBangla.value) "এই অর্ডারটি আর বাতিল করা যাবে না" else "Only pending orders can be cancelled")
+        val statusEvent = mapOf("status" to "Cancelled", "note" to "Cancelled by customer", "at" to System.currentTimeMillis())
+        val updates = mapOf("status" to "Cancelled", "trackingStatus" to "Cancelled", "statusHistory" to FieldValue.arrayUnion(statusEvent), "cancelledAt" to FieldValue.serverTimestamp())
+        val batch = db.batch()
+        batch.update(db.collection("orders").document(orderId), updates)
+        batch.update(db.collection("users").document(user.uid).collection("orders").document(orderId), updates)
+        batch.commit().addOnSuccessListener {
+            _orderHistory.update { rows -> rows.map { row -> if (row["orderId"] == orderId) row + mapOf("status" to "Cancelled", "trackingStatus" to "Cancelled") else row } }
+            showToast(if (_isBangla.value) "অর্ডার বাতিল করা হয়েছে" else "Order cancelled")
+        }.addOnFailureListener { showToast(it.localizedMessage ?: if (_isBangla.value) "অর্ডার বাতিল করা যায়নি" else "Could not cancel order") }
+    }
+
     fun cancelRepairOrder(orderId: String) {
         val user = auth.currentUser ?: return
         db.collection("users").document(user.uid).collection("repairOrders").document(orderId)
@@ -963,6 +979,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     "paymentStatus" to (d.getString("paymentStatus") ?: ""),
                     "transactionId" to (d.getString("transactionId") ?: ""),
                     "createdAt" to (d.getTimestamp("createdAt")?.toDate()?.toString() ?: ""),
+                    "customerName" to (d.getString("customerName") ?: ""),
+                    "customerPhone" to (d.getString("customerPhone") ?: ""),
+                    "shippingAddress" to (d.getString("shippingAddress") ?: ""),
+                    "city" to (d.getString("city") ?: ""),
+                    "postalCode" to (d.getString("postalCode") ?: ""),
+                    "subtotal" to (d.getDouble("subtotal") ?: 0.0),
+                    "statusHistory" to (d.get("statusHistory") ?: emptyList<Any>()),
                     "items" to (d.get("items") ?: emptyList<Any>())
                 )
             }.sortedByDescending { it["createdAt"].toString() }
@@ -984,7 +1007,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         preferredDate = doc.getString("preferredDate") ?: "",
                         preferredTime = doc.getString("preferredTime") ?: "",
                         paymentMethod = doc.getString("paymentMethod") ?: "",
-                        estimatedCost = doc.getDouble("estimatedCost") ?: 0.0,
+                        estimatedCost = doc.getDouble("estimatedCost") ?: doc.getLong("estimatedCost")?.toDouble() ?: 0.0,
+                        finalCost = doc.getDouble("finalCost") ?: doc.getLong("finalCost")?.toDouble(),
+                        technicianNote = doc.getString("technicianNote") ?: "",
                         status = doc.getString("status") ?: "Pending",
                         dateCreated = doc.getString("dateCreated") ?: ""
                     )
@@ -1040,7 +1065,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         "repairCategory" to repairCategory, "issueType" to issueType, "customDescription" to customDescription,
         "photoUri" to photoUri, "serviceMode" to serviceMode, "pickupAddress" to pickupAddress,
         "preferredDate" to preferredDate, "preferredTime" to preferredTime, "paymentMethod" to paymentMethod,
-        "estimatedCost" to estimatedCost, "status" to status, "dateCreated" to dateCreated
+        "estimatedCost" to estimatedCost, "finalCost" to finalCost, "technicianNote" to technicianNote, "status" to status, "dateCreated" to dateCreated
     )
 
     private fun loadUserProfile(uid: String) {
