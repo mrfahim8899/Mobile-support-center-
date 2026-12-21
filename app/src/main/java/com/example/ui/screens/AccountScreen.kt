@@ -175,7 +175,7 @@ fun AccountScreen(
                                 if (result != null) {
                                     val (bitmap, dataUrl) = result
                                     firestore.collection("users").document(uid)
-                                        .set(mapOf("photoUrl" to dataUrl, "profileImage" to dataUrl), SetOptions.merge())
+                                        .set(mapOf("photoUrl" to dataUrl), SetOptions.merge())
                                         .addOnSuccessListener {
                                             profileBitmap = bitmap
                                             isSavingProfilePhoto = false
