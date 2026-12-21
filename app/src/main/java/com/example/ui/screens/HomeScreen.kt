@@ -82,12 +82,6 @@ fun HomeScreen(
             .verticalScroll(scrollState)
             .padding(bottom = 32.dp)
     ) {
-        if (remoteSettings.notice.enabled && remoteSettings.notice.text.isNotBlank()) {
-            val noticeColor = runCatching { Color(android.graphics.Color.parseColor(remoteSettings.notice.color)) }.getOrDefault(MaterialTheme.colorScheme.primary)
-            Surface(color = noticeColor, modifier = Modifier.fillMaxWidth()) {
-                Text(remoteSettings.notice.text, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
-            }
-        }
         // Search bar at top
         OutlinedTextField(
             value = searchQuery,
