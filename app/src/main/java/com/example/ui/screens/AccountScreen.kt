@@ -496,7 +496,6 @@ fun AccountScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("bKash: ${ShopInfo.BKASH} (Default)", fontWeight = FontWeight.SemiBold)
                         Text("Nagad: ${ShopInfo.NAGAD}", fontWeight = FontWeight.SemiBold)
-                        Text(if (ShopInfo.ROCKET.isBlank()) "Rocket: Not configured yet" else "Rocket: ${ShopInfo.ROCKET}", fontWeight = FontWeight.SemiBold)
                         Text(ShopInfo.PAYMENT_COD, fontWeight = FontWeight.SemiBold)
                     }
                 },
