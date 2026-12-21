@@ -507,7 +507,9 @@ function render() {
     "<b>" + esc(product.name) + "</b><br><small>#" + esc(product.id) + "</small>",
     esc(product.category),
     "৳" + esc(product.price),
-    (Number(product.stockQuantity ?? 0) === 0 ? '<span class="stock-badge stock-out">Out of Stock</span>' : Number(product.stockQuantity) < 5 ? '<span class="stock-badge stock-low">Low Stock · ' + esc(product.stockQuantity) + '</span>' : esc(product.stockQuantity)),
+    (product.inStock === false || (product.inStock === undefined && Number(product.stockQuantity ?? 0) === 0)
+      ? '<span class="stock-badge stock-out">Out of Stock</span>'
+      : '<span class="stock-badge stock-low">In Stock · ' + esc(product.stockQuantity ?? 0) + '</span>'),
     '<button data-edit="' + esc(product.id) + '">Edit</button> <button type="button" data-stock="' + esc(product.id) + '">' + (product.inStock === false ? "Mark In Stock" : "Mark Out of Stock") + '</button> <button class="danger" data-del="' + esc(product.id) + '">Delete</button>',
   ])).join("");
 
@@ -600,7 +602,7 @@ function edit(product) {
   $("pWarranty").value = product.warranty || "";
   $("pPrice").value = product.price ?? "";
   $("pStock").value = Number(product.stockQuantity ?? 0);
-  $("pInStock").checked = product.inStock !== false;
+  $("pInStock").checked = product.inStock === undefined ? Number(product.stockQuantity ?? 0) > 0 : product.inStock !== false;
   $("pOriginal").value = product.originalPrice ?? "";
   $("pCategory").value = product.category || "";
   $("pType").value = product.type || "";
