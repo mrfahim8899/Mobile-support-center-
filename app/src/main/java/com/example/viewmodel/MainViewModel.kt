@@ -482,6 +482,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val user = auth.currentUser ?: return showToast(if (_isBangla.value) "প্রথমে লগইন করুন" else "Please sign in first")
         val items = _cartItems.value
         if (items.isEmpty()) return showToast(if (_isBangla.value) "আপনার কার্ট খালি" else "Your cart is empty")
+        val unavailableItem = items.firstOrNull { item ->
+            val latest = _products.value.firstOrNull { it.id == item.product.id }
+            latest == null || !latest.inStock || latest.stockQuantity == 0 ||
+                (latest.stockQuantity != null && item.quantity > latest.stockQuantity)
+        }
+        if (unavailableItem != null) {
+            return showToast(if (_isBangla.value) "কার্টে থাকা একটি পণ্যের স্টক পরিবর্তিত হয়েছে। কার্ট আপডেট করুন।" else "Stock changed for an item in your cart. Please update your cart.")
+        }
 
         val normalizedMethod = paymentMethod.trim()
         val isCashOnDelivery = normalizedMethod.equals("Cash on Delivery", ignoreCase = true)
