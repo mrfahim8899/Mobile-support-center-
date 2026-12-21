@@ -109,8 +109,9 @@ export function initAppControl(auth, config, databaseId) {
       await request(":commit", { method: "POST", body: { writes: [write] } });
       exists = true;
       status("সেটিংস Firestore-এ সংরক্ষিত হয়েছে।");
+      return "";
     } catch (error) {
-      status("Save হয়নি: " + error.message + "। বর্তমান Firestore Rules-এ app_config/{document} admin read/write অনুমতি না থাকলে Rules আপডেট ছাড়া এই ডেটা সেভ হবে না।", true);
+      return error.message || "Unknown Firestore error";
     } finally {
       busy = false;
       if (button) button.disabled = false;
@@ -192,20 +193,20 @@ export function initAppControl(auth, config, databaseId) {
           imageUrl = await new Promise((resolve,reject) => { const reader=new FileReader(); reader.onload=()=>resolve(reader.result); reader.onerror=reject; reader.readAsDataURL(file); });
         }
         settings.banners.push({ id: crypto.randomUUID(), title, subtitle: $("bannerSubtitle").value.trim(), buttonText: $("bannerButton").value.trim(), imageUrl, active: true });
-        await save(); render();
+        const error = await save(); render(); if (error) status("Firestore save হয়নি: " + error, true);
       } catch (error) { status("Banner যোগ হয়নি: " + error.message, true); }
     };
     $("bannerList").onclick = async (event) => {
       const toggle = event.target.closest("[data-banner-toggle]"); const del = event.target.closest("[data-banner-delete]");
       if (toggle) settings.banners[Number(toggle.dataset.bannerToggle)].active = !settings.banners[Number(toggle.dataset.bannerToggle)].active;
       if (del) settings.banners.splice(Number(del.dataset.bannerDelete),1);
-      if (toggle || del) { await save(); render(); }
+      if (toggle || del) { const error = await save(); render(); if (error) status("Firestore save হয়নি: " + error, true); }
     };
     $("addCategory").onclick = async () => {
       const name = $("newCategory").value.trim();
       if (!name) return status("Category name লিখুন।", true);
       if (settings.categories.some((item) => item.name.toLowerCase() === name.toLowerCase())) return status("এই Category আগে থেকেই আছে।", true);
-      settings.categories.push({ name, active: true }); await save(); render();
+      settings.categories.push({ name, active: true }); const error = await save(); render(); if (error) status("Firestore save হয়নি: " + error, true);
     };
     $("categoryList").onclick = async (event) => {
       const saveButton = event.target.closest("[data-category-save]"); const toggle = event.target.closest("[data-category-toggle]"); const del = event.target.closest("[data-category-delete]");
@@ -213,14 +214,14 @@ export function initAppControl(auth, config, databaseId) {
       if (saveButton) { const name = root.querySelector('[data-category-name="' + i + '"]').value.trim(); if (!name) return status("Category name খালি রাখা যাবে না।", true); settings.categories[i].name = name; }
       if (toggle) settings.categories[i].active = !settings.categories[i].active;
       if (del) settings.categories.splice(i,1);
-      if (saveButton || toggle || del) { await save(); render(); }
+      if (saveButton || toggle || del) { const error = await save(); render(); if (error) status("Firestore save হয়নি: " + error, true); }
     };
     $("addCoupon").onclick = async () => {
       const code = $("couponCode").value.trim().toUpperCase(); const value = Number($("couponValue").value); const type = $("couponType").value; const expiry = $("couponExpiry").value;
       if (!/^[A-Z0-9_-]{3,30}$/.test(code) || !Number.isFinite(value) || value <= 0) return status("Coupon code (৩-৩০ অক্ষর) ও সঠিক discount value দিন।", true);
       if (type === "percent" && value > 100) return status("Percentage discount 100%-এর বেশি হতে পারবে না।", true);
       if (settings.coupons.some((item) => item.code === code)) return status("এই Coupon Code আগে থেকেই আছে।", true);
-      settings.coupons.push({ code, type, value, expiry, active: true }); await save(); render();
+      settings.coupons.push({ code, type, value, expiry, active: true }); const error = await save(); render(); if (error) status("Firestore save হয়নি: " + error, true);
     };
     $("couponList").onclick = async (event) => {
       const toggle = event.target.closest("[data-coupon-toggle]"); const del = event.target.closest("[data-coupon-delete]");
