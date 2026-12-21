@@ -372,6 +372,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         reviewsCount = (doc.getLong("reviewsCount") ?: 0L).toInt(),
                         type = doc.getString("type") ?: "bud",
                         imageUrl = doc.getString("imageUrl") ?: "",
+                        images = (doc.get("images") as? List<*>)?.filterIsInstance<String>()?.filter { it.isNotBlank() }
+                            ?: listOfNotNull(doc.getString("imageUrl")?.takeIf { it.isNotBlank() }),
                         brand = doc.getString("brand") ?: "",
                         modelSku = doc.getString("modelSku") ?: doc.getString("sku") ?: "",
                         warranty = doc.getString("warranty") ?: "",
@@ -789,7 +791,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repairCategory: String,
         issue: String,
         description: String,
-        photoUri: String?,
+        photoUris: List<String>,
         serviceMode: String,
         pickupAddress: String,
         date: String,
@@ -811,9 +813,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             try {
-                val remotePhotoUrl = if (photoUri.isNullOrBlank()) null
-                    else if (photoUri.startsWith("data:image/jpeg;base64,")) photoUri
-                    else compressRepairPhotoAsDataUrl(Uri.parse(photoUri))
+                val compressedPhotos = photoUris.take(3).map { selected ->
+                    if (selected.startsWith("data:image/jpeg;base64,")) selected
+                    else compressRepairPhotoAsDataUrl(Uri.parse(selected))
+                }
                 val newOrder = RepairOrder(
                     orderId = randomId,
                     deviceBrand = brand.trim(),
@@ -821,7 +824,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     repairCategory = repairCategory,
                     issueType = issue,
                     customDescription = description.trim(),
-                    photoUri = remotePhotoUrl,
+                    photoUri = compressedPhotos.firstOrNull(),
+                    photos = compressedPhotos,
                     serviceMode = serviceMode,
                     pickupAddress = pickupAddress.trim(),
                     preferredDate = date,
@@ -1241,7 +1245,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun RepairOrder.toFirestoreMap(): Map<String, Any?> = mapOf(
         "orderId" to orderId, "deviceBrand" to deviceBrand, "deviceModel" to deviceModel,
         "repairCategory" to repairCategory, "issueType" to issueType, "customDescription" to customDescription,
-        "photoUri" to photoUri, "serviceMode" to serviceMode, "pickupAddress" to pickupAddress,
+        "photoUri" to (photos.firstOrNull() ?: photoUri), "photos" to (photos.ifEmpty { listOfNotNull(photoUri) }), "serviceMode" to serviceMode, "pickupAddress" to pickupAddress,
         "preferredDate" to preferredDate, "preferredTime" to preferredTime, "paymentMethod" to paymentMethod,
         "estimatedCost" to estimatedCost, "finalCost" to finalCost, "technicianNote" to technicianNote, "status" to status, "dateCreated" to dateCreated
     )
