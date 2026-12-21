@@ -21,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
+import java.io.File
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,11 +89,35 @@ fun RepairBookingScreen(
     var paymentMethod by remember { mutableStateOf("bKash") } // bKash, Nagad, Cash Payment
 
     var photoUri by remember { mutableStateOf<String?>(null) }
+    var photoSelectionError by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            photoUri = uri.toString()
+            // Stage the selected image immediately while the picker grant is active.
+            // App-private cache remains readable by the later upload coroutine.
+            val mimeType = context.contentResolver.getType(uri) ?: "image/jpeg"
+            val extension = when (mimeType.lowercase()) {
+                "image/png" -> "png"
+                "image/webp" -> "webp"
+                "image/heic", "image/heif" -> "heic"
+                else -> "jpg"
+            }
+            val stagedFile = File(context.cacheDir, "repair-photo-" + System.currentTimeMillis() + "." + extension)
+            try {
+                val input = context.contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("The selected photo could not be opened.")
+                input.use { source -> stagedFile.outputStream().use { target -> source.copyTo(target) } }
+                photoUri = Uri.fromFile(stagedFile).toString()
+                photoSelectionError = null
+            } catch (error: Exception) {
+                stagedFile.delete()
+                photoUri = null
+                photoSelectionError = error.localizedMessage
+                    ?: if (isBangla) "ছবিটি পড়া যায়নি। আবার ছবি নির্বাচন করুন।"
+                    else "Could not read the selected photo. Please choose it again."
+            }
         }
     }
 
@@ -240,9 +266,10 @@ fun RepairBookingScreen(
                         }
                     }
                 }
-                if (!uploadError.isNullOrBlank()) {
+                val visiblePhotoError = photoSelectionError ?: uploadError
+                if (!visiblePhotoError.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(text = uploadError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    Text(text = visiblePhotoError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
