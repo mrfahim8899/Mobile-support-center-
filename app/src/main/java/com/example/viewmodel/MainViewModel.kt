@@ -769,7 +769,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         try {
-            val maxDataUrlBytes = 400 * 1024
+            val maxDataUrlBytes = 170 * 1024
             for (quality in listOf(86, 78, 70, 62, 54, 46, 38, 30)) {
                 val output = ByteArrayOutputStream()
                 if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
@@ -779,7 +779,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val dataUrl = "data:image/jpeg;base64," + encoded
                 if (dataUrl.toByteArray(Charsets.UTF_8).size <= maxDataUrlBytes) return@withContext dataUrl
             }
-            throw IOException("The repair photo could not be compressed below 400 KB.")
+            throw IOException("The repair photo could not be compressed below 170 KB.")
         } finally {
             if (!bitmap.isRecycled) bitmap.recycle()
         }
@@ -1183,6 +1183,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         issueType = doc.getString("issueType") ?: "",
                         customDescription = doc.getString("customDescription") ?: "",
                         photoUri = doc.getString("photoUri"),
+                        photos = (doc.get("photos") as? List<*>)?.filterIsInstance<String>()?.filter { it.isNotBlank() }
+                            ?: listOfNotNull(doc.getString("photoUri")?.takeIf { it.isNotBlank() }),
                         serviceMode = doc.getString("serviceMode") ?: "",
                         pickupAddress = doc.getString("pickupAddress") ?: "",
                         preferredDate = doc.getString("preferredDate") ?: "",
