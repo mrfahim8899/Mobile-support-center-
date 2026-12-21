@@ -770,7 +770,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         try {
             val maxDataUrlBytes = 170 * 1024
-            for (quality in listOf(86, 78, 70, 62, 54, 46, 38, 30)) {
+            for (quality in listOf(86, 78, 70, 62, 54, 46, 38, 30, 24)) {
                 val output = ByteArrayOutputStream()
                 if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
                     throw IOException("Could not compress the selected repair photo.")
