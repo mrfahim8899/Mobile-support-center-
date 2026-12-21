@@ -32,6 +32,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -45,7 +49,7 @@ fun RepairBookingScreen(
     isUploading: Boolean,
     uploadError: String?,
     onNavigate: (Screen) -> Unit,
-    onCreateRepairOrder: (String, String, String, String, String, String?, String, String, String, String, String, Double) -> Unit
+    onCreateRepairOrder: (String, String, String, String, String, List<String>, String, String, String, String, String, Double) -> Unit
 ) {
     var brandInput by remember { mutableStateOf("") }
     var modelInput by remember { mutableStateOf("") }
@@ -94,26 +98,31 @@ fun RepairBookingScreen(
     var preferredTime by remember { mutableStateOf("10:00 AM - 12:00 PM") }
     var paymentMethod by remember { mutableStateOf("bKash") } // bKash, Nagad, Cash Payment
 
-    var photoUri by remember { mutableStateOf<String?>(null) }
+    var photoUris by remember { mutableStateOf<List<String>>(emptyList()) }
     var photoSelectionError by remember { mutableStateOf<String?>(null) }
     var isProcessingPhoto by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val photoScope = rememberCoroutineScope()
     val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri: Uri? ->
-        if (uri != null) {
+        contract = ActivityResultContracts.PickMultipleVisualMedia(3)
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
             isProcessingPhoto = true
-            try {
-                // Decode and compress while the system photo-picker grant is active.
-                photoUri = compressRepairPhotoSelection(context, uri)
-                photoSelectionError = null
-            } catch (error: Exception) {
-                photoUri = null
-                photoSelectionError = error.localizedMessage
-                    ?: if (isBangla) "ছবিটি পড়া যায়নি। আবার ছবি নির্বাচন করুন।"
-                    else "Could not read the selected photo. Please choose it again."
-            } finally {
-                isProcessingPhoto = false
+            photoScope.launch {
+                try {
+                    val remaining = (3 - photoUris.size).coerceAtLeast(0)
+                    val selected = withContext(Dispatchers.IO) {
+                        uris.take(remaining).map { uri -> compressRepairPhotoSelection(context, uri) }
+                    }
+                    photoUris = (photoUris + selected).take(3)
+                    photoSelectionError = null
+                } catch (error: Exception) {
+                    photoSelectionError = error.localizedMessage
+                        ?: if (isBangla) "ছবি প্রস্তুত করা যায়নি। আবার চেষ্টা করুন।"
+                        else "Could not prepare selected photos. Please try again."
+                } finally {
+                    isProcessingPhoto = false
+                }
             }
         }
     }
@@ -249,17 +258,34 @@ fun RepairBookingScreen(
                     }
                 }
 
-                if (photoUri != null) {
+                if (photoUris.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.fillMaxWidth()
+                    Text(
+                        text = photoUris.size.toString() + "/3 " + (if (isBangla) "টি ছবি সংযুক্ত" else "photos attached"),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(text = if (isBangla) "ছবি সফলভাবে সংযুক্ত হয়েছে" else "Photo attached successfully", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        photoUris.forEachIndexed { index, dataUrl ->
+                            Box(Modifier.size(82.dp)) {
+                                AsyncImage(
+                                    model = dataUrl,
+                                    contentDescription = "Repair photo " + (index + 1),
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp))
+                                )
+                                IconButton(
+                                    onClick = { photoUris = photoUris.toMutableList().also { it.removeAt(index) } },
+                                    modifier = Modifier.align(Alignment.TopEnd).size(25.dp)
+                                        .background(MaterialTheme.colorScheme.error, CircleShape)
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = if (isBangla) "ছবি বাদ দিন" else "Remove photo", tint = Color.White, modifier = Modifier.size(15.dp))
+                                }
+                            }
                         }
                     }
                 }
@@ -417,7 +443,7 @@ fun RepairBookingScreen(
                             currentCatPair.first,
                             issueInfo.first,
                             customDescription,
-                            photoUri,
+                            photoUris,
                             serviceMode,
                             pickupAddress,
                             preferredDate,
@@ -475,14 +501,14 @@ private fun compressRepairPhotoSelection(context: android.content.Context, uri: 
             ?: throw IOException("The selected photo could not be decoded.")
     }
     try {
-        for (quality in listOf(86, 78, 70, 62, 54, 46, 38, 30)) {
+        for (quality in listOf(86, 78, 70, 62, 54, 46, 38, 30, 24)) {
             val output = ByteArrayOutputStream()
             if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) throw IOException("Could not compress repair photo.")
             val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
             val dataUrl = "data:image/jpeg;base64," + encoded
-            if (dataUrl.toByteArray(Charsets.UTF_8).size <= 400 * 1024) return dataUrl
+            if (dataUrl.toByteArray(Charsets.UTF_8).size <= 170 * 1024) return dataUrl
         }
-        throw IOException("The repair photo could not be compressed below 400 KB.")
+        throw IOException("The repair photo could not be compressed below 170 KB.")
     } finally {
         if (!bitmap.isRecycled) bitmap.recycle()
     }
