@@ -35,6 +35,10 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import androidx.lifecycle.viewModelScope
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
@@ -742,6 +746,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val multipart = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
+            // Unsigned preset uploads must not send an api_key field.
             .addFormDataPart("upload_preset", "msc_unsigned")
             .addFormDataPart("file", "repair-photo.$extension", fileBody)
             .build()
@@ -758,11 +763,87 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 throw IOException(cloudinaryMessage?.takeIf { it.isNotBlank() }
                     ?: "Cloudinary photo upload failed (HTTP ${response.code}).")
             }
-            val secureUrl = JSONObject(responseText).optString("secure_url")
+            val payload = JSONObject(responseText)
+            val cloudinaryError = payload.optJSONObject("error")?.optString("message")
+            if (!cloudinaryError.isNullOrBlank()) throw IOException(cloudinaryError)
+            val secureUrl = payload.optString("secure_url")
             if (!secureUrl.startsWith("https://")) {
                 throw IOException("Cloudinary did not return a valid secure image URL.")
             }
             secureUrl
+        }
+    }
+
+    /**
+     * Cloudinary is attempted first. If it is unavailable (including an
+     * "Unknown API key" response), keep the booking moving by storing a
+     * compact JPEG data URL in the repair order document.
+     */
+    private suspend fun uploadRepairPhotoWithFallback(uri: Uri): String {
+        return try {
+            uploadRepairPhotoToCloudinary(uri)
+        } catch (cloudinaryFailure: Exception) {
+            try {
+                compressRepairPhotoAsDataUrl(uri)
+            } catch (fallbackFailure: Exception) {
+                throw IOException(
+                    "Cloudinary upload failed (${cloudinaryFailure.localizedMessage ?: "unknown error"}); " +
+                        "compressed Firestore fallback failed (${fallbackFailure.localizedMessage ?: "unknown error"}).",
+                    fallbackFailure
+                )
+            }
+        }
+    }
+
+    /**
+     * Produces a JPEG data URL whose UTF-8 representation is at most 390 KiB,
+     * leaving ample room under Firestore's 1 MiB document limit for other fields.
+     */
+    private suspend fun compressRepairPhotoAsDataUrl(uri: Uri): String = withContext(Dispatchers.IO) {
+        val resolver = getApplication<Application>().contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            ?: throw IOException("The selected photo could not be opened.")
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw IOException("The selected photo is not a supported image.")
+        }
+
+        var sampleSize = 1
+        while (bounds.outWidth / sampleSize > 1600 || bounds.outHeight / sampleSize > 1600) {
+            sampleSize *= 2
+        }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        var bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            ?: throw IOException("The selected photo could not be decoded.")
+
+        val maxDataUrlBytes = 390 * 1024
+        try {
+            repeat(10) {
+                for (quality in listOf(84, 76, 68, 60, 52, 44, 36)) {
+                    val output = ByteArrayOutputStream()
+                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
+                        throw IOException("Could not compress the selected repair photo.")
+                    }
+                    val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                    val dataUrl = "data:image/jpeg;base64,$encoded"
+                    if (dataUrl.toByteArray(Charsets.UTF_8).size <= maxDataUrlBytes) {
+                        return@withContext dataUrl
+                    }
+                }
+
+                val nextWidth = (bitmap.width * 0.82f).toInt().coerceAtLeast(1)
+                val nextHeight = (bitmap.height * 0.82f).toInt().coerceAtLeast(1)
+                if (nextWidth == bitmap.width && nextHeight == bitmap.height) return@repeat
+                val smaller = Bitmap.createScaledBitmap(bitmap, nextWidth, nextHeight, true)
+                if (smaller !== bitmap) bitmap.recycle()
+                bitmap = smaller
+            }
+            throw IOException("The repair photo could not be compressed below 390 KB.")
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
         }
     }
 
@@ -795,7 +876,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val remotePhotoUrl = if (photoUri.isNullOrBlank()) null
-                    else uploadRepairPhotoToCloudinary(Uri.parse(photoUri))
+                    else uploadRepairPhotoWithFallback(Uri.parse(photoUri))
                 val newOrder = RepairOrder(
                     orderId = randomId,
                     deviceBrand = brand.trim(),
