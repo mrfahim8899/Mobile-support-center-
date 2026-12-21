@@ -36,7 +36,7 @@ async function compressImageToFirestoreDataUrl(file) {
   if (!file.type.startsWith("image/")) throw new Error("Selected file is not an image.");
   const bitmap = await createImageBitmap(file);
   try {
-    const maxDimension = 1280;
+    const maxDimension = 960;
     const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
@@ -47,7 +47,7 @@ async function compressImageToFirestoreDataUrl(file) {
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
 
-    for (const quality of [0.78, 0.68, 0.58, 0.48, 0.38]) {
+    for (const quality of [0.72, 0.62, 0.52, 0.42, 0.32, 0.24]) {
       const dataUrl = canvas.toDataURL("image/jpeg", quality);
       if (new Blob([dataUrl]).size <= FIRESTORE_IMAGE_DATA_URL_LIMIT) return dataUrl;
     }
