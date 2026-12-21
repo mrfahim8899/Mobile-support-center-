@@ -37,8 +37,15 @@ try {
     paymentStatus: "Unpaid - Cash on Delivery",
     transactionId: "",
     total: 100,
+    status: "Pending",
   };
   await assertSucceeds(setDoc(doc(alice, "orders/cod-order"), codOrder));
+  await assertSucceeds(updateDoc(doc(alice, "orders/cod-order"), {
+    status: "Cancelled",
+    trackingStatus: "Cancelled",
+    statusHistory: [{ status: "Cancelled", note: "Cancelled by customer", at: Date.now() }],
+    cancelledAt: new Date(),
+  }));
 
   await assertSucceeds(setDoc(doc(alice, "orders/bkash-order"), {
     userId: "alice",
@@ -48,7 +55,20 @@ try {
     total: 200,
   }));
 
-  await assertSucceeds(setDoc(doc(alice, "orders/rocket-order"), {
+  await assertSucceeds(setDoc(doc(alice, "orders/verified-order"), {
+    userId: "alice",
+    paymentMethod: "bKash",
+    paymentStatus: "Pending verification",
+    transactionId: "BK123456",
+    status: "Verified",
+    total: 200,
+  }));
+  await assertFails(updateDoc(doc(alice, "orders/verified-order"), {
+    status: "Cancelled",
+    trackingStatus: "Cancelled",
+  }));
+
+  await assertFails(setDoc(doc(alice, "orders/rocket-order"), {
     userId: "alice",
     paymentMethod: "Rocket",
     paymentStatus: "Pending verification",
