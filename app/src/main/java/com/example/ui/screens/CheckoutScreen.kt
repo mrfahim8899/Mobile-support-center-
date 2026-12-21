@@ -38,7 +38,10 @@ fun CheckoutScreen(
     var city by remember { mutableStateOf("") }
     var zip by remember { mutableStateOf("") }
     var transactionId by remember { mutableStateOf("") }
-    var paymentMethodIndex by remember { mutableStateOf(0) } // bKash, Nagad, Rocket, COD
+    var senderPhone by remember { mutableStateOf("") }
+    var paymentMethodIndex by remember { mutableStateOf(0) } // bKash, Nagad, COD
+    var showValidationErrors by remember { mutableStateOf(false) }
+    var showConfirmDialog by remember { mutableStateOf(false) }
 
     val subtotal = cartItems.sumOf { it.product.price * it.quantity }
     val total = subtotal * (1.0 - couponDiscount)
@@ -47,15 +50,59 @@ fun CheckoutScreen(
     val clipboardManager = LocalClipboardManager.current
 
     val paymentMethods = if (isBangla) {
-        listOf("বিকাশ (bKash)", "নগদ (Nagad)", "রকেট (Rocket)", "ক্যাশ অন ডেলিভারি (COD)")
+        listOf("বিকাশ (bKash)", "নগদ (Nagad)", "ক্যাশ অন ডেলিভারি (COD)")
     } else {
-        listOf("bKash", "Nagad", "Rocket", "Cash on Delivery (COD)")
+        listOf("bKash", "Nagad", "Cash on Delivery (COD)")
     }
     val paymentNumber = when (paymentMethodIndex) {
         0 -> ShopInfo.BKASH
         1 -> ShopInfo.NAGAD
-        2 -> ShopInfo.ROCKET
         else -> ""
+    }
+    val isWalletPayment = paymentMethodIndex < 2
+    val selectedPaymentMethod = when (paymentMethodIndex) {
+        0 -> "bKash"
+        1 -> "Nagad"
+        else -> "Cash on Delivery"
+    }
+    val phoneValid = Regex("^01[3-9]\\d{8}$").matches(phone.trim())
+    val senderPhoneValid = Regex("^01[3-9]\\d{8}$").matches(senderPhone.trim())
+    val transactionIdValid = Regex("^[A-Za-z0-9]{8,15}$").matches(transactionId.trim())
+    val firstNameValid = firstName.trim().length >= 3
+    val addressValid = address.trim().length >= 10
+    val cityValid = city.trim().length >= 3
+    val formValid = firstNameValid && phoneValid && addressValid && cityValid &&
+        (!isWalletPayment || (senderPhoneValid && transactionIdValid && paymentNumber.isNotBlank()))
+
+    if (showConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showConfirmDialog = false },
+            title = { Text(if (isBangla) "অর্ডার নিশ্চিত করুন" else "Confirm your order") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text((if (isBangla) "মোট দাম: " else "Total: ") + "৳${String.format(java.util.Locale.US, "%.2f", total)}")
+                    Text((if (isBangla) "ঠিকানা: " else "Address: ") + listOf(address.trim(), city.trim(), zip.trim()).filter { it.isNotBlank() }.joinToString(", "))
+                    Text((if (isBangla) "পেমেন্ট: " else "Payment: ") + paymentMethods[paymentMethodIndex])
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showConfirmDialog = false
+                    onPlaceOrder(selectedPaymentMethod, if (isWalletPayment) transactionId.trim() else null, mapOf(
+                        "firstName" to firstName.trim(),
+                        "lastName" to lastName.trim(),
+                        "phone" to phone.trim(),
+                        "senderPhone" to if (isWalletPayment) senderPhone.trim() else "",
+                        "address" to address.trim(),
+                        "city" to city.trim(),
+                        "zip" to zip.trim()
+                    ))
+                }) { Text(if (isBangla) "অর্ডার নিশ্চিত করুন" else "Confirm Order") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmDialog = false }) { Text(if (isBangla) "বাতিল" else "Cancel") }
+            }
+        )
     }
 
     Column(
@@ -136,7 +183,9 @@ fun CheckoutScreen(
                         onValueChange = { firstName = it },
                         label = { Text(if (isBangla) "নামের প্রথম অংশ" else "First Name") },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(8.dp),
+                        isError = showValidationErrors && !firstNameValid,
+                        supportingText = { if (showValidationErrors && !firstNameValid) Text(if (isBangla) "কমপক্ষে ৩ অক্ষর লিখুন" else "Enter at least 3 characters") }
                     )
                     OutlinedTextField(
                         value = lastName,
@@ -150,9 +199,11 @@ fun CheckoutScreen(
                 OutlinedTextField(
                     value = phone,
                     onValueChange = { phone = it },
-                    label = { Text(if (isBangla) "ফোন নম্বর (বিকাশ/নগদ)" else "Phone Number") },
+                    label = { Text(if (isBangla) "ফোন নম্বর" else "Phone Number") },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    isError = showValidationErrors && !phoneValid,
+                    supportingText = { if (showValidationErrors && !phoneValid) Text(if (isBangla) "সঠিক ১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর দিন" else "Enter a valid 11-digit Bangladesh mobile number") }
                 )
             }
         }
@@ -173,7 +224,9 @@ fun CheckoutScreen(
                     onValueChange = { address = it },
                     label = { Text(if (isBangla) "বাসা ও রোড ঠিকানা" else "Street Address") },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    isError = showValidationErrors && !addressValid,
+                    supportingText = { if (showValidationErrors && !addressValid) Text(if (isBangla) "কমপক্ষে ১০ অক্ষরের ঠিকানা লিখুন" else "Enter a street address with at least 10 characters") }
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -182,7 +235,9 @@ fun CheckoutScreen(
                         onValueChange = { city = it },
                         label = { Text(if (isBangla) "শহর / জেলা" else "Town / City") },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(8.dp),
+                        isError = showValidationErrors && !cityValid,
+                        supportingText = { if (showValidationErrors && !cityValid) Text(if (isBangla) "কমপক্ষে ৩ অক্ষর লিখুন" else "Enter at least 3 characters") }
                     )
                     OutlinedTextField(
                         value = zip,
@@ -197,7 +252,7 @@ fun CheckoutScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Payment Method (bKash, Nagad, Rocket, COD)
+        // Payment Method (bKash, Nagad, COD)
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             shape = RoundedCornerShape(16.dp),
@@ -209,7 +264,7 @@ fun CheckoutScreen(
                 paymentMethods.forEachIndexed { index, method ->
                     val isSelected = paymentMethodIndex == index
                     Surface(
-                        onClick = { if (index != 2 || ShopInfo.ROCKET.isNotBlank()) paymentMethodIndex = index },
+                        onClick = { paymentMethodIndex = index },
                         color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
@@ -220,17 +275,17 @@ fun CheckoutScreen(
                             modifier = Modifier.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RadioButton(selected = isSelected, onClick = { if (index != 2 || ShopInfo.ROCKET.isNotBlank()) paymentMethodIndex = index }, enabled = index != 2 || ShopInfo.ROCKET.isNotBlank())
+                            RadioButton(selected = isSelected, onClick = { paymentMethodIndex = index })
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(text = method, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
                         }
                     }
                 }
-                if (paymentMethodIndex < 3) {
+                if (isWalletPayment) {
                     Spacer(modifier = Modifier.height(10.dp))
                     if (paymentNumber.isBlank()) {
                         Text(
-                            if (isBangla) "Rocket নম্বর এখনো সেট করা হয়নি। অন্য পেমেন্ট মাধ্যম বেছে নিন।" else "Rocket payment is not configured yet. Please choose another payment method.",
+                            if (isBangla) "পেমেন্ট গ্রহণের নম্বর সেট করা নেই।" else "Payment receiving number is not configured.",
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -255,15 +310,30 @@ fun CheckoutScreen(
                         }
                     }
                     OutlinedTextField(
+                        value = senderPhone,
+                        onValueChange = { senderPhone = it.filter(Char::isDigit).take(11) },
+                        label = { Text(if (isBangla) "যে নম্বর থেকে পেমেন্ট করেছেন" else "Payment sender mobile number") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        singleLine = true,
+                        isError = showValidationErrors && !senderPhoneValid,
+                        supportingText = { if (showValidationErrors && !senderPhoneValid) Text(if (isBangla) "সঠিক ১১ সংখ্যার বাংলাদেশি নম্বর দিন" else "Enter a valid 11-digit Bangladesh mobile number") }
+                    )
+                    OutlinedTextField(
                         value = transactionId,
                         onValueChange = { transactionId = it.take(100) },
                         label = { Text(if (isBangla) "আপনার Transaction ID (TrxID)" else "Your Transaction ID (TrxID)") },
-                        supportingText = {
-                            Text(if (isBangla) "পেমেন্ট সম্পন্ন করে TrxID লিখুন। Admin যাচাই না করা পর্যন্ত পেমেন্ট Pending থাকবে।" else "Enter the TrxID after paying. Payment remains pending until the admin verifies it.")
-                        },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(8.dp),
-                        singleLine = true
+                        singleLine = true,
+                        isError = showValidationErrors && !transactionIdValid,
+                        supportingText = {
+                            Text(if (showValidationErrors && !transactionIdValid) {
+                                if (isBangla) "৮–১৫ অক্ষরের আলফানিউমেরিক Transaction ID দিন" else "Enter an 8–15 character alphanumeric Transaction ID"
+                            } else {
+                                if (isBangla) "পেমেন্টের পর TrxID লিখুন। Admin যাচাই না করা পর্যন্ত Pending থাকবে।" else "Enter the TrxID after payment. It remains pending until admin verification."
+                            })
+                        }
                     )
                     }
                 }
@@ -274,27 +344,10 @@ fun CheckoutScreen(
 
         Button(
             onClick = {
-                val isWalletPayment = paymentMethodIndex < 3
-                if (isWalletPayment && (paymentNumber.isBlank() || transactionId.isBlank())) {
-                    // Wallet payment requires a configured receiving number and transaction ID.
-                } else {
-                    val method = when (paymentMethodIndex) {
-                        0 -> "bKash"
-                        1 -> "Nagad"
-                        2 -> "Rocket"
-                        else -> "Cash on Delivery"
-                    }
-                    onPlaceOrder(method, if (isWalletPayment) transactionId.trim() else null, mapOf(
-                        "firstName" to firstName,
-                        "lastName" to lastName,
-                        "phone" to phone,
-                        "address" to address,
-                        "city" to city,
-                        "zip" to zip
-                    ))
-                }
+                showValidationErrors = true
+                if (formValid) showConfirmDialog = true
             },
-            enabled = paymentMethodIndex == 3 || (paymentNumber.isNotBlank() && transactionId.isNotBlank()),
+            enabled = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)

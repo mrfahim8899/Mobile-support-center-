@@ -473,22 +473,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         val normalizedMethod = paymentMethod.trim()
         val isCashOnDelivery = normalizedMethod.equals("Cash on Delivery", ignoreCase = true)
-        val trxId = transactionId?.trim().orEmpty()
-        if (!isCashOnDelivery && trxId.isBlank()) {
-            return showToast(if (_isBangla.value) "পেমেন্টের Transaction ID দিন" else "Enter the payment Transaction ID")
+        val isWalletPayment = normalizedMethod.equals("bKash", ignoreCase = true) || normalizedMethod.equals("Nagad", ignoreCase = true)
+        if (!isCashOnDelivery && !isWalletPayment) {
+            return showToast(if (_isBangla.value) "এই পেমেন্ট মাধ্যমটি সক্রিয় নয়" else "This payment method is not active")
         }
-        if (!isCashOnDelivery && trxId.length > 100) {
-            return showToast(if (_isBangla.value) "Transaction ID সর্বোচ্চ ১০০ অক্ষরের হতে পারবে" else "Transaction ID must be 100 characters or fewer")
+        val trxId = transactionId?.trim().orEmpty()
+        if (isWalletPayment && !Regex("^[A-Za-z0-9]{8,15}$").matches(trxId)) {
+            return showToast(if (_isBangla.value) "সঠিক ৮–১৫ অক্ষরের Transaction ID দিন" else "Enter a valid 8–15 character alphanumeric Transaction ID")
         }
 
-        val contactName = listOf(checkoutDetails["firstName"], checkoutDetails["lastName"])
-            .mapNotNull { it?.trim()?.takeIf(String::isNotBlank) }.joinToString(" ")
+        val firstName = checkoutDetails["firstName"]?.trim().orEmpty()
+        val contactName = listOf(firstName, checkoutDetails["lastName"]?.trim().orEmpty())
+            .filter(String::isNotBlank).joinToString(" ")
         val contactPhone = checkoutDetails["phone"]?.trim().orEmpty()
+        val senderPhone = checkoutDetails["senderPhone"]?.trim().orEmpty()
         val shippingAddress = checkoutDetails["address"]?.trim().orEmpty()
         val city = checkoutDetails["city"]?.trim().orEmpty()
         val postalCode = checkoutDetails["zip"]?.trim().orEmpty()
-        if (contactName.isBlank() || contactPhone.isBlank() || shippingAddress.isBlank() || city.isBlank()) {
-            return showToast(if (_isBangla.value) "নাম, ফোন, ঠিকানা ও শহর পূরণ করুন" else "Enter your name, phone, street address and city")
+        if (firstName.length < 3 || !Regex("^01[3-9]\\d{8}$").matches(contactPhone) ||
+            shippingAddress.length < 10 || city.length < 3) {
+            return showToast(if (_isBangla.value) "নাম, বৈধ ফোন নম্বর ও সম্পূর্ণ ঠিকানা দিন" else "Enter a valid name, Bangladesh phone number and complete address")
+        }
+        if (isWalletPayment && !Regex("^01[3-9]\\d{8}$").matches(senderPhone)) {
+            return showToast(if (_isBangla.value) "পেমেন্ট পাঠানোর বৈধ নম্বর দিন" else "Enter a valid payment sender mobile number")
         }
 
         isPlacingOrder = true
@@ -511,6 +518,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "paymentMethod" to normalizedMethod,
             "paymentStatus" to paymentStatus,
             "transactionId" to if (isCashOnDelivery) "" else trxId,
+            "paymentSenderPhone" to if (isCashOnDelivery) "" else senderPhone,
             "paymentSubmittedAt" to if (isCashOnDelivery) "" else FieldValue.serverTimestamp(),
             "status" to "Pending",
             "trackingStatus" to "Order placed",
