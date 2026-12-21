@@ -158,7 +158,7 @@ export function initAppControl(auth, config, databaseId) {
     for (const [id,key] of [["storeName","name"],["storeAddress","address"],["storePhone","phone"],["storeWhatsapp","whatsapp"],["storeMaps","mapsUrl"],["storeHours","openingHours"]]) set(id, settings.store[key]);
     check("maintenanceEnabled", settings.maintenance.enabled); set("maintenanceMessage", settings.maintenance.message);
     set("appVersionName", settings.appUpdate.versionName); set("appVersionCode", settings.appUpdate.versionCode); set("appDownloadUrl", settings.appUpdate.downloadUrl); check("forceUpdate", settings.appUpdate.forceUpdate);
-    $("bannerList").innerHTML = settings.banners.map((item, i) => `<div class="glass card"><b>${esc(item.title || "Untitled Banner")}</b> · ${item.active ? "Active" : "Inactive"}<p>${esc(item.subtitle || "")}</p>${item.imageUrl ? '<img class="preview" src="' + esc(item.imageUrl) + '" alt="Banner">' : ""}<div class="toolbar"><button data-banner-edit="${i}">Edit</button><button data-banner-toggle="${i}">${item.active ? "Deactivate" : "Activate"}</button><button class="danger" data-banner-delete="${i}">Delete</button></div></div>`).join("") || '<p class="muted">No banners added.</p>';
+    $("bannerList").innerHTML = settings.banners.map((item, i) => `<div class="glass card"><b>${esc(item.title || "Untitled Banner")}</b> · ${item.active ? "Active" : "Inactive"}<p>${esc(item.subtitle || "")}</p>${item.imageUrl ? '<img class="preview" src="' + esc(item.imageUrl) + '" alt="Banner">' : ""}<div class="toolbar"><button data-banner-edit="${i}">Edit</button><label>Replace image <input type="file" accept="image/*" data-banner-image="${i}" style="max-width:190px"></label><button data-banner-toggle="${i}">${item.active ? "Deactivate" : "Activate"}</button><button class="danger" data-banner-delete="${i}">Delete</button></div></div>`).join("") || '<p class="muted">No banners added.</p>';
     $("categoryList").innerHTML = settings.categories.map((item, i) => `<div class="toolbar card"><input data-category-name="${i}" value="${esc(item.name)}" style="max-width:260px"><span class="muted">${item.active ? "Shown" : "Hidden"}</span><button data-category-save="${i}">Rename</button><button data-category-toggle="${i}">${item.active ? "Hide" : "Show"}</button><button class="danger" data-category-delete="${i}">Delete</button></div>`).join("");
     $("couponList").innerHTML = settings.coupons.map((item, i) => `<div class="toolbar card"><b>${esc(item.code)}</b><span>${item.type === "percent" ? item.value + "%" : "৳" + item.value}</span><span>${esc(item.expiry || "No expiry")}</span><span>${item.active ? "Active" : "Inactive"}</span><button data-coupon-toggle="${i}">${item.active ? "Deactivate" : "Activate"}</button><button class="danger" data-coupon-delete="${i}">Delete</button></div>`).join("") || '<p class="muted">No coupons added.</p>';
     $("reloadAppControl").onclick = load;
@@ -196,6 +196,28 @@ export function initAppControl(auth, config, databaseId) {
         const error = await save(); render(); if (error) status("Firestore save হয়নি: " + error, true);
       } catch (error) { status("Banner যোগ হয়নি: " + error.message, true); }
     };
+    $("bannerList").addEventListener("change", async (event) => {
+      const input = event.target.closest("[data-banner-image]");
+      if (!input || !input.files?.[0]) return;
+      const file = input.files[0];
+      if (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) return status("Image 5 MB-এর কম হতে হবে।", true);
+      try {
+        let imageUrl = "";
+        try {
+          const form = new FormData(); form.append("file", file); form.append("upload_preset", "msc_unsigned");
+          const response = await fetch("https://api.cloudinary.com/v1_1/dxzz341hj/image/upload", { method: "POST", body: form });
+          const data = await response.json();
+          if (!response.ok || !data.secure_url) throw new Error(data.error?.message || "Cloudinary upload failed");
+          imageUrl = data.secure_url;
+        } catch (error) {
+          if (file.size > 450 * 1024) throw new Error("Cloudinary ব্যর্থ; Base64 fallback-এর জন্য 450 KB-এর কম ছবি দিন।");
+          imageUrl = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(file); });
+        }
+        settings.banners[Number(input.dataset.bannerImage)].imageUrl = imageUrl;
+        const error = await save(); render();
+        if (error) status("ছবি পরিবর্তন হয়েছে, কিন্তু Firestore save হয়নি: " + error, true);
+      } catch (error) { status("ছবি পরিবর্তন হয়নি: " + error.message, true); }
+    });
     $("bannerList").onclick = async (event) => {
       const edit = event.target.closest("[data-banner-edit]"); const toggle = event.target.closest("[data-banner-toggle]"); const del = event.target.closest("[data-banner-delete]");
       if (edit) { const item = settings.banners[Number(edit.dataset.bannerEdit)]; const title = prompt("Banner title", item.title || ""); if (title === null) return; const subtitle = prompt("Subtitle", item.subtitle || ""); if (subtitle === null) return; const buttonText = prompt("Button text", item.buttonText || ""); if (buttonText === null) return; Object.assign(item, { title: title.trim(), subtitle: subtitle.trim(), buttonText: buttonText.trim() }); }
