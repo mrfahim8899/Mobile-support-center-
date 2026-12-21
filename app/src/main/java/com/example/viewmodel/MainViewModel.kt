@@ -319,7 +319,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         text = string(notice, "text"),
                         color = string(notice, "color", "#f59e0b")
                     ),
-                    categories = categories.ifEmpty { AppRemoteSettings().categories },
+                    categories = if (document.contains("categories")) categories else AppRemoteSettings().categories,
                     brands = brands,
                     checkout = AppCheckoutSettings(
                         bkashEnabled = bool(checkout, "bkashEnabled", true),
