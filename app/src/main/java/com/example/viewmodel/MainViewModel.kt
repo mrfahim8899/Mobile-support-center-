@@ -620,9 +620,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val normalizedMethod = paymentMethod.trim()
         val isCashOnDelivery = normalizedMethod.equals("Cash on Delivery", ignoreCase = true)
         val isWalletPayment = normalizedMethod.equals("bKash", ignoreCase = true) || normalizedMethod.equals("Nagad", ignoreCase = true)
-        if (!isCashOnDelivery && !isWalletPayment) {
-            return showToast(if (_isBangla.value) "এই পেমেন্ট মাধ্যমটি সক্রিয় নয়" else "This payment method is not active")
+        val checkoutSettings = _appSettings.value.checkout
+        val paymentEnabled = when {
+            normalizedMethod.equals("bKash", ignoreCase = true) -> checkoutSettings.bkashEnabled && checkoutSettings.bkashNumber.isNotBlank()
+            normalizedMethod.equals("Nagad", ignoreCase = true) -> checkoutSettings.nagadEnabled && checkoutSettings.nagadNumber.isNotBlank()
+            isCashOnDelivery -> checkoutSettings.codEnabled
+            else -> false
         }
+        if (!paymentEnabled) return showToast(if (_isBangla.value) "এই পেমেন্ট মাধ্যমটি বর্তমানে বন্ধ" else "This payment method is currently disabled")
         val trxId = transactionId?.trim().orEmpty()
         if (isWalletPayment && !Regex("^[A-Za-z0-9]{8,15}$").matches(trxId)) {
             return showToast(if (_isBangla.value) "সঠিক ৮–১৫ অক্ষরের Transaction ID দিন" else "Enter a valid 8–15 character alphanumeric Transaction ID")
@@ -644,9 +649,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return showToast(if (_isBangla.value) "পেমেন্ট পাঠানোর বৈধ নম্বর দিন" else "Enter a valid payment sender mobile number")
         }
 
-        isPlacingOrder = true
         val subtotal = items.sumOf { it.product.price * it.quantity }
-        val total = subtotal * (1.0 - _couponDiscount.value)
+        if (subtotal < checkoutSettings.minimumOrder) return showToast(if (_isBangla.value) "ন্যূনতম অর্ডার পরিমাণ পূরণ হয়নি" else "Minimum order amount not reached")
+        val deliveryCharge = if (city.equals("Pekua", ignoreCase = true)) checkoutSettings.pekuaDelivery else checkoutSettings.outsideDelivery
+        isPlacingOrder = true
+        val total = subtotal * (1.0 - _couponDiscount.value) + deliveryCharge
         val orderId = UUID.randomUUID().toString()
         val paymentStatus = if (isCashOnDelivery) "Unpaid - Cash on Delivery" else "Pending verification"
         val orderData = hashMapOf<String, Any>(
@@ -660,6 +667,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "postalCode" to postalCode,
             "items" to items.map { mapOf("productId" to it.product.id, "name" to it.product.name, "price" to it.product.price, "quantity" to it.quantity, "color" to it.selectedColor) },
             "subtotal" to subtotal,
+            "deliveryCharge" to deliveryCharge,
             "total" to total,
             "paymentMethod" to normalizedMethod,
             "paymentStatus" to paymentStatus,
