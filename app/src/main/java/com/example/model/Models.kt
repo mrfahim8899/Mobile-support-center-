@@ -1,5 +1,12 @@
 package com.example.model
 
+data class CustomerReview(
+    val userName: String,
+    val message: String,
+    val productName: String,
+    val createdAtMillis: Long
+)
+
 data class Product(
     val id: Int,
     val name: String,
