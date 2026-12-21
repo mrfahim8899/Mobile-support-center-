@@ -323,9 +323,6 @@ fun CheckoutScreen(
                         value = transactionId,
                         onValueChange = { transactionId = it.take(100) },
                         label = { Text(if (isBangla) "আপনার Transaction ID (TrxID)" else "Your Transaction ID (TrxID)") },
-                        supportingText = {
-                            Text(if (isBangla) "পেমেন্ট সম্পন্ন করে TrxID লিখুন। Admin যাচাই না করা পর্যন্ত পেমেন্ট Pending থাকবে।" else "Enter the TrxID after paying. Payment remains pending until the admin verifies it.")
-                        },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(8.dp),
                         singleLine = true,
