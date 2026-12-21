@@ -80,7 +80,12 @@ service cloud.firestore {
           request.resource.data.userId == userId &&
           validCustomerPaymentSubmission();
         allow read: if owner(userId) || admin();
-        allow update, delete: if admin();
+        allow update: if admin() || (
+          owner(userId) && resource.data.status == 'Pending' &&
+          request.resource.data.status == 'Cancelled' &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'trackingStatus', 'statusHistory', 'cancelledAt'])
+        );
+        allow delete: if admin();
       }
     }
 
@@ -103,7 +108,12 @@ service cloud.firestore {
         validCustomerPaymentSubmission();
       allow read: if signedIn() &&
         (resource.data.userId == request.auth.uid || admin());
-      allow update, delete: if admin();
+      allow update: if admin() || (
+        signedIn() && resource.data.userId == request.auth.uid &&
+        resource.data.status == 'Pending' && request.resource.data.status == 'Cancelled' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'trackingStatus', 'statusHistory', 'cancelledAt'])
+      );
+      allow delete: if admin();
     }
   }
 }
