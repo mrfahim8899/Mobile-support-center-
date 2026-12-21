@@ -152,9 +152,11 @@ fun MainApp(viewModel: MainViewModel) {
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(configuredUpdate.downloadUrl))) }
                 }) { Text(if (isBangla) "আপডেট করুন" else "Update now") }
             },
-            dismissButton = if (configuredUpdate.forceUpdate) null else ({
-                TextButton(onClick = { updatePromptDismissed = true }) { Text(if (isBangla) "পরে" else "Later") }
-            })
+            dismissButton = {
+                if (!configuredUpdate.forceUpdate) {
+                    TextButton(onClick = { updatePromptDismissed = true }) { Text(if (isBangla) "পরে" else "Later") }
+                }
+            }
         )
     }
     val nCtx = androidx.compose.ui.platform.LocalContext.current
