@@ -24,6 +24,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 import com.example.data.DataSource
 import com.example.viewmodel.Screen
 
@@ -74,7 +77,12 @@ fun RepairBookingScreen(
     val issueInfo = categoryCosts[currentCatPair.first] ?: Pair("General Repair", 50.0)
 
     var serviceMode by remember { mutableStateOf("Home Pickup") } // "Home Pickup" or "Store Visit"
-    var preferredDate by remember { mutableStateOf("Tomorrow, Dec 15") }
+    val dateOptions = remember {
+        (1..3).map { offset ->
+            Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, offset) }.time
+        }.map { SimpleDateFormat("EEE, MMM dd", Locale.getDefault()).format(it) }
+    }
+    var preferredDate by remember { mutableStateOf(dateOptions.first()) }
     var preferredTime by remember { mutableStateOf("10:00 AM - 12:00 PM") }
     var paymentMethod by remember { mutableStateOf("bKash") } // bKash, Nagad, Rocket, Cash Payment
 
@@ -303,7 +311,7 @@ fun RepairBookingScreen(
                 Text(text = if (isBangla) "তারিখ নির্বাচন:" else "Preferred Date:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Tomorrow, Dec 15", "Wed, Dec 16", "Thu, Dec 17").forEach { date ->
+                    dateOptions.forEach { date ->
                         FilterChip(
                             selected = preferredDate == date,
                             onClick = { preferredDate = date },
