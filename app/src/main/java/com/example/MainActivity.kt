@@ -75,6 +75,8 @@ fun MainApp(viewModel: MainViewModel) {
     val cartItems by viewModel.cartItems.collectAsStateWithLifecycle()
     val wishlistIds by viewModel.wishlistIds.collectAsStateWithLifecycle()
     val repairOrders by viewModel.repairOrders.collectAsStateWithLifecycle()
+    val isRepairUploading by viewModel.isRepairUploading.collectAsStateWithLifecycle()
+    val repairUploadError by viewModel.repairUploadError.collectAsStateWithLifecycle()
     val products by viewModel.products.collectAsStateWithLifecycle()
     val customerReviews by viewModel.customerReviews.collectAsStateWithLifecycle()
     val productReviews by viewModel.productReviews.collectAsStateWithLifecycle()
@@ -210,6 +212,8 @@ fun MainApp(viewModel: MainViewModel) {
                 )
                 is Screen.RepairBooking -> RepairBookingScreen(
                     isBangla = isBangla,
+                    isUploading = isRepairUploading,
+                    uploadError = repairUploadError,
                     onNavigate = { viewModel.navigateTo(it) },
                     onCreateRepairOrder = { brand, model, cat, issue, desc, photo, mode, address, date, time, payment, cost ->
                         viewModel.createRepairOrder(brand, model, cat, issue, desc, photo, mode, address, date, time, payment, cost)
