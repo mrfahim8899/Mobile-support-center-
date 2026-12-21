@@ -298,7 +298,7 @@ export function initAppControl(auth, config, databaseId) {
         if (!Number.isFinite(nextValue) || nextValue <= 0 || (coupon.type === "percent" && nextValue > 100)) return status("Discount value সঠিক নয়।", true);
         const expiry = prompt("Expiry date (YYYY-MM-DD, blank for no expiry)", coupon.expiry || "");
         if (expiry === null) return;
-        if (expiry && !/^\\d{4}-\\d{2}-\\d{2}$/.test(expiry)) return status("Expiry date YYYY-MM-DD ফরম্যাটে দিন।", true);
+        if (expiry && !/^\d{4}-\d{2}-\d{2}$/.test(expiry)) return status("Expiry date YYYY-MM-DD ফরম্যাটে দিন।", true);
         coupon.value = nextValue;
         coupon.expiry = expiry;
       }
