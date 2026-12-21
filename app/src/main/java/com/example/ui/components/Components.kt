@@ -255,12 +255,6 @@ fun ProductCard(
                     }
                 }
 
-                if (!product.inStock || product.stockQuantity == 0) {
-                    Surface(color = MaterialTheme.colorScheme.error, shape = RoundedCornerShape(6.dp), modifier = Modifier.padding(8.dp).align(Alignment.BottomStart)) {
-                        Text(if (isBangla) "স্টক শেষ" else "Out of Stock", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
-                    }
-                }
-
                 // Wishlist Button
                 IconButton(
                     onClick = onWishlistClick,
@@ -309,6 +303,11 @@ fun ProductCard(
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(52.dp)
                         )
+                    }
+                }
+                if (!product.inStock || product.stockQuantity == 0) {
+                    Surface(color = MaterialTheme.colorScheme.error, shape = RoundedCornerShape(6.dp), modifier = Modifier.padding(8.dp).align(Alignment.BottomStart)) {
+                        Text(if (isBangla) "স্টক শেষ" else "Out of Stock", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
                     }
                 }
             }
