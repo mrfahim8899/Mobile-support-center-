@@ -1,6 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-storage.js";
 
 const sharedConfig = await fetch("./firebase-config.json").then((response) => {
   if (!response.ok) throw new Error("Shared Firebase config could not be loaded.");
@@ -10,9 +9,27 @@ const config = sharedConfig.firebaseConfig;
 const databaseId = sharedConfig.firestoreDatabaseId;
 const app = initializeApp(config);
 const auth = getAuth(app);
-const storage = getStorage(app);
 const documentsUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(config.projectId)}/databases/${encodeURIComponent(databaseId)}/documents`;
 const $ = (id) => document.getElementById(id);
+
+const CLOUDINARY_UPLOAD_URL = "https://api.cloudinary.com/v1_1/dxzz341hj/image/upload";
+const CLOUDINARY_UPLOAD_PRESET = "msc_unsigned";
+
+async function uploadImageToCloudinary(file) {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
+  const response = await fetch(CLOUDINARY_UPLOAD_URL, { method: "POST", body: formData });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload.error?.message || `Cloudinary upload failed (HTTP ${response.status}).`);
+  }
+  if (!payload.secure_url || !payload.secure_url.startsWith("https://")) {
+    throw new Error("Cloudinary did not return a valid secure image URL.");
+  }
+  return payload.secure_url;
+}
+
 
 function msg(message, error = false) {
   const element = $("globalStatus");
@@ -419,7 +436,10 @@ function edit(product) {
 
 async function saveProduct(event) {
   event.preventDefault();
-  let uploadedImageRef = null;
+  const saveButton = $("saveProductBtn");
+  const uploadStatus = $("productUploadStatus");
+  if (saveButton) saveButton.disabled = true;
+  if (uploadStatus) uploadStatus.textContent = "";
   try {
     const oldId = $("productDocId").value;
     const id = oldId ? Number(oldId) : Math.max(0, ...state.products.map((product) => Number(product.id) || 0)) + 1;
@@ -435,16 +455,15 @@ async function saveProduct(event) {
       throw new Error("Original price must be a valid amount greater than zero.");
     }
 
-    const previousProduct = oldId ? state.products.find((product) => String(product.id) === oldId) : null;
     let imageUrl = state.imageUrl;
     const file = $("pImage").files[0];
     if (file) {
       if (!file.type.startsWith("image/") || file.size >= 5 * 1024 * 1024) {
         throw new Error("Image must be an image file under 5 MB.");
       }
-      uploadedImageRef = ref(storage, "product-images/" + id + "/" + Date.now() + "-" + file.name.replace(/[^\w.-]/g, "_"));
-      await uploadBytes(uploadedImageRef, file, { contentType: file.type });
-      imageUrl = await getDownloadURL(uploadedImageRef);
+      if (uploadStatus) uploadStatus.textContent = "Uploading image to Cloudinary…";
+      imageUrl = await uploadImageToCloudinary(file);
+      if (uploadStatus) uploadStatus.textContent = "Image uploaded. Saving product…";
     }
     const data = {
       id,
@@ -469,25 +488,13 @@ async function saveProduct(event) {
       data,
       ...(oldId ? { mustExist: true } : { createOnly: true }),
     }]);
-
-    if (file && previousProduct?.imageUrl && previousProduct.imageUrl !== imageUrl) {
-      try {
-        await deleteObject(ref(storage, previousProduct.imageUrl));
-      } catch (cleanupError) {
-        msg("Product saved, but the previous image could not be removed: " + cleanupError.message, true);
-        uploadedImageRef = null;
-        clearForm();
-        return;
-      }
-    }
-    uploadedImageRef = null;
     clearForm();
     msg("Product saved.");
   } catch (error) {
-    if (uploadedImageRef) {
-      try { await deleteObject(uploadedImageRef); } catch {}
-    }
-    msg(error.message, true);
+    msg(error.message || "Product could not be saved.", true);
+    if (uploadStatus) uploadStatus.textContent = error.message || "Image upload failed.";
+  } finally {
+    if (saveButton) saveButton.disabled = false;
   }
 }
 
@@ -592,15 +599,7 @@ $("productsTable").onclick = async (event) => {
     const product = state.products.find((item) => String(item.id) === deleteButton.dataset.del);
     try {
       await deleteDocument("products/" + deleteButton.dataset.del);
-      if (product?.imageUrl) {
-        try {
-          await deleteObject(ref(storage, product.imageUrl));
-        } catch (cleanupError) {
-          msg("Product deleted, but its image could not be removed: " + cleanupError.message, true);
-          return;
-        }
-      }
-      msg("Product and image deleted.");
+      msg("Product deleted.");
     } catch (error) {
       msg(error.message, true);
     }
