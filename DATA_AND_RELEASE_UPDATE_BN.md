@@ -16,7 +16,9 @@
 
 ## এখনো অসম্পূর্ণ / বাহ্যিক তথ্য প্রয়োজন
 - bKash/Nagad/Rocket-এর merchant gateway credentials/API এবং server-side callback/webhook ছাড়া প্রকৃত পেমেন্ট গ্রহণ/যাচাই করা যায় না। বর্তমানে এগুলো payment selection/instructions; টাকা আদায়ের integration নয়।
-- Reviews submission/storage UI/API এখনো সম্পূর্ণ হয়নি; পুরোনো ভুয়া sample review সরিয়ে empty state দেখানো হয়।
+- Product Detail থেকে লগইন করা customer review ও question জমা দিতে পারে; ডেটা `products/{productId}/reviews` এবং `products/{productId}/questions`-এ সংরক্ষিত হয়। Customer নিজে feedback তৈরি করতে পারে, Admin moderation করতে পারে।
+- Home screen-এর Customer Reviews এখন Firestore-এর বাস্তব review থেকে আসে; কোনো review না থাকলে empty state দেখায়, hardcoded sample testimonial দেখায় না।
+- Notifications screen বর্তমানে live order ও repair status-এর in-app summary দেখায়; push notification service এখনো যুক্ত নয়।
 - Payment Methods-এ shop-এর configured merchant numbers দেখানো হয়; গ্রাহকের payment token/card vault বা gateway-based saved method নেই।
 - Release keystore তৈরি/সাইনিং করা হয়নি: নিরাপদ release keystore বানাতে মালিকের নির্ধারিত password ও key custody প্রয়োজন। কোনো password/keystore বানিয়ে দেওয়া হয়নি।
 - Gradle build চালানো যায়নি, কারণ wrapper-এর Gradle 9.3.1 distribution এই পরিবেশে নেই এবং `services.gradle.org`-এ নেটওয়ার্ক DNS ব্যর্থ হয়েছে। তাই APK compile/runtime/Firebase live verification হয়নি।
