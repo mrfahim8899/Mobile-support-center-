@@ -14,6 +14,7 @@ const $ = (id) => document.getElementById(id);
 
 const CLOUDINARY_UPLOAD_URL = "https://api.cloudinary.com/v1_1/dxzz341hj/image/upload";
 const CLOUDINARY_UPLOAD_PRESET = "msc_unsigned";
+const FIRESTORE_IMAGE_DATA_URL_LIMIT = 600 * 1024;
 
 async function uploadImageToCloudinary(file) {
   const formData = new FormData();
@@ -28,6 +29,40 @@ async function uploadImageToCloudinary(file) {
     throw new Error("Cloudinary did not return a valid secure image URL.");
   }
   return payload.secure_url;
+}
+
+async function compressImageToFirestoreDataUrl(file) {
+  if (!file.type.startsWith("image/")) throw new Error("Selected file is not an image.");
+  const bitmap = await createImageBitmap(file);
+  try {
+    const maxDimension = 1280;
+    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context) throw new Error("This browser cannot compress the selected image.");
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+
+    for (const quality of [0.78, 0.68, 0.58, 0.48, 0.38]) {
+      const dataUrl = canvas.toDataURL("image/jpeg", quality);
+      if (new Blob([dataUrl]).size <= FIRESTORE_IMAGE_DATA_URL_LIMIT) return dataUrl;
+    }
+    throw new Error("Compressed image is still too large for a safe Firestore document. Choose a smaller image.");
+  } finally {
+    bitmap.close?.();
+  }
+}
+
+async function uploadProductImage(file, onFallback) {
+  try {
+    return await uploadImageToCloudinary(file);
+  } catch (cloudinaryError) {
+    onFallback?.(cloudinaryError);
+    return compressImageToFirestoreDataUrl(file);
+  }
 }
 
 
@@ -464,8 +499,14 @@ async function saveProduct(event) {
         throw new Error("Image must be an image file under 5 MB.");
       }
       if (uploadStatus) { uploadStatus.textContent = "Uploading image to Cloudinary…"; uploadStatus.dataset.loading = "true"; }
-      imageUrl = await uploadImageToCloudinary(file);
-      if (uploadStatus) uploadStatus.textContent = "Image uploaded. Saving product…";
+      let usedFirestoreFallback = false;
+      imageUrl = await uploadProductImage(file, (cloudinaryError) => {
+        usedFirestoreFallback = true;
+        if (uploadStatus) uploadStatus.textContent = `Cloudinary upload failed (${cloudinaryError.message}). Compressing image for Firestore fallback…`;
+      });
+      if (uploadStatus) uploadStatus.textContent = usedFirestoreFallback
+        ? "Cloudinary unavailable. Compressed image saved with product in Firestore."
+        : "Image uploaded to Cloudinary. Saving product…";
     }
     const data = {
       id,
