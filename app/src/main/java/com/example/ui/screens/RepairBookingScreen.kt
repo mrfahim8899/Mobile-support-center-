@@ -31,6 +31,8 @@ import com.example.viewmodel.Screen
 @Composable
 fun RepairBookingScreen(
     isBangla: Boolean,
+    isUploading: Boolean,
+    uploadError: String?,
     onNavigate: (Screen) -> Unit,
     onCreateRepairOrder: (String, String, String, String, String, String?, String, String, String, String, String, Double) -> Unit
 ) {
@@ -201,6 +203,7 @@ fun RepairBookingScreen(
                         Text(text = if (isBangla) "ক্ষতিগ্রস্ত অংশের ছবি যোগ করুন" else "Attach damage photo", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Button(
+                        enabled = !isUploading,
                         onClick = {
                             photoPickerLauncher.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -228,6 +231,10 @@ fun RepairBookingScreen(
                             Text(text = if (isBangla) "ছবি সফলভাবে সংযুক্ত হয়েছে" else "Photo attached successfully", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
+                }
+                if (!uploadError.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(text = uploadError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -371,6 +378,7 @@ fun RepairBookingScreen(
                 }
                 Spacer(modifier = Modifier.height(16.dp))
                 Button(
+                    enabled = !isUploading,
                     onClick = {
                         onCreateRepairOrder(
                             brandInput,
@@ -393,9 +401,19 @@ fun RepairBookingScreen(
                         .testTag("submit_repair_order_btn"),
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    Icon(Icons.Default.CheckCircle, contentDescription = null)
+                    if (isUploading) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.CheckCircle, contentDescription = null)
+                    }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (isBangla) "বুকিং কনফার্ম করুন" else "Confirm Booking", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(
+                        text = if (isUploading) {
+                            if (isBangla) "ছবি আপলোড / বুকিং সংরক্ষণ হচ্ছে..." else "Uploading photo / saving booking..."
+                        } else if (isBangla) "বুকিং কনফার্ম করুন" else "Confirm Booking",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
                 }
             }
         }

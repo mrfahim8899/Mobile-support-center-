@@ -13,7 +13,6 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.functions.FirebaseFunctions
-import com.google.firebase.storage.FirebaseStorage
 import com.example.data.DataSource
 import com.example.model.Article
 import com.example.model.CartItem
@@ -31,6 +30,17 @@ import java.util.UUID
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okio.BufferedSink
+import okio.source
+import org.json.JSONObject
+import java.io.IOException
 
 private val Context.settingsStore by preferencesDataStore(name = "app_settings")
 
@@ -63,7 +73,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val auth = FirebaseAuth.getInstance()
     private val db = FirebaseFirestore.getInstance(application.getString(com.example.R.string.firestore_database_id))
     private val functions = FirebaseFunctions.getInstance("asia-south1")
-    private val storage = FirebaseStorage.getInstance()
+    private val cloudinaryClient = OkHttpClient()
 
     private val _customerName = MutableStateFlow("")
     val customerName: StateFlow<String> = _customerName.asStateFlow()
@@ -172,6 +182,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _repairOrders = MutableStateFlow<List<RepairOrder>>(emptyList())
     val repairOrders: StateFlow<List<RepairOrder>> = _repairOrders.asStateFlow()
+
+    private val _isRepairUploading = MutableStateFlow(false)
+    val isRepairUploading: StateFlow<Boolean> = _isRepairUploading.asStateFlow()
+    private val _repairUploadError = MutableStateFlow<String?>(null)
+    val repairUploadError: StateFlow<String?> = _repairUploadError.asStateFlow()
 
     private val _couponDiscount = MutableStateFlow(0.0)
     val couponDiscount: StateFlow<Double> = _couponDiscount.asStateFlow()
@@ -548,6 +563,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
     }
 
+    private suspend fun uploadRepairPhotoToCloudinary(uri: Uri): String = withContext(Dispatchers.IO) {
+        val resolver = getApplication<Application>().contentResolver
+        val mimeType = resolver.getType(uri) ?: "image/jpeg"
+        val extension = mimeType.substringAfter("/", "jpg").substringBefore(";").ifBlank { "jpg" }
+        val fileBody = object : RequestBody() {
+            override fun contentType() = mimeType.toMediaTypeOrNull()
+            override fun writeTo(sink: BufferedSink) {
+                val input = resolver.openInputStream(uri)
+                    ?: throw IOException("The selected photo could not be opened.")
+                input.use { sink.writeAll(it.source()) }
+            }
+        }
+        val multipart = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("upload_preset", "msc_unsigned")
+            .addFormDataPart("file", "repair-photo.$extension", fileBody)
+            .build()
+        val request = Request.Builder()
+            .url("https://api.cloudinary.com/v1_1/dxzz341hj/image/upload")
+            .post(multipart)
+            .build()
+        cloudinaryClient.newCall(request).execute().use { response ->
+            val responseText = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val cloudinaryMessage = runCatching {
+                    JSONObject(responseText).optJSONObject("error")?.optString("message")
+                }.getOrNull()
+                throw IOException(cloudinaryMessage?.takeIf { it.isNotBlank() }
+                    ?: "Cloudinary photo upload failed (HTTP ${response.code}).")
+            }
+            val secureUrl = JSONObject(responseText).optString("secure_url")
+            if (!secureUrl.startsWith("https://")) {
+                throw IOException("Cloudinary did not return a valid secure image URL.")
+            }
+            secureUrl
+        }
+    }
+
     fun createRepairOrder(
         brand: String,
         model: String,
@@ -563,55 +616,59 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         cost: Double
     ) {
         val user = auth.currentUser ?: return showToast(if (_isBangla.value) "প্রথমে লগইন করুন" else "Please sign in first")
+        if (_isRepairUploading.value) return
         if (brand.isBlank() || model.isBlank() || description.isBlank()) {
             return showToast(if (_isBangla.value) "মোবাইলের নাম, মডেল ও সমস্যার বিবরণ পূরণ করুন" else "Enter the device name, model and problem description")
         }
+
+        _isRepairUploading.value = true
+        _repairUploadError.value = null
         val dateFormat = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
         val currentDate = dateFormat.format(Date())
         val randomId = "REP-${UUID.randomUUID().toString().take(8).uppercase(Locale.ROOT)}"
 
-        fun saveBooking(remotePhotoUrl: String?) {
-            val newOrder = RepairOrder(
-                orderId = randomId,
-                deviceBrand = brand.trim(),
-                deviceModel = model.trim(),
-                repairCategory = repairCategory,
-                issueType = issue,
-                customDescription = description.trim(),
-                photoUri = remotePhotoUrl,
-                serviceMode = serviceMode,
-                pickupAddress = pickupAddress.trim(),
-                preferredDate = date,
-                preferredTime = time,
-                paymentMethod = paymentMethod,
-                estimatedCost = cost,
-                status = "Pending",
-                dateCreated = currentDate
-            )
-            db.collection("users").document(user.uid).collection("repairOrders").document(randomId).set(newOrder.toFirestoreMap())
-                .addOnSuccessListener {
-                    _repairOrders.update { listOf(newOrder) + it }
-                    showToast(if (_isBangla.value) "রিপেয়ার বুকিং সফল! আইডি: $randomId" else "Repair booking successful! ID: $randomId")
-                    navigateTo(Screen.RepairTracking)
-                }
-                .addOnFailureListener { showToast(it.localizedMessage ?: "Repair booking failed") }
-        }
-
-        if (photoUri.isNullOrBlank()) {
-            saveBooking(null)
-        } else {
-            val uri = Uri.parse(photoUri)
-            val imageRef = storage.reference.child("repair-photos/${user.uid}/$randomId.jpg")
-            imageRef.putFile(uri)
-                .continueWithTask { task ->
-                    if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Photo upload failed"))
-                    imageRef.downloadUrl
-                }
-                .addOnSuccessListener { saveBooking(it.toString()) }
-                .addOnFailureListener {
-                    showToast(if (_isBangla.value) "ছবি আপলোড হয়নি; বুকিং ছবি ছাড়া সংরক্ষণ করা হচ্ছে" else "Photo upload failed; saving the booking without a photo.")
-                    saveBooking(null)
-                }
+        viewModelScope.launch {
+            try {
+                val remotePhotoUrl = if (photoUri.isNullOrBlank()) null
+                    else uploadRepairPhotoToCloudinary(Uri.parse(photoUri))
+                val newOrder = RepairOrder(
+                    orderId = randomId,
+                    deviceBrand = brand.trim(),
+                    deviceModel = model.trim(),
+                    repairCategory = repairCategory,
+                    issueType = issue,
+                    customDescription = description.trim(),
+                    photoUri = remotePhotoUrl,
+                    serviceMode = serviceMode,
+                    pickupAddress = pickupAddress.trim(),
+                    preferredDate = date,
+                    preferredTime = time,
+                    paymentMethod = paymentMethod,
+                    estimatedCost = cost,
+                    status = "Pending",
+                    dateCreated = currentDate
+                )
+                db.collection("users").document(user.uid).collection("repairOrders").document(randomId)
+                    .set(newOrder.toFirestoreMap())
+                    .addOnSuccessListener {
+                        _isRepairUploading.value = false
+                        _repairUploadError.value = null
+                        _repairOrders.update { listOf(newOrder) + it }
+                        showToast(if (_isBangla.value) "রিপেয়ার বুকিং সফল! আইডি: $randomId" else "Repair booking successful! ID: $randomId")
+                        navigateTo(Screen.RepairTracking)
+                    }
+                    .addOnFailureListener { error ->
+                        _isRepairUploading.value = false
+                        val message = error.localizedMessage ?: "Repair booking could not be saved."
+                        _repairUploadError.value = message
+                        showToast(message)
+                    }
+            } catch (error: Exception) {
+                _isRepairUploading.value = false
+                val message = error.localizedMessage ?: if (_isBangla.value) "ছবি আপলোড করা যায়নি। আবার চেষ্টা করুন।" else "Photo upload failed. Please try again."
+                _repairUploadError.value = message
+                showToast(message)
+            }
         }
     }
 
