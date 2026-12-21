@@ -25,7 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.DataSource
+import com.example.model.CustomerReview
 import com.example.data.ShopInfo
 import com.example.model.Product
 import com.example.ui.components.ProductCard
@@ -37,6 +37,7 @@ fun HomeScreen(
     wishlistIds: Set<Int>,
     isBangla: Boolean,
     products: List<Product>,
+    customerReviews: List<CustomerReview>,
     onNavigate: (Screen) -> Unit,
     onToggleWishlist: (Int) -> Unit,
     onSetCategory: (String) -> Unit
@@ -52,12 +53,15 @@ fun HomeScreen(
         }
     }
 
-    // Customer Review Carousel Index
-    var reviewIndex by remember { mutableStateOf(0) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(4000)
-            reviewIndex = (reviewIndex + 1) % DataSource.customerReviews.size
+    // Rotate only when real customer reviews exist.
+    var reviewIndex by remember { mutableIntStateOf(0) }
+    LaunchedEffect(customerReviews.size) {
+        reviewIndex = 0
+        if (customerReviews.size > 1) {
+            while (true) {
+                delay(4000)
+                reviewIndex = (reviewIndex + 1) % customerReviews.size
+            }
         }
     }
 
@@ -342,79 +346,90 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(28.dp))
 
-        // Animated Customer Reviews Section
+        // Customer reviews are loaded from Firestore; never show fabricated testimonials.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (isBangla) "গ্রাহকদের রিভিউ" else "Customer Reviews",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    DataSource.customerReviews.indices.forEach { idx ->
-                        Box(
-                            modifier = Modifier
-                                .size(if (idx == reviewIndex) 16.dp else 6.dp, 6.dp)
-                                .background(
-                                    color = if (idx == reviewIndex) MaterialTheme.colorScheme.primary else Color.LightGray,
-                                    shape = RoundedCornerShape(3.dp)
-                                )
-                        )
+            Text(
+                text = if (isBangla) "গ্রাহকদের রিভিউ" else "Customer Reviews",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            val review = customerReviews.getOrNull(reviewIndex)
+            if (review == null) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (isBangla) "এখনো কোনো গ্রাহক রিভিউ জমা হয়নি।" else "No customer reviews have been submitted yet.",
+                        modifier = Modifier.padding(20.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        customerReviews.indices.forEach { idx ->
+                            Box(
+                                modifier = Modifier
+                                    .size(if (idx == reviewIndex) 16.dp else 6.dp, 6.dp)
+                                    .background(
+                                        color = if (idx == reviewIndex) MaterialTheme.colorScheme.primary else Color.LightGray,
+                                        shape = RoundedCornerShape(3.dp)
+                                    )
+                            )
+                        }
                     }
                 }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            val (name, comment, rating) = DataSource.customerReviews[reviewIndex]
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                shape = RoundedCornerShape(16.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("animated_review_card")
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(text = name.take(1), color = Color.White, fontWeight = FontWeight.Bold)
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("animated_review_card")
+                ) {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(text = review.userName.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(text = review.userName, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Text(text = review.productName, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(text = name, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                Text(text = rating, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
-                            }
+                            Icon(Icons.Default.FormatQuote, contentDescription = null, tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
                         }
-                        Icon(Icons.Default.FormatQuote, contentDescription = null, tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "\"\${review.message}\"",
+                            fontSize = 13.sp,
+                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 18.sp
+                        )
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "\"$comment\"",
-                        fontSize = 13.sp,
-                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 18.sp
-                    )
                 }
             }
         }
