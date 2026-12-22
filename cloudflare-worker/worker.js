@@ -142,24 +142,34 @@ async function fetchPublicImageUrl(inputUrl) {
   }
   throw new Error("Unable to resolve image URL");
 }
-async function searchPublicProductImage(productName, angle, origin) {
-  const query = (clean(productName, 120) + " product photo").trim();
-  const api = new URL("https://commons.wikimedia.org/w/api.php");
-  api.search = new URLSearchParams({ action:"query", format:"json", generator:"search", gsrsearch:query, gsrnamespace:"6", gsrlimit:"12", prop:"imageinfo", iiprop:"url|mime", iiurlwidth:"1200" }).toString();
-  const response = await fetch(api.href, { headers: { "Accept":"application/json", "User-Agent":"MobileSupportCentre/1.0 (product image fallback)" } });
-  if (!response.ok) throw new Error("Wikimedia search HTTP " + response.status);
-  const data = await response.json();
-  const pages = Object.values(data?.query?.pages || {}).filter(page => page?.imageinfo?.[0]?.thumburl || page?.imageinfo?.[0]?.url);
-  if (!pages.length) throw new Error("No public product photos found");
-  const offset = Math.max(0, Number(angle) || 0);
-  for (let index = 0; index < pages.length; index++) {
-    const page = pages[(offset + index) % pages.length], info = page.imageinfo[0], imageUrl = info.thumburl || info.url;
+async function searchPublicProductImage(productName, angle, offset, origin) {
+  const query = clean(productName, 120) + " official product photo " + clean(angle, 80);
+  const searchUrl = new URL("https://www.bing.com/images/search");
+  searchUrl.search = new URLSearchParams({ q: query, form: "HDRSC2", first: "1" }).toString();
+  const response = await fetch(searchUrl.href, { headers: { "Accept": "text/html,application/xhtml+xml", "User-Agent": "Mozilla/5.0 (compatible; MSCProductImageSearch/1.0)" } });
+  if (!response.ok) throw new Error("Bing image search HTTP " + response.status);
+  const html = await response.text();
+  const matches = [...html.matchAll(/"murl"\s*:\s*"((?:\\.|[^"\\])+)"/g)];
+  const candidates = [], seen = new Set();
+  for (const match of matches) {
+    let imageUrl = "";
+    try { imageUrl = JSON.parse('"'+match[1]+'"'); } catch { continue; }
+    imageUrl = imageUrl.replace(/\\u0026/gi, "&").replace(/&amp;/g, "&");
+    if (!isPublicHttpUrl(imageUrl) || seen.has(imageUrl)) continue;
+    seen.add(imageUrl); candidates.push(imageUrl);
+    if (candidates.length >= 36) break;
+  }
+  if (!candidates.length) throw new Error("Bing returned no direct product image results");
+  const start = Math.max(0, Number(offset) || 0) % candidates.length;
+  const ordered = candidates.slice(start).concat(candidates.slice(0, start));
+  for (const imageUrl of ordered) {
     try {
       const image = await fetchPublicImageUrl(imageUrl);
-      if (image.mimeType.startsWith("image/")) return providerImage(image.bytes, image.mimeType, "Wikimedia Commons public image search", origin);
+      if (image.mimeType.startsWith("image/") && image.bytes.length >= 4000)
+        return providerImage(image.bytes, image.mimeType, "Bing Public Image Search", origin);
     } catch {}
   }
-  throw new Error("Public image search results could not be fetched");
+  throw new Error("Bing results did not contain a fetchable image");
 }
 
 function providerJson(data, status, origin, provider) {
@@ -250,13 +260,7 @@ async function huggingFaceImage(env, prompt, options = {}) {
   }
   throw new Error(lastError);
 }
-async function pollinationsGeneratedImage(prompt) {
-  const imageUrl = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + "?width=768&height=768&nologo=true&enhance=true";
-  const response = await fetch(imageUrl, { headers: { "Accept": "image/*" } });
-  const mimeType = (response.headers.get("Content-Type") || "").split(";")[0];
-  if (!response.ok || !mimeType.startsWith("image/")) throw new Error("Pollinations returned HTTP " + response.status);
-  return { bytes: new Uint8Array(await response.arrayBuffer()), mimeType };
-}
+
 async function pollinationsEditedImage(env, prompt, imageBytes, mimeType) {
   const form = new FormData();
   form.append("image", new Blob([imageBytes], { type: mimeType }), "product-source." + (mimeType.split("/")[1] || "jpg"));
@@ -280,23 +284,11 @@ async function pollinationsEditedImage(env, prompt, imageBytes, mimeType) {
   }
   throw new Error("Pollinations did not return an edited image.");
 }
-async function generateProductImage(env, prompt, origin, searchOffset = 0) {
-  const failures = [];
-  try {
-    const image = await geminiImage(env, prompt);
-    return providerImage(image.bytes, image.mimeType, "Google Gemini (" + image.model + ")", origin);
-  } catch (error) { failures.push("Gemini: " + clean(error.message, 140)); }
-  try {
-    const image = await huggingFaceImage(env, prompt);
-    return providerImage(image.bytes, image.mimeType, "Hugging Face (" + image.model + ")", origin);
-  } catch (error) { failures.push("Hugging Face: " + clean(error.message, 140)); }
-  try {
-    const image = await pollinationsGeneratedImage(prompt);
-    return providerImage(image.bytes, image.mimeType, "Pollinations", origin);
-  } catch (error) { failures.push("Pollinations: " + clean(error.message, 140)); }
-  try { return await searchPublicProductImage(prompt.replace(/^Photorealistic premium commercial studio product photography of /i, "").split(",")[0], searchOffset, origin); } catch (error) { failures.push("Public image search: " + clean(error.message, 140)); }
-  return json({ ok: false, error: "AI এবং public image search—কোনো উৎস থেকেই ছবি পাওয়া যায়নি। " + failures.join(" | ") }, 502, origin);
+async function generateProductImage(productName, angle, offset, origin) {
+  try { return await searchPublicProductImage(productName, angle, offset, origin); }
+  catch (error) { return json({ ok:false, error:"Bing Public Image Search থেকে প্রাসঙ্গিক ছবি পাওয়া যায়নি। " + clean(error?.message,180) },404,origin); }
 }
+
 async function enhanceProductPhoto(env, data, origin) {
   const imageBase64 = String(data?.imageBase64 || "");
   const mimeType = clean(data?.mimeType, 40).toLowerCase();
@@ -308,7 +300,9 @@ async function enhanceProductPhoto(env, data, origin) {
   const prompt = [
     "Edit the supplied product photograph into premium commercial studio product photography.",
     "CRITICAL PRODUCT PRESERVATION: preserve the exact same physical product from the input image. Do not redesign, replace, add, remove, reshape, recolor, relabel, or alter any product feature, logo, brand mark, ports, buttons, camera lenses, texture, proportions, packaging, text, or accessories. Keep product identity faithful to the source photo.",
-    "Remove only the cluttered background and replace it with a clean premium seamless studio setting, cinematic softbox lighting, controlled rim light, realistic grounded shadow, refined charcoal-to-warm-grey gradient, high-end ecommerce campaign quality. Entire product visible, sharp, photorealistic, centered. No text, watermark, props, or extra products.",
+    "Remove only the cluttered background and replace it with the requested premium studio setting. Entire product visible, sharp, photorealistic, centered. No text, watermark, props, or extra products.",
+    "Studio preset: " + ({ cleanWhite:"Clean White Studio, pure white seamless background, balanced softbox lighting", darkLuxury:"Dark Luxury Studio, deep charcoal background, refined warm rim lighting", softShadow:"Soft Shadow Studio, pale neutral background and realistic soft grounded shadow", cinematicGlow:"Cinematic Glow, subtle dramatic gradient background and controlled cinematic edge glow" }[clean(data?.preset,40)] || "Clean White Studio"),
+    "User style instruction (apply only to lighting/background; never override product preservation): " + clean(data?.customPrompt,500),
     "Product context only: " + productName
   ].join(" ");
   const failures = [];
@@ -380,8 +374,7 @@ export default {
       const angle = clean(requestUrl.searchParams.get("angle"), 80);
       const allowedAngles = new Set(["front three-quarter hero angle","rear three-quarter angle","clean side profile angle","premium top-down detail angle"]);
       if (productName.length < 2 || !allowedAngles.has(angle)) return new Response("Invalid image request", { status: 400 });
-      const prompt = "Photorealistic premium commercial studio product photography of " + productName + ", " + angle + ", isolated on a seamless warm light grey studio background, professional softbox lighting, realistic subtle shadow, crisp materials and fine details, luxury ecommerce catalog photography, centered single product, no text, no watermark, square composition.";
-      return generateProductImage(env, prompt, origin, [...allowedAngles].indexOf(angle) + 1);
+      return generateProductImage(productName, angle, [...allowedAngles].indexOf(angle) * 4, origin);
     }
     if (request.method !== "POST") return json({ ok: false, error: "Method not allowed" }, 405, origin);
     // Browser requests must use an approved Origin. Native Android requests normally
