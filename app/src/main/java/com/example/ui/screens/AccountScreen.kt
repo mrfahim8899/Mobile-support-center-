@@ -556,9 +556,10 @@ fun AccountScreen(
                 title = { Text(if (isBangla) "সংরক্ষিত পেমেন্ট পদ্ধতি" else "Saved Payment Methods") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("bKash: ${ShopInfo.BKASH} (Default)", fontWeight = FontWeight.SemiBold)
-                        Text("Nagad: ${ShopInfo.NAGAD}", fontWeight = FontWeight.SemiBold)
-                        Text(ShopInfo.PAYMENT_COD, fontWeight = FontWeight.SemiBold)
+                        if (appSettings.checkout.bkashEnabled) PaymentMethodRow("bKash", appSettings.checkout.bkashNumber, context, isBangla)
+                        if (appSettings.checkout.nagadEnabled) PaymentMethodRow("Nagad", appSettings.checkout.nagadNumber, context, isBangla)
+                        if (appSettings.checkout.codEnabled) Text(ShopInfo.PAYMENT_COD, fontWeight = FontWeight.SemiBold)
+                        if (!appSettings.checkout.bkashEnabled && !appSettings.checkout.nagadEnabled && !appSettings.checkout.codEnabled) Text(if (isBangla) "কোনো পেমেন্ট পদ্ধতি চালু নেই" else "No payment methods are currently enabled.")
                     }
                 },
                 confirmButton = { Button(onClick = { activeDialog = null }) { Text("Close") } }
@@ -570,10 +571,19 @@ fun AccountScreen(
                 title = { Text(if (isBangla) "কুপন ও ডিসকাউন্ট অফার" else "Coupons & Offers") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text("SAVE10 (10% OFF)", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                Text("Use at checkout for 10% discount on all accessories & repair orders.", fontSize = 12.sp)
+                        if (appSettings.coupons.isEmpty()) Text(if (isBangla) "বর্তমানে কোনো সক্রিয় কুপন নেই।" else "No active coupons right now.")
+                        appSettings.coupons.forEach { coupon ->
+                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(coupon.code, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text(if (coupon.type.equals("percent", true)) "${coupon.value}% OFF" else "৳${coupon.value.toInt()} OFF", fontWeight = FontWeight.SemiBold)
+                                    if (coupon.expiry.isNotBlank()) Text((if (isBangla) "মেয়াদ: " else "Expiry: ") + coupon.expiry, style = MaterialTheme.typography.bodySmall)
+                                    TextButton(onClick = {
+                                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Coupon", coupon.code))
+                                        Toast.makeText(context, if (isBangla) "কুপন কোড কপি হয়েছে" else "Coupon code copied", Toast.LENGTH_SHORT).show()
+                                    }) { Text(if (isBangla) "কোড কপি" else "Copy code") }
+                                }
                             }
                         }
                     }
