@@ -173,8 +173,8 @@ async function loadPublicProductReviews(){
   reviewCards=results.flat().map(({data,product})=>{
    const rating=Number(data.rating??data.stars??data.reviewRating??0);
    const text=data.reviewText||data.comment||data.text||data.message||data.review||"";
-   return {rating,text:String(text).trim(),name:data.customerName||data.userName||data.name||data.displayName||"যাচাইকৃত কাস্টমার",product,date:reviewDate(data.createdAt||data.timestamp||data.date)};
-  }).filter(r=>r.rating===5&&r.text).sort((a,b)=>(Date.parse(b.date)||0)-(Date.parse(a.date)||0)).slice(0,12);
+   const rawDate=data.createdAt||data.timestamp||data.date;const sortAt=rawDate?.toMillis?rawDate.toMillis():rawDate?.seconds?rawDate.seconds*1000:Date.parse(rawDate)||0;return {rating,text:String(text).trim(),name:data.customerName||data.userName||data.name||data.displayName||"যাচাইকৃত কাস্টমার",product,date:reviewDate(rawDate),sortAt};
+  }).filter(r=>r.rating===5&&r.text).sort((a,b)=>b.sortAt-a.sortAt).slice(0,12);
   renderReviewCards();
  }catch(err){root.innerHTML='<div class="empty review-empty">রিভিউ লোড করা সম্ভব হয়নি।</div>'}
 }
