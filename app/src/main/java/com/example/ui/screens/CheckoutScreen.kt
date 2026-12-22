@@ -23,6 +23,7 @@ import com.example.model.CartItem
 import com.example.viewmodel.Screen
 import com.example.data.ShopInfo
 import com.example.model.AppRemoteSettings
+import com.example.model.SavedAddress
 
 @Composable
 fun CheckoutScreen(
@@ -30,6 +31,7 @@ fun CheckoutScreen(
     couponDiscount: Double,
     isBangla: Boolean,
     settings: AppRemoteSettings = AppRemoteSettings(),
+    savedAddresses: List<SavedAddress> = emptyList(),
     onBack: () -> Unit,
     onPlaceOrder: (String, String?, Map<String, String>) -> Unit
 ) {
@@ -44,6 +46,7 @@ fun CheckoutScreen(
     var paymentMethodIndex by remember { mutableStateOf(0) } // bKash, Nagad, COD
     var showValidationErrors by remember { mutableStateOf(false) }
     var showConfirmDialog by remember { mutableStateOf(false) }
+    var savedAddressMenuExpanded by remember { mutableStateOf(false) }
 
     val subtotal = cartItems.sumOf { it.product.price * it.quantity }
     val deliveryCharge = if (city.contains("Pekua", ignoreCase = true)) settings.checkout.pekuaDelivery else settings.checkout.outsideDelivery
@@ -225,6 +228,29 @@ fun CheckoutScreen(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(text = if (isBangla) "শিপিং ঠিকানা" else "Shipping Address", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                if (savedAddresses.isNotEmpty()) {
+                    Box {
+                        TextButton(onClick = { savedAddressMenuExpanded = true }) {
+                            Icon(Icons.Outlined.LocationOn, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isBangla) "সংরক্ষিত ঠিকানা ব্যবহার করুন" else "Use a saved address")
+                        }
+                        DropdownMenu(expanded = savedAddressMenuExpanded, onDismissRequest = { savedAddressMenuExpanded = false }) {
+                            savedAddresses.forEach { saved ->
+                                DropdownMenuItem(
+                                    text = { Column { Text(saved.name, fontWeight = FontWeight.SemiBold); Text(saved.displayText(), style = MaterialTheme.typography.bodySmall) } },
+                                    onClick = {
+                                        firstName = saved.name
+                                        phone = saved.phone
+                                        address = saved.details
+                                        city = listOf(saved.thana, saved.district).filter { it.isNotBlank() }.joinToString(", ")
+                                        savedAddressMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedTextField(
                     value = address,
