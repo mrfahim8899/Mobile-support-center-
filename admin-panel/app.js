@@ -949,7 +949,7 @@ async function handleAIEnhancePhoto(file) {
   const getUrl = window.getMscTelegramWorkerUrl, baseUrl = typeof getUrl === "function" ? getUrl() : "";
   if (!baseUrl) { msg("App Control-এ Cloudflare Worker URL সেট করুন।", true); return; }
   let endpoint;
-  try { const base = new URL(baseUrl); if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash) throw Error(); endpoint = base.origin + base.pathname.replace(/\\/+$/, "") + "/ai-enhance-photo"; }
+  try { const base = new URL(baseUrl); if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash) throw Error(); endpoint = base.origin + base.pathname.replace(/\/+$/, "") + "/ai-enhance-photo"; }
   catch { msg("Worker URL সঠিক HTTPS URL নয়।", true); return; }
   const status = $("aiProductImageStatus"), button = $("aiEnhancePhotoBtn");
   button.disabled = true; status.textContent = "আসল ছবিটি AI দিয়ে স্টুডিও লুকে রূপান্তর করা হচ্ছে…";
