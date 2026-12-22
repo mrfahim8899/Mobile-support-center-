@@ -1,6 +1,6 @@
 /**
  * Mobile Support Centre — Telegram notification relay.
- * Configure BOT_TOKEN and CHAT_ID as Cloudflare Worker Secrets.
+ * Configure BOT_TOKEN, CHAT_ID, GEMINI_API_KEY and optional HF_API_KEY / POLLINATIONS_API_KEY as Worker Secrets.
  */
 const ALLOWED_ORIGINS = new Set([
   "https://mobile-service-center-admin-panel.vercel.app",
@@ -250,15 +250,15 @@ async function enhanceProductPhoto(env, data, origin) {
   const failures = [];
   try {
     const image = await geminiImage(env, prompt, imageBase64, mimeType);
-    return providerJson({ ok: true, imageBase64: bytesToBase64(image.bytes), mimeType: image.mimeType, provider: "Google Gemini (" + image.model + ")", sourcePreserved: true }, 200, origin, "Google Gemini");
+    return providerJson({ ok: true, imageBase64: bytesToBase64(image.bytes), mimeType: image.mimeType, provider: "Google Gemini (" + image.model + ")" , sourceImageUsed: true }, 200, origin, "Google Gemini");
   } catch (error) { failures.push("Gemini: " + clean(error.message, 140)); }
   try {
     const image = await huggingFaceImage(env, prompt, { imageBase64, mimeType });
-    return providerJson({ ok: true, imageBase64: bytesToBase64(image.bytes), mimeType: image.mimeType, provider: "Hugging Face (" + image.model + ")", sourcePreserved: true }, 200, origin, "Hugging Face");
+    return providerJson({ ok: true, imageBase64: bytesToBase64(image.bytes), mimeType: image.mimeType, provider: "Hugging Face (" + image.model + ")" , sourceImageUsed: true }, 200, origin, "Hugging Face");
   } catch (error) { failures.push("Hugging Face: " + clean(error.message, 140)); }
   try {
     const image = await pollinationsEditedImage(env, prompt, imageBytes, mimeType);
-    return providerJson({ ok: true, imageBase64: bytesToBase64(image.bytes), mimeType: image.mimeType, provider: "Pollinations Image Edit", sourcePreserved: true }, 200, origin, "Pollinations");
+    return providerJson({ ok: true, imageBase64: bytesToBase64(image.bytes), mimeType: image.mimeType, provider: "Pollinations Image Edit" , sourceImageUsed: true }, 200, origin, "Pollinations");
   } catch (error) { failures.push("Pollinations: " + clean(error.message, 140)); }
   return json({ ok: false, error: "আসল ছবি সম্পাদনার সব AI provider ব্যর্থ হয়েছে। " + failures.join(" | ") + (env.POLLINATIONS_API_KEY ? "" : " Pollinations image-edit API-এর জন্য ঐচ্ছিক POLLINATIONS_API_KEY প্রয়োজন হতে পারে।") }, 502, origin);
 }
