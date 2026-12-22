@@ -69,3 +69,16 @@ data class Article(
     val content: String,
     val backgroundColor: String
 )
+
+
+/** Structured customer address. Legacy string addresses remain supported separately. */
+data class SavedAddress(
+    val id: String = "",
+    val name: String = "",
+    val phone: String = "",
+    val district: String = "",
+    val thana: String = "",
+    val details: String = ""
+) {
+    fun displayText(): String = listOf(details, thana, district).filter { it.isNotBlank() }.joinToString(", ")
+}
