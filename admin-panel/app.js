@@ -473,7 +473,7 @@ function start() {
 
 function normalizeWhatsAppNumber(phone) {
   let digits = String(phone || "").replace(/\D/g, "");
-  if (!digits) return "8801789106501";
+  if (!digits) return "";
   if (digits.startsWith("00")) digits = digits.slice(2);
   if (digits.startsWith("88")) return digits;
   if (digits.startsWith("0")) return "88" + digits;
