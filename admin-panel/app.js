@@ -1269,15 +1269,17 @@ $("mobileBottomNav").onclick = (event) => {
   if (button) page(button.dataset.page);
 };
 $("aiProductAutoFillBtn").onclick = autoFillProductFromAI;
-$("googleProductImageBtn").onclick = () => {
-  const modelName = $("pName").value.trim();
-  if (!modelName) {
-    msg("Google Images-এ খুঁজতে আগে Product Model লিখুন।", true);
-    $("pName").focus();
-    return;
-  }
-  window.open("https://www.google.com/search?tbm=isch&q=" + encodeURIComponent(modelName), "_blank", "noopener,noreferrer");
-};
+$("aiProductImageGenerateBtn").onclick = generateAIProductImages;
+$("aiProductImageAddBtn").onclick = addSelectedAIProductImages;
+$("aiProductImageGrid").addEventListener("click", event => {
+  const option = event.target.closest("[data-ai-image-id]");
+  if (!option) return;
+  const id = Number(option.dataset.aiImageId);
+  state.selectedAIImageIds = state.selectedAIImageIds.includes(id)
+    ? state.selectedAIImageIds.filter(item => item !== id)
+    : [...state.selectedAIImageIds, id];
+  renderAIProductImageGallery();
+});
 $("newProductBtn").onclick = () => {
   clearForm();
   $("productForm").classList.remove("hidden");
