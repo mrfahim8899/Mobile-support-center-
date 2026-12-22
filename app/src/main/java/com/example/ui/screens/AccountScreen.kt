@@ -85,7 +85,6 @@ fun AccountScreen(
 
     var editName by remember(customerName) { mutableStateOf(customerName) }
     var editPhone by remember(customerPhone) { mutableStateOf(customerPhone) }
-    var editEmail by remember(customerEmail) { mutableStateOf(customerEmail) }
     var newAddressInput by remember { mutableStateOf("") }
     var editingAddressId by remember { mutableStateOf("") }
     var addressName by remember { mutableStateOf("") }
@@ -239,7 +238,6 @@ fun AccountScreen(
                     Text(text = customerName, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(text = customerPhone, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(text = customerEmail, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = { activeDialog = "EditProfile" }) {
                     Icon(Icons.Default.Edit, contentDescription = "Edit Profile", tint = MaterialTheme.colorScheme.primary)
@@ -348,12 +346,11 @@ fun AccountScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value = editName, onValueChange = { editName = it }, label = { Text("Full Name") })
                         OutlinedTextField(value = editPhone, onValueChange = { editPhone = it }, label = { Text("Mobile Number") })
-                        OutlinedTextField(value = editEmail, onValueChange = { editEmail = it }, label = { Text("Email Address") })
                     }
                 },
                 confirmButton = {
                     Button(onClick = {
-                        onUpdateProfile(editName, editPhone, editEmail)
+                        onUpdateProfile(editName, editPhone, customerEmail)
                         activeDialog = null
                     }) {
                         Text(if (isBangla) "সংরক্ষণ" else "Save")
