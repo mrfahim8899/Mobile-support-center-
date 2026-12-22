@@ -449,55 +449,44 @@ fun AccountScreen(
             )
         }
         "Addresses" -> {
-            AlertDialog(
-                onDismissRequest = { activeDialog = null },
-                title = { Text(if (isBangla) "সংরক্ষিত ঠিকানা" else "Saved Addresses") },
-                text = {
-                    Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        savedAddresses.forEach { legacy ->
-                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(legacy, Modifier.weight(1f), fontSize = 13.sp)
-                                    IconButton(onClick = { onRemoveAddress(legacy) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error) }
-                                }
-                            }
-                        }
-                        savedAddressItems.forEach { item ->
-                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(item.name, fontWeight = FontWeight.Bold)
-                                        Text(item.phone, style = MaterialTheme.typography.bodySmall)
-                                        Text(item.displayText(), fontSize = 13.sp)
+            FeatureModalBottomSheet(title = if (isBangla) "সংরক্ষিত ঠিকানা" else "Saved Addresses", onDismiss = { activeDialog = null }) {
+                Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        savedAddresses.forEach { legacy ->
+                                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(legacy, Modifier.weight(1f), fontSize = 13.sp)
+                                                    IconButton(onClick = { onRemoveAddress(legacy) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error) }
+                                                }
+                                            }
+                                        }
+                                        savedAddressItems.forEach { item ->
+                                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                    Column(Modifier.weight(1f)) {
+                                                        Text(item.name, fontWeight = FontWeight.Bold)
+                                                        Text(item.phone, style = MaterialTheme.typography.bodySmall)
+                                                        Text(item.displayText(), fontSize = 13.sp)
+                                                    }
+                                                    IconButton(onClick = {
+                                                        editingAddressId = item.id
+                                                        addressName = item.name
+                                                        addressPhone = item.phone
+                                                        addressDistrict = item.district
+                                                        addressThana = item.thana
+                                                        addressDetails = item.details
+                                                    }) { Icon(Icons.Default.Edit, contentDescription = "Edit") }
+                                                    IconButton(onClick = { onRemoveStructuredAddress(item.id) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error) }
+                                                }
+                                            }
+                                        }
+                                        Text(if (editingAddressId.isBlank()) (if (isBangla) "নতুন ঠিকানা" else "New address") else (if (isBangla) "ঠিকানা সম্পাদনা" else "Edit address"), fontWeight = FontWeight.Bold)
+                                        OutlinedTextField(addressName, { addressName = it }, label = { Text(if (isBangla) "নাম" else "Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                        OutlinedTextField(addressPhone, { addressPhone = it }, label = { Text(if (isBangla) "ফোন" else "Phone") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                        OutlinedTextField(addressDistrict, { addressDistrict = it }, label = { Text(if (isBangla) "জেলা" else "District") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                        OutlinedTextField(addressThana, { addressThana = it }, label = { Text(if (isBangla) "থানা" else "Thana") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                        OutlinedTextField(addressDetails, { addressDetails = it }, label = { Text(if (isBangla) "বিস্তারিত ঠিকানা" else "Detailed address") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
                                     }
-                                    IconButton(onClick = {
-                                        editingAddressId = item.id
-                                        addressName = item.name
-                                        addressPhone = item.phone
-                                        addressDistrict = item.district
-                                        addressThana = item.thana
-                                        addressDetails = item.details
-                                    }) { Icon(Icons.Default.Edit, contentDescription = "Edit") }
-                                    IconButton(onClick = { onRemoveStructuredAddress(item.id) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error) }
-                                }
-                            }
-                        }
-                        Text(if (editingAddressId.isBlank()) (if (isBangla) "নতুন ঠিকানা" else "New address") else (if (isBangla) "ঠিকানা সম্পাদনা" else "Edit address"), fontWeight = FontWeight.Bold)
-                        OutlinedTextField(addressName, { addressName = it }, label = { Text(if (isBangla) "নাম" else "Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        OutlinedTextField(addressPhone, { addressPhone = it }, label = { Text(if (isBangla) "ফোন" else "Phone") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        OutlinedTextField(addressDistrict, { addressDistrict = it }, label = { Text(if (isBangla) "জেলা" else "District") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        OutlinedTextField(addressThana, { addressThana = it }, label = { Text(if (isBangla) "থানা" else "Thana") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        OutlinedTextField(addressDetails, { addressDetails = it }, label = { Text(if (isBangla) "বিস্তারিত ঠিকানা" else "Detailed address") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-                    }
-                },
-                confirmButton = {
-                    Button(onClick = {
-                        onSaveStructuredAddress(SavedAddress(editingAddressId, addressName.trim(), addressPhone.trim(), addressDistrict.trim(), addressThana.trim(), addressDetails.trim()))
-                        editingAddressId = ""; addressName = ""; addressPhone = ""; addressDistrict = ""; addressThana = ""; addressDetails = ""
-                    }) { Text(if (isBangla) "সংরক্ষণ" else "Save address") }
-                },
-                dismissButton = { TextButton(onClick = { activeDialog = null }) { Text(if (isBangla) "বন্ধ" else "Close") } }
-            )
+            }
         }
         "Wishlist" -> {
             AlertDialog(
@@ -525,100 +514,80 @@ fun AccountScreen(
             )
         }
         "Reviews" -> {
-            AlertDialog(
-                onDismissRequest = { activeDialog = null },
-                title = { Text(if (isBangla) "আমার রিভিউ ও রেটিং" else "My Reviews & Ratings") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (myReviews.isEmpty()) {
-                            Text(if (isBangla) "আপনার কোনো রিভিউ পাওয়া যায়নি। পণ্যের বিস্তারিত পেজ থেকে রিভিউ জমা দিতে পারবেন।" else "No reviews found. You can submit a review from a product detail page.", fontSize = 13.sp)
-                        } else {
-                            myReviews.forEach { review ->
-                                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text(review["productName"].toString(), fontWeight = FontWeight.Bold)
-                                        val stars = (review["rating"] as? Number)?.toInt()?.coerceIn(1, 5) ?: 5
-                                        Text("★".repeat(stars) + "☆".repeat(5 - stars), color = MaterialTheme.colorScheme.tertiary, fontSize = 16.sp)
-                                        Text(review["message"].toString(), fontSize = 13.sp)
-                                        Text(review["createdAt"].toString(), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FeatureModalBottomSheet(title = if (isBangla) "আমার রিভিউ ও রেটিং" else "My Reviews & Ratings", onDismiss = { activeDialog = null }) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (myReviews.isEmpty()) {
+                                            Text(if (isBangla) "আপনার কোনো রিভিউ পাওয়া যায়নি। পণ্যের বিস্তারিত পেজ থেকে রিভিউ জমা দিতে পারবেন।" else "No reviews found. You can submit a review from a product detail page.", fontSize = 13.sp)
+                                        } else {
+                                            myReviews.forEach { review ->
+                                                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                        Text(review["productName"].toString(), fontWeight = FontWeight.Bold)
+                                                        val stars = (review["rating"] as? Number)?.toInt()?.coerceIn(1, 5) ?: 5
+                                                        Text("★".repeat(stars) + "☆".repeat(5 - stars), color = MaterialTheme.colorScheme.tertiary, fontSize = 16.sp)
+                                                        Text(review["message"].toString(), fontSize = 13.sp)
+                                                        Text(review["createdAt"].toString(), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = { Button(onClick = { activeDialog = null }) { Text("Close") } }
-            )
+            }
         }
         "Payment" -> {
-            AlertDialog(
-                onDismissRequest = { activeDialog = null },
-                title = { Text(if (isBangla) "সংরক্ষিত পেমেন্ট পদ্ধতি" else "Saved Payment Methods") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (appSettings.checkout.bkashEnabled) PaymentMethodRow("bKash", appSettings.checkout.bkashNumber, context, isBangla)
-                        if (appSettings.checkout.nagadEnabled) PaymentMethodRow("Nagad", appSettings.checkout.nagadNumber, context, isBangla)
-                        if (appSettings.checkout.codEnabled) Text(ShopInfo.PAYMENT_COD, fontWeight = FontWeight.SemiBold)
-                        if (!appSettings.checkout.bkashEnabled && !appSettings.checkout.nagadEnabled && !appSettings.checkout.codEnabled) Text(if (isBangla) "কোনো পেমেন্ট পদ্ধতি চালু নেই" else "No payment methods are currently enabled.")
-                    }
-                },
-                confirmButton = { Button(onClick = { activeDialog = null }) { Text("Close") } }
-            )
+            FeatureModalBottomSheet(title = if (isBangla) "সংরক্ষিত পেমেন্ট পদ্ধতি" else "Saved Payment Methods", onDismiss = { activeDialog = null }) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (appSettings.checkout.bkashEnabled) PaymentMethodRow("bKash", appSettings.checkout.bkashNumber, context, isBangla)
+                                        if (appSettings.checkout.nagadEnabled) PaymentMethodRow("Nagad", appSettings.checkout.nagadNumber, context, isBangla)
+                                        if (appSettings.checkout.codEnabled) Text(ShopInfo.PAYMENT_COD, fontWeight = FontWeight.SemiBold)
+                                        if (!appSettings.checkout.bkashEnabled && !appSettings.checkout.nagadEnabled && !appSettings.checkout.codEnabled) Text(if (isBangla) "কোনো পেমেন্ট পদ্ধতি চালু নেই" else "No payment methods are currently enabled.")
+                                    }
+            }
         }
         "Coupons" -> {
-            AlertDialog(
-                onDismissRequest = { activeDialog = null },
-                title = { Text(if (isBangla) "কুপন ও ডিসকাউন্ট অফার" else "Coupons & Offers") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (appSettings.coupons.isEmpty()) Text(if (isBangla) "বর্তমানে কোনো সক্রিয় কুপন নেই।" else "No active coupons right now.")
-                        appSettings.coupons.forEach { coupon ->
-                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(coupon.code, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                    Text(if (coupon.type.equals("percent", true)) "${coupon.value}% OFF" else "৳${coupon.value.toInt()} OFF", fontWeight = FontWeight.SemiBold)
-                                    if (coupon.expiry.isNotBlank()) Text((if (isBangla) "মেয়াদ: " else "Expiry: ") + coupon.expiry, style = MaterialTheme.typography.bodySmall)
-                                    TextButton(onClick = {
-                                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Coupon", coupon.code))
-                                        Toast.makeText(context, if (isBangla) "কুপন কোড কপি হয়েছে" else "Coupon code copied", Toast.LENGTH_SHORT).show()
-                                    }) { Text(if (isBangla) "কোড কপি" else "Copy code") }
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = { Button(onClick = { activeDialog = null }) { Text("Close") } }
-            )
+            FeatureModalBottomSheet(title = if (isBangla) "কুপন ও ডিসকাউন্ট অফার" else "Coupons & Offers", onDismiss = { activeDialog = null }) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (appSettings.coupons.isEmpty()) Text(if (isBangla) "বর্তমানে কোনো সক্রিয় কুপন নেই।" else "No active coupons right now.")
+                                        appSettings.coupons.forEach { coupon ->
+                                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    Text(coupon.code, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                                    Text(if (coupon.type.equals("percent", true)) "${coupon.value}% OFF" else "৳${coupon.value.toInt()} OFF", fontWeight = FontWeight.SemiBold)
+                                                    if (coupon.expiry.isNotBlank()) Text((if (isBangla) "মেয়াদ: " else "Expiry: ") + coupon.expiry, style = MaterialTheme.typography.bodySmall)
+                                                    TextButton(onClick = {
+                                                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Coupon", coupon.code))
+                                                        Toast.makeText(context, if (isBangla) "কুপন কোড কপি হয়েছে" else "Coupon code copied", Toast.LENGTH_SHORT).show()
+                                                    }) { Text(if (isBangla) "কোড কপি" else "Copy code") }
+                                                }
+                                            }
+                                        }
+                                    }
+            }
         }
         "Notifications" -> {
-            AlertDialog(
-                onDismissRequest = { activeDialog = null },
-                title = { Text(if (isBangla) "নোটিফিকেশন ও অ্যালার্ট" else "Notifications") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (orderHistory.isEmpty() && repairOrders.isEmpty()) {
-                            Text(if (isBangla) "এখনো কোনো অর্ডার বা রিপেয়ার নোটিফিকেশন নেই।" else "No order or repair notifications yet.")
-                        }
-                        orderHistory.forEach { order ->
-                            Text(
-                                "📦 #" + order["orderId"].toString() + " • " +
-                                    (if (isBangla) "অর্ডার: " else "Order: ") + order["status"].toString() + " • " +
-                                    (if (isBangla) "পেমেন্ট: " else "Payment: ") + (order["paymentStatus"] ?: "—").toString(),
-                                fontSize = 13.sp
-                            )
-                        }
-                        repairOrders.forEach { repair ->
-                            Text(
-                                "🔧 #" + repair.orderId + " • " +
-                                    (if (isBangla) "রিপেয়ার: " else "Repair: ") + repair.status,
-                                fontSize = 13.sp
-                            )
-                        }
-                    }
-                },
-                confirmButton = { Button(onClick = { activeDialog = null }) { Text("Close") } }
-            )
+            FeatureModalBottomSheet(title = if (isBangla) "নোটিফিকেশন ও অ্যালার্ট" else "Notifications", onDismiss = { activeDialog = null }) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (orderHistory.isEmpty() && repairOrders.isEmpty()) {
+                                            Text(if (isBangla) "এখনো কোনো অর্ডার বা রিপেয়ার নোটিফিকেশন নেই।" else "No order or repair notifications yet.")
+                                        }
+                                        orderHistory.forEach { order ->
+                                            Text(
+                                                "📦 #" + order["orderId"].toString() + " • " +
+                                                    (if (isBangla) "অর্ডার: " else "Order: ") + order["status"].toString() + " • " +
+                                                    (if (isBangla) "পেমেন্ট: " else "Payment: ") + (order["paymentStatus"] ?: "—").toString(),
+                                                fontSize = 13.sp
+                                            )
+                                        }
+                                        repairOrders.forEach { repair ->
+                                            Text(
+                                                "🔧 #" + repair.orderId + " • " +
+                                                    (if (isBangla) "রিপেয়ার: " else "Repair: ") + repair.status,
+                                                fontSize = 13.sp
+                                            )
+                                        }
+                                    }
+            }
         }
         "Security" -> {
             var oldPass by remember { mutableStateOf("") }
@@ -722,6 +691,32 @@ fun AccountScreen(
     }
 }
 
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FeatureModalBottomSheet(
+    title: String,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle() }
+    ) {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 20.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            content()
+            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Close") }
+        }
+    }
+}
 
 @Composable
 private fun PaymentMethodRow(method: String, number: String, context: android.content.Context, isBangla: Boolean) {
