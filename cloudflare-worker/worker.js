@@ -89,7 +89,7 @@ async function generateProductDetails(env, modelName, origin) {
       ? Object.fromEntries(Object.entries(product.specifications).slice(0, 30).map(([key, value]) => [clean(key, 80), clean(value, 500)]).filter(([key, value]) => key && value))
       : {};
     const suggestedPriceBDT = Number(product.suggestedPriceBDT);
-    const containsBengali = value => /[\\u0980-\\u09FF]/.test(String(value ?? ""));
+    const containsBengali = value => /[\u0980-\u09FF]/.test(String(value ?? ""));
     const hasBengaliProductCopy = containsBengali(description) || Object.entries(specifications).some(([key, value]) => containsBengali(key) || containsBengali(value));
     if (hasBengaliProductCopy) return json({ ok: false, error: "Gemini returned Bengali text. Retry to generate the description and specifications in English." }, 502, origin);
     if (!name || !brand || !model || !category || !type || !description || !Object.keys(specifications).length || !Number.isFinite(suggestedPriceBDT) || suggestedPriceBDT < 0) {
