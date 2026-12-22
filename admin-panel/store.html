@@ -223,7 +223,13 @@ function showOrderReceipt(order,id){
  openModal("orderReceiptModal");
 }
 $("copyReceiptId").onclick=async()=>{try{await navigator.clipboard.writeText(lastReceiptId);$("copyReceiptId").textContent="কপি হয়েছে ✓";setTimeout(()=>$("copyReceiptId").textContent="Order ID কপি করুন",1600)}catch{$("copyReceiptId").textContent=lastReceiptId}};
-$("shareReceiptWhatsApp").onclick=()=>window.open("https://wa.me/?text="+encodeURIComponent(lastReceiptText),"_blank","noopener,noreferrer");
+function getReceiptWhatsAppNumber(){
+ const configured=settings.store?.whatsappNumber||settings.store?.whatsapp||settings.whatsappNumber||"01789106501";
+ let digits=String(configured).replace(/\\D/g,"");
+ if(/^01[3-9]\\d{8}$/.test(digits))digits="88"+digits;
+ return /^8801[3-9]\\d{8}$/.test(digits)?digits:"8801789106501";
+}
+$("shareReceiptWhatsApp").onclick=()=>window.open("https://wa.me/"+getReceiptWhatsAppNumber()+"?text="+encodeURIComponent(lastReceiptText),"_blank","noopener,noreferrer");
 
 let myOrdersUnsub=null,myOrdersCache=[];
 function orderDate(value){
