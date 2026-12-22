@@ -26,6 +26,7 @@ import com.example.model.AppCoupon
 import com.example.model.AppStoreInfo
 import com.example.model.AppMaintenance
 import com.example.model.AppUpdate
+import com.example.model.SavedAddress
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -87,6 +88,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _savedAddresses = MutableStateFlow<List<String>>(emptyList())
     val savedAddresses: StateFlow<List<String>> = _savedAddresses.asStateFlow()
+    private val _savedAddressItems = MutableStateFlow<List<SavedAddress>>(emptyList())
+    val savedAddressItems: StateFlow<List<SavedAddress>> = _savedAddressItems.asStateFlow()
 
     private val _currentScreen = MutableStateFlow<Screen>(
         if (auth.currentUser != null && auth.currentUser!!.isEmailVerified) Screen.Home else Screen.SignIn
@@ -146,6 +149,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     } else showToast(error.localizedMessage ?: "Address save failed")
                 }
         }
+    }
+
+    fun saveStructuredAddress(address: SavedAddress) {
+        val user = auth.currentUser ?: return showToast(if (_isBangla.value) "প্রথমে লগইন করুন" else "Please sign in first")
+        if (address.name.isBlank() || address.phone.isBlank() || address.district.isBlank() ||
+            address.thana.isBlank() || address.details.isBlank()) {
+            showToast(if (_isBangla.value) "সব ঠিকানার তথ্য পূরণ করুন" else "Complete all address fields")
+            return
+        }
+        val item = address.copy(id = address.id.ifBlank { UUID.randomUUID().toString() })
+        val updated = (_savedAddressItems.value.filterNot { it.id == item.id } + item)
+        db.collection("users").document(user.uid)
+            .set(mapOf("savedAddresses" to updated.map { mapOf(
+                "id" to it.id, "name" to it.name, "phone" to it.phone,
+                "district" to it.district, "thana" to it.thana, "details" to it.details
+            ) }), com.google.firebase.firestore.SetOptions.merge())
+            .addOnSuccessListener {
+                _savedAddressItems.value = updated
+                showToast(if (_isBangla.value) "ঠিকানা সংরক্ষিত হয়েছে" else "Address saved")
+            }.addOnFailureListener { showToast(it.localizedMessage ?: "Address save failed") }
+    }
+
+    fun removeStructuredAddress(id: String) {
+        val user = auth.currentUser ?: return
+        val updated = _savedAddressItems.value.filterNot { it.id == id }
+        db.collection("users").document(user.uid)
+            .set(mapOf("savedAddresses" to updated.map { mapOf(
+                "id" to it.id, "name" to it.name, "phone" to it.phone,
+                "district" to it.district, "thana" to it.thana, "details" to it.details
+            ) }), com.google.firebase.firestore.SetOptions.merge())
+            .addOnSuccessListener { _savedAddressItems.value = updated }
+            .addOnFailureListener { showToast(it.localizedMessage ?: "Address could not be removed") }
     }
 
     private val _rememberedEmail = MutableStateFlow("")
@@ -448,6 +483,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _productReviews.value = snapshot?.documents?.mapNotNull { doc ->
                     val message = doc.getString("message") ?: return@mapNotNull null
                     mapOf("message" to message, "userName" to (doc.getString("userName") ?: "Customer"),
+                        "rating" to ((doc.getLong("rating") ?: doc.getDouble("rating")?.toLong())?.toInt()?.coerceIn(1, 5) ?: 5),
                         "createdAt" to (doc.getTimestamp("createdAt")?.toDate()?.toString() ?: ""))
                 } ?: emptyList()
             }
@@ -466,7 +502,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
     }
 
-    fun submitProductFeedback(productId: Int, type: String, message: String) {
+    fun submitProductFeedback(productId: Int, type: String, message: String, rating: Int = 5) {
         val user = auth.currentUser
             ?: return showToast(if (_isBangla.value) "প্রথমে লগইন করুন" else "Please sign in first")
         val collection = when (type) {
@@ -482,6 +518,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "userName" to (user.displayName ?: user.email?.substringBefore("@") ?: "Customer"),
             "userEmail" to (user.email ?: ""),
             "message" to cleanMessage,
+            "rating" to if (type == "review") rating.coerceIn(1, 5) else 0,
             "createdAt" to FieldValue.serverTimestamp()
         )
         db.collection("products").document(productId.toString()).collection(collection).add(payload)
@@ -1145,6 +1182,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _repairOrders.value = emptyList()
         db.collection("users").document(uid).get().addOnSuccessListener { doc ->
             _savedAddresses.value = (doc.get("addresses") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+            _savedAddressItems.value = (doc.get("savedAddresses") as? List<*>)?.mapNotNull { raw ->
+                val item = raw as? Map<*, *> ?: return@mapNotNull null
+                SavedAddress(
+                    id = item["id"] as? String ?: "",
+                    name = item["name"] as? String ?: "",
+                    phone = item["phone"] as? String ?: "",
+                    district = item["district"] as? String ?: "",
+                    thana = item["thana"] as? String ?: "",
+                    details = item["details"] as? String ?: ""
+                )
+            } ?: emptyList()
             _wishlistIds.value = (doc.get("wishlistIds") as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }?.toSet() ?: emptySet()
         }
         loadCartItems(uid)
@@ -1220,6 +1268,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 "productId" to product.id,
                                 "productName" to product.name,
                                 "message" to (document.getString("message") ?: ""),
+                                "rating" to ((document.getLong("rating") ?: (document.getDouble("rating")?.toLong()))?.toInt()?.coerceIn(1, 5) ?: 5),
                                 "createdAt" to (document.getTimestamp("createdAt")?.toDate()?.toString() ?: "")
                             )
                         )
