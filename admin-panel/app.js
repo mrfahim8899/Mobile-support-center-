@@ -1331,7 +1331,9 @@ function setImagePreviewZoom(value) {
   $("imageZoomLabel").textContent = Math.round(imagePreviewZoom * 100) + "%";
 }
 function openImagePreview(source, altText = "Image preview") {
-  if (!source || typeof source !== "string" || !/^data:image\\//i.test(source) && !/^https?:\\/\\//i.test(source) && !source.startsWith("/")) return;
+  if (!source || typeof source !== "string") return;
+  const normalizedSource = source.toLowerCase();
+  if (!normalizedSource.startsWith("data:image/") && !normalizedSource.startsWith("http://") && !normalizedSource.startsWith("https://") && !source.startsWith("/")) return;
   const modal = $("imagePreviewModal");
   $("imagePreviewTarget").src = source;
   $("imagePreviewTarget").alt = altText || "Image preview";
