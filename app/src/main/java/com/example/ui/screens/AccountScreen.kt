@@ -723,6 +723,23 @@ fun AccountScreen(
 }
 
 
+@Composable
+private fun PaymentMethodRow(method: String, number: String, context: android.content.Context, isBangla: Boolean) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(method, fontWeight = FontWeight.SemiBold)
+                Text(number.ifBlank { "—" }, style = MaterialTheme.typography.bodySmall)
+            }
+            if (number.isNotBlank()) TextButton(onClick = {
+                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText(method, number))
+                Toast.makeText(context, if (isBangla) "নম্বর কপি হয়েছে" else "Number copied", Toast.LENGTH_SHORT).show()
+            }) { Text(if (isBangla) "কপি" else "Copy number") }
+        }
+    }
+}
+
 private fun decodeProfilePhoto(context: android.content.Context, uri: Uri): Bitmap {
     val decoded = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         val source = ImageDecoder.createSource(context.contentResolver, uri)
