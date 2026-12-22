@@ -286,6 +286,7 @@ fun MainApp(viewModel: MainViewModel) {
                     couponDiscount = couponDiscount,
                     isBangla = isBangla,
                     settings = appSettings,
+                    savedAddresses = viewModel.savedAddressItems.collectAsStateWithLifecycle().value,
                     onBack = { viewModel.goBack() },
                     onPlaceOrder = { payment, transactionId, details -> viewModel.placeOrder(payment, transactionId, details) }
                 )
