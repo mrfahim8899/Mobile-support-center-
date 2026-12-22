@@ -5,7 +5,7 @@ const DEFAULTS = {
   brands: [],
   checkout: { bkashEnabled: true, bkashAccountType: "personal", bkashNumber: "01789106501", nagadEnabled: true, nagadNumber: "01847663254", codEnabled: true, pekuaDelivery: 0, outsideDelivery: 0, minimumOrder: 0 },
   coupons: [],
-  store: { name: "Mobile Support Centre", address: "Pekua New Market, Cox's Bazar", phone: "01789106501", whatsapp: "01789106501", mapsUrl: "https://www.google.com/maps/search/?api=1&query=Pekua+New+Market+Cox%27s+Bazar", openingHours: "সকাল ৯টা – রাত ১০টা" },
+  store: { name: "Mobile Support Centre", address: "S.D Arfa Center, Alhaj Kabir Ahmed Chowdhury Bazar, Pekua Pourashava, Pekua, Cox's Bazar, 1st Floor, Shop #39", email: "mobilesupportcenter00@gmail.com", phone: "01789106501", whatsapp: "01789106501", mapsUrl: "https://www.google.com/maps/search/?api=1&query=S.D+Arfa+Center+Alhaj+Kabir+Ahmed+Chowdhury+Bazar+Pekua+Cox%27s+Bazar", openingHours: "সকাল ৯টা – রাত ১০টা" },
   maintenance: { enabled: false, message: "মেইনটেন্যান্স চলছে, কিছুক্ষণ পর চেষ্টা করুন" },
   appUpdate: { versionName: "", versionCode: 0, downloadUrl: "", forceUpdate: false },
 };
