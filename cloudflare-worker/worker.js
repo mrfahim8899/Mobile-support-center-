@@ -51,14 +51,21 @@ async function generateProductDetails(env, modelName, origin) {
     "Product model supplied by the admin: " + modelName
   ].join("\n");
   try {
-    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(env.GEMINI_API_KEY), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0.2, maxOutputTokens: 1800 }
-      })
+    const requestBody = JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: { responseMimeType: "application/json", temperature: 0.2, maxOutputTokens: 1800 }
     });
+    const models = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"];
+    let response;
+    for (const model of models) {
+      response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(env.GEMINI_API_KEY), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: requestBody
+      });
+      // Retry with the compatibility model only when the primary model is not found.
+      if (response.status !== 404) break;
+    }
     const result = await response.json();
     if (!response.ok) {
       const apiMessage = clean(result?.error?.message, 300);
