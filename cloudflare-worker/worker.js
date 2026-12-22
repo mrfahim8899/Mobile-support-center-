@@ -99,6 +99,69 @@ async function generateProductDetails(env, modelName, origin) {
 
 
 
+function corsHeaders(origin, methods = "GET, POST, OPTIONS") {
+  const headers = new Headers({ "Access-Control-Allow-Methods": methods, "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "86400", "Vary": "Origin" });
+  if (ALLOWED_ORIGINS.has(origin)) headers.set("Access-Control-Allow-Origin", origin);
+  return headers;
+}
+function isPublicHttpUrl(value) {
+  let url; try { url = new URL(value); } catch { return false; }
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return false;
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host === "0.0.0.0" || host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) return false;
+  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) { const [a,b] = ipv4.slice(1).map(Number); if (ipv4.slice(1).some(part => Number(part) > 255) || a === 10 || a === 127 || a === 0 || a === 169 && b === 254 || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168 || a >= 224) return false; }
+  return true;
+}
+async function fetchPublicImageUrl(inputUrl) {
+  let target = new URL(inputUrl);
+  for (let redirects = 0; redirects <= 4; redirects++) {
+    if (!isPublicHttpUrl(target.href)) throw new Error("Private or unsupported URL blocked");
+    const response = await fetch(target.href, { redirect: "manual", headers: { "User-Agent": "Mozilla/5.0 (compatible; MSCImageProxy/1.0)", "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8" } });
+    if ([301,302,303,307,308].includes(response.status)) {
+      const location = response.headers.get("Location"); if (!location || redirects === 4) throw new Error("Too many redirects");
+      target = new URL(location, target); continue;
+    }
+    if (!response.ok) throw new Error("Source returned HTTP " + response.status);
+    const type = (response.headers.get("Content-Type") || "").split(";")[0].toLowerCase();
+    if (type.startsWith("image/")) {
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (!bytes.length || bytes.length > 8 * 1024 * 1024) throw new Error("Image is empty or exceeds 8 MB");
+      return { bytes, mimeType: type };
+    }
+    if (!type.includes("html")) throw new Error("URL did not return an image or HTML page");
+    const html = await response.text();
+    const tags = html.match(/<meta\b[^>]*(?:property|name)\s*=\s*["'](?:og:image|twitter:image)["'][^>]*>/gi) || [];
+    let imageUrl = "";
+    for (const tag of tags) {
+      const content = tag.match(/content\s*=\s*["']([^"']+)["']/i) || tag.match(/content\s*=\s*([^\s>]+)/i);
+      if (content?.[1]) { imageUrl = new URL(content[1].replace(/&amp;/g, "&"), target).href; break; }
+    }
+    if (!imageUrl) throw new Error("Webpage has no og:image or twitter:image metadata");
+    target = new URL(imageUrl);
+  }
+  throw new Error("Unable to resolve image URL");
+}
+async function searchPublicProductImage(productName, angle, origin) {
+  const query = (clean(productName, 120) + " product photo").trim();
+  const api = new URL("https://commons.wikimedia.org/w/api.php");
+  api.search = new URLSearchParams({ action:"query", format:"json", generator:"search", gsrsearch:query, gsrnamespace:"6", gsrlimit:"12", prop:"imageinfo", iiprop:"url|mime", iiurlwidth:"1200" }).toString();
+  const response = await fetch(api.href, { headers: { "Accept":"application/json", "User-Agent":"MobileSupportCentre/1.0 (product image fallback)" } });
+  if (!response.ok) throw new Error("Wikimedia search HTTP " + response.status);
+  const data = await response.json();
+  const pages = Object.values(data?.query?.pages || {}).filter(page => page?.imageinfo?.[0]?.thumburl || page?.imageinfo?.[0]?.url);
+  if (!pages.length) throw new Error("No public product photos found");
+  const offset = Math.max(0, Number(angle) || 0);
+  for (let index = 0; index < pages.length; index++) {
+    const page = pages[(offset + index) % pages.length], info = page.imageinfo[0], imageUrl = info.thumburl || info.url;
+    try {
+      const image = await fetchPublicImageUrl(imageUrl);
+      if (image.mimeType.startsWith("image/")) return providerImage(image.bytes, image.mimeType, "Wikimedia Commons public image search", origin);
+    } catch {}
+  }
+  throw new Error("Public image search results could not be fetched");
+}
+
 function providerJson(data, status, origin, provider) {
   const response = json(data, status, origin);
   const headers = new Headers(response.headers);
@@ -231,7 +294,8 @@ async function generateProductImage(env, prompt, origin) {
     const image = await pollinationsGeneratedImage(prompt);
     return providerImage(image.bytes, image.mimeType, "Pollinations", origin);
   } catch (error) { failures.push("Pollinations: " + clean(error.message, 140)); }
-  return json({ ok: false, error: "সব AI image provider ব্যর্থ হয়েছে। " + failures.join(" | ") }, 502, origin);
+  try { return await searchPublicProductImage(prompt.replace(/^Photorealistic premium commercial studio product photography of /i, "").split(",")[0], 1, origin); } catch (error) { failures.push("Public image search: " + clean(error.message, 140)); }
+  return json({ ok: false, error: "AI এবং public image search—কোনো উৎস থেকেই ছবি পাওয়া যায়নি। " + failures.join(" | ") }, 502, origin);
 }
 async function enhanceProductPhoto(env, data, origin) {
   const imageBase64 = String(data?.imageBase64 || "");
@@ -295,7 +359,7 @@ export default {
       if (!ALLOWED_ORIGINS.has(origin)) return json({ ok: false, error: "Origin not allowed" }, 403, origin);
       return new Response(null, { status: 204, headers: {
         "Access-Control-Allow-Origin": origin,
-        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type",
         "Access-Control-Max-Age": "86400",
         "Vary": "Origin",
@@ -305,6 +369,12 @@ export default {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return json({ ok: false, error: "Origin not allowed" }, 403, origin);
     const requestUrl = new URL(request.url);
     const routePath = requestUrl.pathname.replace(/\/+$/, "");
+    if (request.method === "GET" && routePath.endsWith("/proxy-image")) {
+      const sourceUrl = requestUrl.searchParams.get("url") || "";
+      if (!sourceUrl || sourceUrl.length > 2048 || !isPublicHttpUrl(sourceUrl)) return json({ ok:false, error:"A valid public HTTP(S) image or webpage URL is required." }, 400, origin);
+      try { const image = await fetchPublicImageUrl(sourceUrl); const headers = corsHeaders(origin); headers.set("Content-Type", image.mimeType); headers.set("Cache-Control", "public, max-age=300"); headers.set("X-Content-Type-Options", "nosniff"); return new Response(image.bytes, { status:200, headers }); }
+      catch (error) { return json({ ok:false, error:clean(error.message, 180) || "Image proxy failed." }, 502, origin); }
+    }
     if (request.method === "GET" && routePath.endsWith("/ai-product-image")) {
       const productName = clean(requestUrl.searchParams.get("name"), 120);
       const angle = clean(requestUrl.searchParams.get("angle"), 80);
