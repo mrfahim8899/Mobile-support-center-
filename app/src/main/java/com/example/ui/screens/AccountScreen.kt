@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.Product
 import com.example.model.RepairOrder
+import com.example.model.SavedAddress
+import com.example.model.AppRemoteSettings
 import com.example.viewmodel.Screen
 import com.example.data.ShopInfo
 
@@ -62,12 +64,16 @@ fun AccountScreen(
     customerPhone: String,
     customerEmail: String,
     savedAddresses: List<String>,
+    savedAddressItems: List<SavedAddress>,
+    appSettings: AppRemoteSettings,
     isBangla: Boolean,
     onNavigate: (Screen) -> Unit,
     onToggleWishlist: (Int) -> Unit,
     onUpdateProfile: (String, String, String) -> Unit,
     onAddAddress: (String) -> Unit,
     onRemoveAddress: (String) -> Unit,
+    onSaveStructuredAddress: (SavedAddress) -> Unit,
+    onRemoveStructuredAddress: (String) -> Unit,
     onCancelOrder: (String) -> Unit,
     onAddToCart: (Product) -> Unit,
     onSignOut: () -> Unit
@@ -512,6 +518,8 @@ fun AccountScreen(
                                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(review["productName"].toString(), fontWeight = FontWeight.Bold)
+                                        val stars = (review["rating"] as? Number)?.toInt()?.coerceIn(1, 5) ?: 5
+                                        Text("★".repeat(stars) + "☆".repeat(5 - stars), color = MaterialTheme.colorScheme.tertiary, fontSize = 16.sp)
                                         Text(review["message"].toString(), fontSize = 13.sp)
                                         Text(review["createdAt"].toString(), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
