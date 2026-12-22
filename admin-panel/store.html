@@ -117,12 +117,20 @@ footer{color:#7b8798;border-color:#e5eaf1}
 .receipt-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}.receipt-actions .btn{width:100%}
 .orders-search{display:grid;grid-template-columns:1fr auto;gap:8px;margin:12px 0}
 .order-history-list{display:grid;gap:10px;margin-top:12px}
-.order-history-card{border:1px solid var(--line);border-radius:15px;padding:13px;background:#0d1a2a}
-.order-history-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-.order-history-id{font-weight:850;color:#75dcb0;overflow-wrap:anywhere}
-.order-history-status{font-size:12px;font-weight:800;padding:5px 9px;border-radius:99px;background:#203d35;color:#8cf0c2}
-.order-history-meta{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px;font-size:13px;color:var(--muted)}
-.order-history-products{font-size:13px;margin:9px 0 0;padding-left:18px}
+#myOrdersModal .sheet{background:#fff;color:#1e293b}
+#myOrdersModal .sheet h2,#myOrdersModal .sheet p,#myOrdersModal .sheet label,
+#myOrdersModal .sheet .muted,#myOrdersModal .sheet #myOrdersResult{color:#1e293b}
+#myOrdersModal .sheet #myOrdersResult{background:#f8fafc;border:1px solid #cbd5e1}
+#myOrdersModal .order-history-card{border:1px solid #cbd5e1;border-radius:15px;padding:13px;background:#fff;color:#1e293b;box-shadow:0 2px 8px #0f172a0a}
+#myOrdersModal .order-history-card *{color:#1e293b}
+#myOrdersModal .order-history-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+#myOrdersModal .order-history-id{font-weight:850;color:#1e293b;overflow-wrap:anywhere}
+#myOrdersModal .order-history-status{font-size:12px;font-weight:800;padding:5px 9px;border-radius:99px;background:#dcfce7;color:#166534}
+#myOrdersModal .order-history-meta{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px;font-size:13px;color:#475569}
+#myOrdersModal .order-history-products{font-size:13px;margin:9px 0 0;padding-left:18px;color:#1e293b}
+#myOrdersModal .sheet .field{background:#fff;color:#1e293b;border-color:#cbd5e1}
+#myOrdersModal .sheet .btn{color:#1e293b}
+#myOrdersModal .sheet .btn.primary{color:#231508}
 @media(max-width:460px){.receipt-actions{grid-template-columns:1fr}.receipt-row{font-size:12px}}
 </style>
 </head>
@@ -242,15 +250,27 @@ function normalizedOrderStatus(order){
  if(raw.includes("verif")||raw.includes("confirm")||raw.includes("approved")||raw.includes("processing"))return "Verified";
  return "Pending";
 }
+function normalizeOrderPhone(value){
+ const digits=String(value??"").replace(/\D/g,"");
+ return digits.length>=11?digits.slice(-11):digits;
+}
+function orderPhoneValues(order){
+ return [order.customerPhone,order.phone,order.customer?.phone,order.shippingAddress?.phone]
+  .filter(value=>value!==undefined&&value!==null&&String(value).trim()!=="");
+}
 function renderMyOrders(){
  const root=$("myOrdersResult");if(!root)return;
  const query=$("myOrdersQuery").value.trim();
- const digits=query.replace(/\D/g,"");
+ const requested=query.toUpperCase().replace(/\s+/g,"");
+ const requestedPhone=normalizeOrderPhone(query);
+ const isPhoneQuery=/[0-9]/.test(query)&&requestedPhone.length===11;
  const filtered=myOrdersCache.filter(order=>{
   if(!query)return true;
-  const id=String(order.orderId||order.id||"").toUpperCase();
-  const requested=query.toUpperCase();
-  return id===requested||displayOrderId(id)===requested||(digits&&String(order.customerPhone||order.phone||"").replace(/\D/g,"")===digits);
+  const ids=[order.orderId,order.id,order.orderID,order.order_id]
+   .filter(Boolean).map(value=>String(value).trim().toUpperCase());
+  const idMatch=ids.some(id=>id===requested||displayOrderId(id).toUpperCase()===requested);
+  const phoneMatch=isPhoneQuery&&orderPhoneValues(order).some(value=>normalizeOrderPhone(value)===requestedPhone);
+  return idMatch||phoneMatch;
  }).sort((a,b)=>{
   const time=x=>x.createdAt?.toMillis?x.createdAt.toMillis():x.createdAt?.seconds?x.createdAt.seconds*1000:Date.parse(x.createdAt)||0;
   return time(b)-time(a);
