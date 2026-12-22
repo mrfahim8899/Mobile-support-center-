@@ -8,6 +8,7 @@ const DEFAULTS = {
   store: { name: "Mobile Support Centre", address: "S.D Arfa Center, Alhaj Kabir Ahmed Chowdhury Bazar, Pekua Pourashava, Pekua, Cox's Bazar, 1st Floor, Shop #39", email: "mobilesupportcenter00@gmail.com", phone: "01789106501", whatsapp: "01789106501", mapsUrl: "https://www.google.com/maps/search/?api=1&query=S.D+Arfa+Center+Alhaj+Kabir+Ahmed+Chowdhury+Bazar+Pekua+Cox%27s+Bazar", openingHours: "সকাল ৯টা – রাত ১০টা" },
   maintenance: { enabled: false, message: "মেইনটেন্যান্স চলছে, কিছুক্ষণ পর চেষ্টা করুন" },
   appUpdate: { versionName: "", versionCode: 0, downloadUrl: "", forceUpdate: false },
+  notifications: { telegramWorkerUrl: "" },
 };
 const $ = (id) => document.getElementById(id);
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
@@ -150,6 +151,7 @@ export function initAppControl(auth, config, databaseId) {
       <section class="glass card"><h3>৯. App Version & Update</h3>
         <div class="form-grid"><div><label>Version Name</label><input id="appVersionName" placeholder="যেমন 1.2.0"></div><div><label>Version Code</label><input id="appVersionCode" type="number" min="0" step="1"></div><div class="full"><label>APK Download URL</label><input id="appDownloadUrl" type="url" placeholder="https://..."></div></div><label><input id="forceUpdate" type="checkbox" style="width:auto"> Force update required</label>
       </section>
+      <section class="glass card"><h3>১০. Telegram Order & Repair Alerts</h3><p class="muted">Cloudflare Worker-এর HTTPS URL দিন। Bot Token ও Chat ID এখানে দেবেন না—সেগুলো Cloudflare-এর Secret হিসেবে থাকবে।</p><label for="telegramWorkerUrl">Cloudflare Worker URL</label><input id="telegramWorkerUrl" type="url" maxlength="2048" placeholder="https://your-worker.your-subdomain.workers.dev"></section>
       <div class="toolbar" style="margin:16px 0"><button id="saveAppControl" class="primary">Save All App Settings</button></div><div id="appControlStatus" class="status" role="status" aria-live="polite"></div>`;
     const set = (id, value) => { const el = $(id); if (el) el.value = value ?? ""; };
     const check = (id, value) => { const el = $(id); if (el) el.checked = Boolean(value); };
@@ -161,6 +163,7 @@ export function initAppControl(auth, config, databaseId) {
     for (const [id,key] of [["storeName","name"],["storeAddress","address"],["storePhone","phone"],["storeWhatsapp","whatsapp"],["storeMaps","mapsUrl"],["storeHours","openingHours"]]) set(id, settings.store[key]);
     check("maintenanceEnabled", settings.maintenance.enabled); set("maintenanceMessage", settings.maintenance.message);
     set("appVersionName", settings.appUpdate.versionName); set("appVersionCode", settings.appUpdate.versionCode); set("appDownloadUrl", settings.appUpdate.downloadUrl); check("forceUpdate", settings.appUpdate.forceUpdate);
+    set("telegramWorkerUrl", settings.notifications?.telegramWorkerUrl || "");
     $("bannerList").innerHTML = settings.banners.map((item, i) => `<div class="glass card"><b>${esc(item.title || "Untitled Banner")}</b> · ${item.active ? "Active" : "Inactive"}<p>${esc(item.subtitle || "")}</p>${item.imageUrl ? '<img class="preview" src="' + esc(item.imageUrl) + '" alt="Banner">' : ""}<div class="toolbar"><button data-banner-edit="${i}">Edit</button><label>Replace image <input type="file" accept="image/*" data-banner-image="${i}" style="max-width:190px"></label><button data-banner-toggle="${i}">${item.active ? "Deactivate" : "Activate"}</button><button class="danger" data-banner-delete="${i}">Delete</button></div></div>`).join("") || '<p class="muted">No banners added.</p>';
     $("categoryList").innerHTML = settings.categories.map((item, i) => `<div class="toolbar card"><input data-category-name="${i}" value="${esc(item.name)}" style="max-width:260px"><span class="muted">${item.active ? "Shown" : "Hidden"}</span><button data-category-save="${i}">Rename</button><button data-category-toggle="${i}">${item.active ? "Hide" : "Show"}</button><button class="danger" data-category-delete="${i}">Delete</button></div>`).join("");
     $("brandList").innerHTML = settings.brands.map((item, i) => `<div class="toolbar card"><input data-brand-name="${i}" value="${esc(item.name)}" maxlength="60" style="max-width:260px"><span class="muted">${item.active ? "Shown" : "Hidden"}</span><button data-brand-save="${i}">Rename</button><button data-brand-toggle="${i}">${item.active ? "Hide" : "Show"}</button><button class="danger" data-brand-delete="${i}">Delete</button></div>`).join("") || '<p class="muted">No brands added.</p>';
@@ -176,6 +179,13 @@ export function initAppControl(auth, config, databaseId) {
       if (!Number.isSafeInteger(versionCode) || versionCode < 0) return status("Version Code সঠিক সংখ্যা হতে হবে।", true);
       settings.appUpdate = { versionName: $("appVersionName").value.trim(), versionCode, downloadUrl: $("appDownloadUrl").value.trim(), forceUpdate: $("forceUpdate").checked };
       if (settings.appUpdate.downloadUrl && !/^https:\/\//i.test(settings.appUpdate.downloadUrl)) return status("APK URL অবশ্যই https:// দিয়ে শুরু হতে হবে।", true);
+      const workerUrl = $("telegramWorkerUrl").value.trim();
+      if (workerUrl) {
+        let parsedWorkerUrl;
+        try { parsedWorkerUrl = new URL(workerUrl); } catch { return status("Cloudflare Worker URL সঠিক নয়।", true); }
+        if (parsedWorkerUrl.protocol !== "https:" || parsedWorkerUrl.username || parsedWorkerUrl.password || parsedWorkerUrl.search || parsedWorkerUrl.hash) return status("Worker URL অবশ্যই নিরাপদ HTTPS URL হতে হবে; query বা credential দেওয়া যাবে না।", true);
+      }
+      settings.notifications = { ...(settings.notifications || {}), telegramWorkerUrl: workerUrl };
       const error = await save();
       if (error) status("Save হয়নি: " + error + "। Firestore Rules-এ app_config admin read/write অনুমতি প্রয়োজন।", true);
     };
