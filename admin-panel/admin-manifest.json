@@ -5,7 +5,7 @@
   "description": "Mobile Support Centre browser-based administration panel",
   "lang": "en",
   "start_url": "./index.html",
-  "scope": "./",
+  "scope": "./index.html",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#0b1220",
