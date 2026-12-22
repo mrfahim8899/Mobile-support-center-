@@ -1,0 +1,21 @@
+{
+  "id": "./index.html",
+  "name": "MSC Admin Panel",
+  "short_name": "MSC Admin",
+  "description": "Mobile Support Centre browser-based administration panel",
+  "lang": "en",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "icons": [
+    {
+      "src": "./logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
