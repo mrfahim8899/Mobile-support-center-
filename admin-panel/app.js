@@ -105,8 +105,6 @@ const state = {
   generatedAIImages: [],
   selectedAIImageIds: [],
   enhancedProductPhoto: null,
-  studioSourceFile: null,
-  studioPresetPreviews: [],
   lang: localStorage.getItem("msc-lang") || "en",
   theme: localStorage.getItem("msc-theme") || "dark",
 };
@@ -975,102 +973,35 @@ function addSelectedAIProductImages() {
   window.showAdminToast?.("AI ছবি Product Image তালিকায় যুক্ত হয়েছে। Save করলে কমপ্রেস ও আপলোড হবে।","success");
 }
 
-async function createCanvasStudioPhoto(file, preset = "cleanWhite", isPreview = false) {
-  const source = await createImageBitmap(file);
-  const maxSide = isPreview ? 520 : 1500, scale = Math.min(1, maxSide / Math.max(source.width, source.height));
-  const width = Math.max(1, Math.round(source.width * scale)), height = Math.max(1, Math.round(source.height * scale));
-  const photo = document.createElement("canvas"); photo.width = width; photo.height = height;
-  const photoCtx = photo.getContext("2d", { willReadFrequently: true });
-  const presetFilters = { cleanWhite:"brightness(1.08) contrast(1.12) saturate(1.04)", darkLuxury:"brightness(.9) contrast(1.22) saturate(.92)", softShadow:"brightness(1.08) contrast(1.08) saturate(1.02)", cinematicGlow:"brightness(1.12) contrast(1.2) saturate(1.12)" };
-  photoCtx.filter = presetFilters[preset] || presetFilters.cleanWhite;
-  photoCtx.drawImage(source, 0, 0, width, height); photoCtx.filter = "none"; source.close?.();
-  // Lightweight 3x3 unsharp mask for clearer product edges.
-  const frame = photoCtx.getImageData(0, 0, width, height), src = frame.data, output = new Uint8ClampedArray(src);
-  for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
-    const p = (y * width + x) * 4;
-    for (let c = 0; c < 3; c++) {
-      const sum = src[p - width * 4 + c] + src[p + width * 4 + c] + src[p - 4 + c] + src[p + 4 + c];
-      output[p + c] = Math.max(0, Math.min(255, src[p + c] * 1.35 - sum * 0.0875));
-    }
-  }
-  frame.data.set(output); photoCtx.putImageData(frame, 0, 0);
-  const canvas = document.createElement("canvas"); canvas.width = 1200; canvas.height = 1200;
-  const ctx = canvas.getContext("2d");
-  const backgrounds={cleanWhite:["#ffffff","#f1f5f9","#e2e8f0"],darkLuxury:["#111318","#252936","#090b10"],softShadow:["#f8fafc","#e8edf3","#dbe3ec"],cinematicGlow:["#182338","#4b5269","#111827"]};
-  const colors=backgrounds[preset]||backgrounds.cleanWhite; const bg=ctx.createLinearGradient(0,0,1200,1200); bg.addColorStop(0,colors[0]); bg.addColorStop(.55,colors[1]); bg.addColorStop(1,colors[2]); ctx.fillStyle=bg; ctx.fillRect(0,0,1200,1200);
-  const halo=ctx.createRadialGradient(600,500,80,600,560,700); halo.addColorStop(0,preset==="cinematicGlow"?"#f4d58a66":"#ffffffaa"); halo.addColorStop(1,"#ffffff00"); ctx.fillStyle=halo; ctx.fillRect(0,0,1200,1200);
-  const cardX = 70, cardY = 70, cardW = 1060, cardH = 1060;
-  ctx.shadowColor = preset==="darkLuxury"?"rgba(0,0,0,.65)":"rgba(15,23,42,.25)"; ctx.shadowBlur=preset==="softShadow"?56:42; ctx.shadowOffsetY=preset==="softShadow"?32:24;
-  ctx.fillStyle = preset==="darkLuxury"?"rgba(255,255,255,.07)":"rgba(255,255,255,.72)"; ctx.beginPath(); ctx.roundRect(cardX, cardY, cardW, cardH, 42); ctx.fill();
-  ctx.shadowColor = "transparent"; ctx.save(); ctx.beginPath(); ctx.roundRect(cardX + 24, cardY + 24, cardW - 48, cardH - 48, 30); ctx.clip();
-  const fit = Math.min((cardW - 110) / width, (cardH - 110) / height), drawW = width * fit, drawH = height * fit;
-  const dx = (1200 - drawW) / 2, dy = (1200 - drawH) / 2;
-  ctx.shadowColor = "rgba(15,23,42,.32)"; ctx.shadowBlur = 34; ctx.shadowOffsetY = 22;
-  ctx.drawImage(photo, dx, dy, drawW, drawH); ctx.restore();
-  const blob = await new Promise((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(Error("Canvas studio image export failed")), "image/jpeg", .92));
-  return { blob, provider: "HTML5 Canvas " + ({cleanWhite:"Clean White Studio",darkLuxury:"Dark Luxury Studio",softShadow:"Soft Shadow Studio",cinematicGlow:"Cinematic Glow"}[preset] || "Studio") + " preset" };
-}
-function showEnhancedStudioPhoto(blob, provider, originalFile) {
+function showEnhancedStudioPhoto(file) {
   if (state.enhancedProductPhoto?.previewUrl) URL.revokeObjectURL(state.enhancedProductPhoto.previewUrl);
-  state.enhancedProductPhoto = { file: new File([blob], "studio-enhanced-product.jpg", { type: "image/jpeg" }), previewUrl: URL.createObjectURL(blob), provider };
+  state.enhancedProductPhoto = { file, previewUrl: URL.createObjectURL(file), provider: "Original photo" };
   const status = $("aiProductImageStatus");
   status.classList.remove("ai-gallery-error");
-  status.innerHTML = '<div class="ai-enhanced-preview"><img src="' + esc(state.enhancedProductPhoto.previewUrl) + '" alt="Studio-enhanced original product photo"><small class="ai-image-provider">Enhancement: ' + esc(provider) + '</small><div class="toolbar"><button type="button" id="aiEnhanceRetryBtn">🔄 Retry (আবার তৈরি করুন)</button><button type="button" id="aiEnhanceAddBtn" class="primary">✅ স্টুডিও ছবিটি Product Image-এ যুক্ত করুন</button></div></div>';
-  $("aiEnhanceRetryBtn").onclick = () => handleAIEnhancePhoto(originalFile);
+  status.innerHTML = '<div class="ai-enhanced-preview"><img src="' + esc(state.enhancedProductPhoto.previewUrl) + '" alt="Selected original product photo"><small class="ai-image-provider">Original selected photo</small><div class="toolbar"><button type="button" id="aiEnhanceAddBtn" class="primary">✅ আসল ছবিটি Product Image-এ যুক্ত করুন</button></div></div>';
   $("aiEnhanceAddBtn").onclick = () => {
     const remaining = Math.max(0, 4 - state.productImages.length - state.selectedProductFiles.length);
     if (!remaining) { msg("সর্বোচ্চ ৪টি ছবি রাখা যাবে।", true); return; }
     if (state.selectedProductFiles.includes(state.enhancedProductPhoto.file)) return;
-    state.selectedProductFiles.push(state.enhancedProductPhoto.file); renderProductImagePreviews();
+    state.selectedProductFiles.push(state.enhancedProductPhoto.file);
+    renderProductImagePreviews();
     $("aiEnhanceAddBtn").disabled = true;
-    status.textContent = "স্টুডিও ছবিটি Product Image তালিকায় যুক্ত হয়েছে। Save করলে কমপ্রেস ও সংরক্ষিত হবে।";
-    window.showAdminToast?.("AI Studio ছবি Product Image-এ যুক্ত হয়েছে।", "success");
+    status.textContent = "আসল ছবিটি Product Image তালিকায় যুক্ত হয়েছে। Save করলে কমপ্রেস ও সংরক্ষিত হবে।";
+    window.showAdminToast?.("আসল ছবি Product Image-এ যুক্ত হয়েছে।", "success");
   };
 }
-async function renderStudioPresetPreviews(file) {
-  state.studioSourceFile=file; state.studioPresetPreviews.forEach(item=>URL.revokeObjectURL(item.url)); state.studioPresetPreviews=[];
-  const panel=$("aiStudioPresetPanel"),grid=$("aiStudioPresetGrid"),status=$("aiProductImageStatus"); panel.classList.remove("hidden"); grid.innerHTML="";
-  const presets=[["cleanWhite","Clean White Studio"],["darkLuxury","Dark Luxury Studio"],["softShadow","Soft Shadow Studio"],["cinematicGlow","Cinematic Glow"]];
-  status.textContent="চারটি স্টুডিও প্রিসেটের প্রিভিউ তৈরি হচ্ছে…";
-  for(const [id,label] of presets){const result=await createCanvasStudioPhoto(file,id,true),url=URL.createObjectURL(result.blob);state.studioPresetPreviews.push({id,label,url});grid.insertAdjacentHTML("beforeend",'<button type="button" class="ai-studio-preset" data-studio-preset="'+id+'" aria-pressed="false"><img src="'+esc(url)+'" alt="'+esc(label)+' preview"><span>'+esc(label)+'</span></button>');}
-  status.textContent="একটি প্রিসেট নির্বাচন করুন। চাইলে উপরের Prompt Box-এ নির্দেশনা লিখুন।";
-}
-async function handleAIEnhancePhoto(file, preset = "cleanWhite") {
+function handleOriginalProductPhoto(file, input) {
   if (!file) return;
-  $("aiEnhanceCameraInput").value = ""; $("aiEnhanceGalleryInput").value = "";
-  if (!file.type.startsWith("image/") || file.size > 12 * 1024 * 1024) { msg("সর্বোচ্চ ১২ MB-এর একটি ছবি নির্বাচন করুন।", true); return; }
-  const getUrl = window.getMscTelegramWorkerUrl, baseUrl = typeof getUrl === "function" ? getUrl() : "";
-  const status = $("aiProductImageStatus"), button = $("aiEnhancePhotoBtn");
-  button.disabled = true; status.classList.remove("ai-gallery-error"); status.textContent = "আসল ছবিটি AI দিয়ে স্টুডিও লুকে রূপান্তর করা হচ্ছে…";
-  try {
-    let aiError = "Worker URL পাওয়া যায়নি।";
-    if (baseUrl) {
-      try {
-        const base = new URL(baseUrl);
-        if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash) throw Error("Worker URL সঠিক HTTPS URL নয়।");
-        const endpoint = base.origin + base.pathname.replace(/\/+$/, "") + "/ai-enhance-photo";
-        const bitmap = await createImageBitmap(file);
-        const scale = Math.min(1, 1500 / Math.max(bitmap.width, bitmap.height));
-        const canvas = document.createElement("canvas"); canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-        canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close?.();
-        const dataUrl = canvas.toDataURL("image/jpeg", 0.82), imageData = dataUrl.slice(dataUrl.indexOf(",") + 1);
-        const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ imageBase64: imageData, mimeType: "image/jpeg", productName: $("pName").value.trim(), preset, customPrompt: $("aiStudioPrompt")?.value.trim() || "" }) });
-        const result = await response.json().catch(() => null);
-        if (!response.ok || result?.ok !== true || !result.imageBase64) throw Error(result?.error || "AI Enhance HTTP " + response.status);
-        const bytes = Uint8Array.from(atob(result.imageBase64), char => char.charCodeAt(0));
-        const blob = new Blob([bytes], { type: result.mimeType || "image/png" });
-        if (!blob.type.startsWith("image/") || !blob.size) throw Error("AI থেকে বৈধ ছবি পাওয়া যায়নি।");
-        showEnhancedStudioPhoto(blob, result.provider || response.headers.get("X-AI-Provider") || "AI image edit", file);
-        return;
-      } catch (error) { aiError = error?.message || "AI edit unavailable"; }
-    }
-    status.textContent = "AI edit অনুপলব্ধ (" + aiError + ") — এখন HTML5 Canvas Studio Filter চালু হচ্ছে…";
-    const local = await createCanvasStudioPhoto(file,preset);
-    showEnhancedStudioPhoto(local.blob, local.provider, file);
-  } catch (error) {
-    status.textContent = "Studio filter-ও চালানো যায়নি: " + (error.message || "অজানা সমস্যা");
-    status.classList.add("ai-gallery-error");
-  } finally { button.disabled = false; }
+  if (input) input.value = "";
+  if (!file.type.startsWith("image/") || file.size > 12 * 1024 * 1024) {
+    msg("সর্বোচ্চ ১২ MB-এর একটি ছবি নির্বাচন করুন।", true);
+    return;
+  }
+  const remaining = Math.max(0, 4 - state.productImages.length - state.selectedProductFiles.length);
+  if (!remaining) { msg("সর্বোচ্চ ৪টি ছবি রাখা যাবে।", true); return; }
+  $("aiProductImageGallery").classList.remove("hidden");
+  showEnhancedStudioPhoto(file);
+  $("aiProductImageStatus").setAttribute("role", "status");
 }
 function clearForm() {
   $("productForm").reset();
@@ -1081,8 +1012,6 @@ function clearForm() {
   clearGeneratedAIImages(true);
   if (state.enhancedProductPhoto?.previewUrl) URL.revokeObjectURL(state.enhancedProductPhoto.previewUrl);
   state.enhancedProductPhoto = null;
-  state.studioPresetPreviews.forEach(item=>URL.revokeObjectURL(item.url)); state.studioPresetPreviews=[]; state.studioSourceFile=null;
-  $("aiStudioPresetPanel")?.classList.add("hidden"); $("aiStudioPresetGrid")?.replaceChildren(); $("aiStudioPrompt").value="";
   $("pImage").value = "";
   $("imageHint").textContent = "";
   $("productImagePreviews").innerHTML = "";
@@ -1511,9 +1440,8 @@ $("aiEnhancePhotoBtn").onclick = () => {
 };
 $("aiEnhanceCameraOpenBtn").onclick = () => $("aiEnhanceCameraInput").click();
 $("aiEnhanceGalleryOpenBtn").onclick = () => $("aiEnhanceGalleryInput").click();
-$("aiEnhanceCameraInput").addEventListener("change", event => {const file=event.target.files?.[0];if(file){event.target.value="";renderStudioPresetPreviews(file).catch(error=>{$("aiProductImageStatus").textContent=error.message||"Preview তৈরি হয়নি";$("aiProductImageStatus").classList.add("ai-gallery-error");});}});
-$("aiEnhanceGalleryInput").addEventListener("change", event => {const file=event.target.files?.[0];if(file){event.target.value="";renderStudioPresetPreviews(file).catch(error=>{$("aiProductImageStatus").textContent=error.message||"Preview তৈরি হয়নি";$("aiProductImageStatus").classList.add("ai-gallery-error");});}});
-$("aiStudioPresetGrid").addEventListener("click",event=>{const button=event.target.closest("[data-studio-preset]");if(!button||!state.studioSourceFile)return;$("aiStudioPresetGrid").querySelectorAll("[data-studio-preset]").forEach(item=>item.setAttribute("aria-pressed",String(item===button)));handleAIEnhancePhoto(state.studioSourceFile,button.dataset.studioPreset);});
+$("aiEnhanceCameraInput").addEventListener("change", event => handleOriginalProductPhoto(event.target.files?.[0], event.target));
+$("aiEnhanceGalleryInput").addEventListener("change", event => handleOriginalProductPhoto(event.target.files?.[0], event.target));
 
 $("aiProductImageGrid").addEventListener("click", event => {
   const retry = event.target.closest("[data-ai-retry-image-id]");
