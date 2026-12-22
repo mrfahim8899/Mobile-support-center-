@@ -80,6 +80,7 @@ const state = {
   user: null,
   products: [],
   orders: [],
+  orderFilter: "unchecked",
   customers: [],
   repairs: [],
   reviews: [],
@@ -523,6 +524,7 @@ function orderItemView(item) {
 function showOrderDetails(orderId) {
   const order = state.orders.find((item) => item.id === orderId);
   if (!order) return;
+  void markOrderViewed(order);
   const modal = $("orderDetailsModal");
   const addressValue = order.shippingAddress ?? order.deliveryAddress ?? order.address ?? "";
   const address = typeof addressValue === "object"
@@ -576,11 +578,13 @@ async function updateOrderStatusFromModal(status) {
       status,
       trackingStatus: status,
       statusHistory: [...history, entry],
+      viewedByAdmin: true,
       updatedAt: new Date(),
     });
     order.status = status;
     order.trackingStatus = status;
     order.statusHistory = [...history, entry];
+    order.viewedByAdmin = true;
     render();
     showOrderDetails(orderId);
     msg("Order status updated.");
@@ -593,6 +597,39 @@ function isProductInStock(product) {
   return product.inStock === undefined
     ? Number(product.stockQuantity ?? 0) > 0
     : product.inStock !== false;
+}
+
+function getOrderStatus(order) {
+  const status = String(order.status || order.trackingStatus || "Pending").trim();
+  return ["Pending", "Verified", "Shipped", "Delivered", "Cancelled"].includes(status) ? status : "Pending";
+}
+
+function renderOrderFilterTabs() {
+  const container = $("orderFilterTabs");
+  if (!container) return;
+  const tabs = [
+    { id: "unchecked", label: "New / Unchecked", count: state.orders.filter((order) => order.viewedByAdmin !== true).length },
+    { id: "all", label: "All", count: state.orders.length },
+    ...["Pending", "Verified", "Shipped", "Delivered", "Cancelled"].map((status) => ({
+      id: status, label: status, count: state.orders.filter((order) => getOrderStatus(order) === status).length,
+    })),
+  ];
+  container.innerHTML = tabs.map((tab) =>
+    '<button type="button" class="order-filter-tab" role="tab" data-order-filter="' + esc(tab.id) +
+    '" aria-pressed="' + (state.orderFilter === tab.id ? "true" : "false") + '">' +
+    esc(tab.label) + '<span class="order-filter-count">' + tab.count + '</span></button>'
+  ).join("");
+}
+
+async function markOrderViewed(order) {
+  if (!order || order.viewedByAdmin === true) return;
+  try {
+    await applyOrderPatch(order, { viewedByAdmin: true });
+    order.viewedByAdmin = true;
+    render();
+  } catch (error) {
+    msg("Could not save order viewed state: " + (error.message || "Unknown error"), true);
+  }
 }
 
 function render() {
@@ -618,13 +655,20 @@ function render() {
     '<button data-edit="' + esc(product.id) + '">Edit</button> <button type="button" data-stock="' + esc(product.id) + '">' + (isProductInStock(product) ? "Mark Out of Stock" : "Mark In Stock") + '</button> <button class="danger" data-del="' + esc(product.id) + '">Delete</button>',
   ])).join("");
 
-  $("ordersTable").innerHTML = state.orders.map((order) => {
-    const status = order.status || "Pending";
+  renderOrderFilterTabs();
+  const visibleOrders = state.orders.filter((order) => {
+    if (state.orderFilter === "unchecked") return order.viewedByAdmin !== true;
+    if (state.orderFilter === "all") return true;
+    return getOrderStatus(order) === state.orderFilter;
+  });
+  $("ordersTable").innerHTML = visibleOrders.map((order) => {
+    const status = getOrderStatus(order);
     const payment = order.paymentStatus || "—";
     const canVerify = ["bKash", "Nagad", "Rocket"].includes(order.paymentMethod)
       && Boolean(order.transactionId) && payment === "Pending verification";
+    const isNew = order.viewedByAdmin !== true;
     return row([
-      esc(order.orderId || order.id),
+      (isNew ? '<span class="order-new-badge">NEW</span><br>' : "") + esc(order.orderId || order.id),
       esc(order.customerName || order.userId) + "<br><small>" + esc(order.customerPhone || order.phone || "") + "</small> " + whatsappButton(order.customerPhone || order.phone, "Order " + (order.orderId || order.id) + " status: " + status) + "<br><small>" + esc(order.customerEmail || "") + "</small>",
       esc([order.shippingAddress, order.city, order.postalCode].filter(Boolean).join(", ") || "—"),
       esc(order.paymentMethod || "—") + "<br>" + esc(payment),
@@ -639,7 +683,7 @@ function render() {
         '<option value="' + value + '"' + (value === status ? " selected" : "") + '>' + value + "</option>"
       ).join("") + '</select> <button type="button" class="danger" data-delete-order="' + esc(order.id) + '">Delete Order</button>',
     ]);
-  }).join("");
+  }).join("") || '<tr><td class="order-empty" colspan="8">No orders in this filter.</td></tr>';
 
   $("customersTable").innerHTML = state.customers.map((customer) => row([
     esc(customer.id), esc(customer.name), esc(customer.email), esc(customer.phone),
@@ -853,7 +897,11 @@ async function pay(id, status) {
       paymentStatus: status,
       paymentVerifiedAt: new Date(),
       paymentVerifiedBy: state.user.uid,
+      viewedByAdmin: true,
     });
+    order.paymentStatus = status;
+    order.viewedByAdmin = true;
+    render();
     msg("Payment status updated.");
   } catch (error) {
     msg(error.message, true);
@@ -977,6 +1025,13 @@ $("productsTable").onclick = async (event) => {
   }
 };
 
+$("orderFilterTabs").onclick = (event) => {
+  const button = event.target.closest("[data-order-filter]");
+  if (!button) return;
+  state.orderFilter = button.dataset.orderFilter;
+  render();
+};
+
 $("ordersTable").onclick = async (event) => {
   const viewButton = event.target.closest("[data-view-order]");
   if (viewButton) { showOrderDetails(viewButton.dataset.viewOrder); return; }
@@ -1046,8 +1101,14 @@ $("ordersTable").onchange = async (event) => {
       status: select.value,
       trackingStatus: select.value,
       statusHistory: [...history, { status: select.value, note: "Status updated by admin", at: Date.now() }],
+      viewedByAdmin: true,
       updatedAt: new Date(),
     });
+    order.status = select.value;
+    order.trackingStatus = select.value;
+    order.viewedByAdmin = true;
+    order.statusHistory = [...history, { status: select.value, note: "Status updated by admin", at: Date.now() }];
+    render();
     msg("Order updated.");
   } catch (error) {
     msg(error.message, true);
