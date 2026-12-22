@@ -1,5 +1,7 @@
 package com.example.model
 
+import com.example.data.ShopInfo
+
 data class AppBanner(
     val id: String = "",
     val title: String = "",
@@ -36,12 +38,12 @@ data class AppCoupon(
 )
 
 data class AppStoreInfo(
-    val name: String = "Mobile Support Centre",
-    val address: String = "Pekua New Market, Cox's Bazar",
-    val phone: String = "01789106501",
-    val whatsapp: String = "01789106501",
-    val mapsUrl: String = "",
-    val openingHours: String = "সকাল ৯টা – রাত ১০টা"
+    val name: String = ShopInfo.SHOP_NAME,
+    val address: String = ShopInfo.ADDRESS,
+    val phone: String = ShopInfo.PHONE,
+    val whatsapp: String = ShopInfo.WHATSAPP,
+    val mapsUrl: String = ShopInfo.MAPS_URL,
+    val openingHours: String = ShopInfo.OPENING_HOURS
 )
 
 data class AppMaintenance(
