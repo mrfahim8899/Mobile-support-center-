@@ -593,7 +593,7 @@ function showRepairDetails(path) {
     '<div><small>Estimated cost</small><b>৳' + esc(repair.estimatedCost ?? "—") + '</b></div>' +
     '<div><small>Final cost</small><b>৳' + esc(repair.finalCost ?? "—") + '</b></div>' +
     '<div class="full"><small>Technician note</small><b>' + esc(repair.technicianNote || "—") + '</b></div></div>' +
-    (photos.length ? '<h3>Repair photos</h3><div class="product-image-previews">' + photos.map((url,index) => '<a href="' + esc(url) + '" target="_blank" rel="noopener"><img class="preview" src="' + esc(url) + '" alt="Repair photo ' + (index + 1) + '"></a>').join("") + '</div>' : "");
+    (photos.length ? '<h3>Repair photos</h3><div class="product-image-previews">' + photos.map((url,index) => '<button type="button" class="image-preview-trigger" data-image-preview="' + esc(url) + '" aria-label="Repair photo ' + (index + 1) + ' বড় করে দেখুন"><img class="preview" src="' + esc(url) + '" alt="Repair photo ' + (index + 1) + '"></button>').join("") + '</div>' : "");
   const modal=$("repairDetailsModal");
   modal.dataset.repairPath=path;
   modal.classList.remove("hidden");
@@ -834,7 +834,7 @@ function render() {
     const repairPhotos = Array.isArray(repair.photos) && repair.photos.length ? repair.photos : (repair.photoUri ? [repair.photoUri] : []);
     const photo = repairPhotos.length
       ? '<div class="product-image-previews">' + repairPhotos.slice(0, 3).map((url, index) =>
-          '<a href="' + esc(url) + '" target="_blank" rel="noopener"><img class="preview" src="' + esc(url) + '" alt="Repair photo ' + (index + 1) + '"></a>'
+          '<button type="button" class="image-preview-trigger" data-image-preview="' + esc(url) + '" aria-label="Repair photo ' + (index + 1) + ' বড় করে দেখুন"><img class="preview" src="' + esc(url) + '" alt="Repair photo ' + (index + 1) + '"></button>'
         ).join("") + '</div>'
       : "—";
     const repairUid = repair.ref.path.split("/")[1] || repair.userId || "";
@@ -1324,6 +1324,51 @@ $("customersTable").onclick = async (event) => {
   }
 };
 
+let imagePreviewZoom = 1;
+function setImagePreviewZoom(value) {
+  imagePreviewZoom = Math.min(4, Math.max(1, value));
+  $("imagePreviewTarget").style.transform = "scale(" + imagePreviewZoom + ")";
+  $("imageZoomLabel").textContent = Math.round(imagePreviewZoom * 100) + "%";
+}
+function openImagePreview(source, altText = "Image preview") {
+  if (!source || typeof source !== "string") return;
+  const normalizedSource = source.toLowerCase();
+  if (!normalizedSource.startsWith("data:image/") && !normalizedSource.startsWith("http://") && !normalizedSource.startsWith("https://") && !source.startsWith("/")) return;
+  const modal = $("imagePreviewModal");
+  $("imagePreviewTarget").src = source;
+  $("imagePreviewTarget").alt = altText || "Image preview";
+  setImagePreviewZoom(1);
+  modal.classList.remove("hidden");
+  modal.setAttribute("aria-hidden", "false");
+}
+function closeImagePreview() {
+  const modal = $("imagePreviewModal");
+  modal.classList.add("hidden");
+  modal.setAttribute("aria-hidden", "true");
+  $("imagePreviewTarget").removeAttribute("src");
+  setImagePreviewZoom(1);
+}
+$("imagePreviewClose").addEventListener("click", closeImagePreview);
+$("imageZoomIn").addEventListener("click", () => setImagePreviewZoom(imagePreviewZoom + 0.25));
+$("imageZoomOut").addEventListener("click", () => setImagePreviewZoom(imagePreviewZoom - 0.25));
+$("imageZoomReset").addEventListener("click", () => setImagePreviewZoom(1));
+document.addEventListener("click", (event) => {
+  const image = event.target.closest("img.preview, .product-image-preview img, .order-item-image img");
+  const trigger = event.target.closest("[data-image-preview]");
+  if (!image && !trigger) return;
+  const source = trigger?.dataset.imagePreview || image?.currentSrc || image?.src || "";
+  const alt = trigger?.getAttribute("aria-label") || image?.alt || "Image preview";
+  const link = image?.closest("a");
+  if (link) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  event.preventDefault();
+  openImagePreview(source, alt);
+});
+$("imagePreviewModal").addEventListener("click", (event) => {
+  if (event.target === $("imagePreviewModal")) closeImagePreview();
+});
 $("repairDetailsModal").addEventListener("click", (event) => {
   if (event.target.matches("[data-repair-modal-close]") || event.target === $("repairDetailsModal")) {
     const modal=$("repairDetailsModal");
@@ -1347,7 +1392,14 @@ $("orderDetailsModal").addEventListener("click", async (event) => {
   if (statusButton) updateOrderStatusFromModal(statusButton.dataset.modalOrderStatus);
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !$("orderDetailsModal").classList.contains("hidden")) closeOrderDetails();
+  if (event.key !== "Escape") return;
+  if (!$("imagePreviewModal").classList.contains("hidden")) { closeImagePreview(); return; }
+  if (!$("orderDetailsModal").classList.contains("hidden")) { closeOrderDetails(); return; }
+  if (!$("repairDetailsModal").classList.contains("hidden")) {
+    $("repairDetailsModal").classList.add("hidden");
+    $("repairDetailsModal").setAttribute("aria-hidden", "true");
+    $("repairDetailsModal").dataset.repairPath = "";
+  }
 });
 $("ordersTable").onchange = async (event) => {
   const select = event.target.closest("[data-order]");
