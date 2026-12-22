@@ -215,70 +215,47 @@ function openCheckout(){if(!cart.size)return;openModal("checkoutModal")}
 function setBusy(id,busy){$(id).disabled=busy;$(id).textContent=busy?"পাঠানো হচ্ছে…":id==="placeOrder"?"অর্ডার নিশ্চিত করুন":"রিপেয়ার বুকিং পাঠান"}
 $("checkoutForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const name = $("customerName").value.trim();
-  const phone = $("customerPhone").value.trim();
-  const address = $("customerAddress").value.trim();
-  const city = $("customerCity").value.trim();
-  const method = $("paymentMethod").value;
-  const transactionId = $("transactionId").value.trim();
-  const sender = $("senderPhone").value.trim();
-  if (name.length < 3 || !phoneOK(phone) || address.length < 10 || city.length < 3) {
-    $("checkoutStatus").textContent = "নাম, সঠিক ১১ সংখ্যার ফোন ও সম্পূর্ণ ঠিকানা দিন।"; return;
-  }
-  if ((method === "bKash" || method === "Nagad") && (!phoneOK(sender) || !/^[A-Za-z0-9]{8,15}$/.test(transactionId))) {
-    $("checkoutStatus").textContent = "সঠিক Sender Number এবং ৮–১৫ অক্ষরের Transaction ID দিন।"; return;
-  }
-  if (!user) { $("checkoutStatus").textContent = "নিরাপদ সংযোগ তৈরি হয়নি। পেজ রিফ্রেশ করুন।"; return; }
-  setBusy("placeOrder", true);
-  try {
-    const items = [...cart.values()];
-    if (!items.length) throw new Error("আপনার কার্ট খালি।");
-    const subtotal = items.reduce((sum, item) => sum + Number(item.product.price || 0) * item.quantity, 0);
-    const charge = city.toLowerCase().includes("pekua") ? Number(settings.checkout.pekuaDelivery || 0) : Number(settings.checkout.outsideDelivery || 0);
-    if (subtotal < Number(settings.checkout.minimumOrder || 0)) throw new Error("ন্যূনতম অর্ডার পরিমাণ পূরণ হয়নি।");
-    const orderRef = doc(collection(db, "orders"));
-    const orderId = orderRef.id;
-    const paymentStatus = method === "Cash on Delivery" ? "Unpaid - Cash on Delivery" : "Pending verification";
-    const data = {
-      orderId, userId: user.uid, customerName: name, customerPhone: phone, customerEmail: "",
-      shippingAddress: address, city, postalCode: $("customerZip").value.trim(),
-      items: items.map(item => ({ productId: item.product.id, name: item.product.name || item.product.title || "Product", price: Number(item.product.price || 0), quantity: item.quantity, color: "" })),
-      subtotal, deliveryCharge: charge, total: subtotal + charge, paymentMethod: method, paymentStatus,
-      transactionId: method === "Cash on Delivery" ? "" : transactionId,
-      paymentSenderPhone: method === "Cash on Delivery" ? "" : sender,
-      status: "Pending", trackingStatus: "Order placed",
-      statusHistory: [{ status: "Pending", note: "Order placed from Web Store", at: Date.now() }],
-      stockDeducted: true, stockRestored: false, createdAt: serverTimestamp()
+  const name=$("customerName").value.trim(), phone=$("customerPhone").value.trim();
+  const address=$("customerAddress").value.trim(), city=$("customerCity").value.trim();
+  const method=$("paymentMethod").value, transactionId=$("transactionId").value.trim(), sender=$("senderPhone").value.trim();
+  if(name.length<3||!phoneOK(phone)||address.length<10||city.length<3){$("checkoutStatus").textContent="নাম, সঠিক ১১ সংখ্যার ফোন ও সম্পূর্ণ ঠিকানা দিন।";return;}
+  if((method==="bKash"||method==="Nagad")&&(!phoneOK(sender)||!/^[A-Za-z0-9]{8,15}$/.test(transactionId))){$("checkoutStatus").textContent="সঠিক Sender Number এবং ৮–১৫ অক্ষরের Transaction ID দিন।";return;}
+  if(!user){$("checkoutStatus").textContent="নিরাপদ সংযোগ তৈরি হয়নি। পেজ রিফ্রেশ করুন।";return;}
+  setBusy("placeOrder",true);
+  try{
+    const items=[...cart.values()];
+    if(!items.length)throw new Error("আপনার কার্ট খালি।");
+    for(const item of items){
+      const latest=products.find(p=>String(p.id)===String(item.product.id));
+      const available=Math.max(0,Number(latest?.stockQuantity??latest?.stock??0));
+      if(!latest||latest.inStock===false||item.quantity>available)throw new Error((item.product.name||"একটি পণ্য")+"-এর স্টক পর্যাপ্ত নেই।");
+    }
+    const subtotal=items.reduce((sum,item)=>sum+Number(item.product.price||0)*item.quantity,0);
+    const charge=city.toLowerCase().includes("pekua")?Number(settings.checkout.pekuaDelivery||0):Number(settings.checkout.outsideDelivery||0);
+    if(subtotal<Number(settings.checkout.minimumOrder||0))throw new Error("ন্যূনতম অর্ডার পরিমাণ পূরণ হয়নি।");
+    const orderRef=doc(collection(db,"orders")),orderId=orderRef.id;
+    const paymentStatus=method==="Cash on Delivery"?"Unpaid - Cash on Delivery":"Pending verification";
+    const data={
+      orderId,userId:user.uid,customerName:name,customerPhone:phone,customerEmail:"",
+      shippingAddress:address,city,postalCode:$("customerZip").value.trim(),
+      items:items.map(item=>({productId:item.product.id,name:item.product.name||item.product.title||"Product",price:Number(item.product.price||0),quantity:item.quantity,color:""})),
+      subtotal,deliveryCharge:charge,total:subtotal+charge,paymentMethod:method,paymentStatus,
+      transactionId:method==="Cash on Delivery"?"":transactionId,
+      paymentSenderPhone:method==="Cash on Delivery"?"":sender,
+      status:"Pending",trackingStatus:"Order placed",
+      statusHistory:[{status:"Pending",note:"Order placed from Web Store",at:Date.now()}],
+      stockDeducted:false,stockProcessingAttempted:false,createdAt:serverTimestamp()
     };
-    await runTransaction(db, async (transaction) => {
-      const productRefs = items.map(item => doc(db, "products", String(item.product.id)));
-      const snapshots = [];
-      for (const ref of productRefs) snapshots.push(await transaction.get(ref));
-      snapshots.forEach((snapshot, index) => {
-        const item = items[index];
-        if (!snapshot.exists()) throw new Error((item.product.name || "একটি পণ্য") + " আর পাওয়া যাচ্ছে না।");
-        const product = snapshot.data();
-        const currentStock = Number(product.stockQuantity ?? product.stock ?? 0);
-        if (!Number.isSafeInteger(currentStock) || currentStock < item.quantity || product.inStock === false) {
-          throw new Error((product.name || item.product.name || "একটি পণ্য") + "-এর পর্যাপ্ত স্টক নেই।");
-        }
-      });
-      snapshots.forEach((snapshot, index) => {
-        const item = items[index];
-        const ref = productRefs[index];
-        const remaining = Number(snapshot.data().stockQuantity ?? snapshot.data().stock ?? 0) - item.quantity;
-        transaction.update(ref, { stockQuantity: remaining, stock: remaining, inStock: remaining > 0, updatedAt: serverTimestamp() });
-      });
-      transaction.set(orderRef, data);
-      transaction.set(doc(db, "users", user.uid, "orders", orderId), data);
-    });
-    await sendTelegramNotification({ type: "order", orderId, customerName: name, phone, address: [address, city, $("customerZip").value.trim()].filter(Boolean).join(", "), items: data.items, total: data.total, paymentMethod: method });
-    cart.clear(); renderCart();
-    $("checkoutStatus").textContent = "অর্ডার সফলভাবে জমা হয়েছে। Order ID: " + orderId;
-    showOrderReceipt(data, orderId); $("checkoutForm").reset(); renderPayments(); closeModal("checkoutModal");
-  } catch (err) {
-    $("checkoutStatus").textContent = err.message || "অর্ডার পাঠানো যায়নি।";
-  } finally { setBusy("placeOrder", false); }
+    const batch=writeBatch(db);
+    batch.set(orderRef,data);
+    batch.set(doc(db,"users",user.uid,"orders",orderId),data);
+    await batch.commit();
+    await sendTelegramNotification({type:"order",orderId,customerName:name,phone,address:[address,city,$("customerZip").value.trim()].filter(Boolean).join(", "),items:data.items,total:data.total,paymentMethod:method});
+    cart.clear();renderCart();
+    $("checkoutStatus").textContent="অর্ডার সফলভাবে জমা হয়েছে। Order ID: "+orderId;
+    showOrderReceipt(data,orderId);$("checkoutForm").reset();renderPayments();closeModal("checkoutModal");
+  }catch(err){$("checkoutStatus").textContent=err.message||"অর্ডার পাঠানো যায়নি।";}
+  finally{setBusy("placeOrder",false);}
 });
 
 let lastReceiptId="";
