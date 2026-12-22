@@ -7,6 +7,7 @@ const ALLOWED_ORIGINS = new Set([
   "https://mrfahim8899.github.io",
 ]);
 const MAX_BODY_BYTES = 12000;
+const MAX_ENHANCE_BODY_BYTES = 6500000;
 const recentRequests = new Map();
 
 function json(data, status = 200, origin = "") {
@@ -96,6 +97,48 @@ async function generateProductDetails(env, modelName, origin) {
   }
 }
 
+
+async function enhanceProductPhoto(env, data, origin) {
+  if (!env.GEMINI_API_KEY) return json({ ok: false, error: "AI service is not configured. Add GEMINI_API_KEY as a Worker secret." }, 503, origin);
+  const imageBase64 = String(data?.imageBase64 || "");
+  const mimeType = clean(data?.mimeType, 40).toLowerCase();
+  if (!/^image\/(jpeg|png|webp)$/.test(mimeType) || imageBase64.length < 1000 || imageBase64.length > 5800000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) {
+    return json({ ok: false, error: "একটি বৈধ JPEG, PNG বা WebP ছবি দিন (সর্বোচ্চ ৫ MB)।" }, 400, origin);
+  }
+  const productName = clean(data?.productName, 140) || "the exact product shown in the input photo";
+  const prompt = [
+    "Edit the supplied product photograph into premium commercial studio product photography.",
+    "CRITICAL PRODUCT PRESERVATION: preserve the exact same physical product from the input image. Do not redesign, replace, add, remove, reshape, recolor, relabel, or alter any product feature, logo, brand mark, ports, buttons, camera lenses, texture, proportions, packaging, text, or accessories. The product identity and every visible detail must remain faithful to the source photo.",
+    "Remove only the cluttered original background and replace it with a clean premium seamless studio setting, elegant cinematic softbox lighting, controlled rim light, realistic grounded shadow, refined neutral charcoal-to-warm-grey gradient background, high-end ecommerce campaign quality. Keep the entire product visible, sharply focused, photorealistic, and centered. No added text, watermark, props, or extra products.",
+    "Product description supplied by admin (context only, do not draw this text): " + productName,
+    "Return an edited image, not a textual explanation."
+  ].join(" ");
+  const requestBody = JSON.stringify({
+    contents: [{ role: "user", parts: [{ text: prompt }, { inlineData: { mimeType, data: imageBase64 } }] }],
+    generationConfig: { responseModalities: ["IMAGE", "TEXT"], temperature: 0.25 }
+  });
+  const models = ["gemini-2.5-flash-image", "gemini-2.0-flash-exp-image-generation"];
+  let lastError = "Gemini image generation failed.";
+  for (const model of models) {
+    try {
+      const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(env.GEMINI_API_KEY), {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: requestBody
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        lastError = clean(result?.error?.message, 240) || "Gemini image model request failed.";
+        if (response.status === 404 || response.status === 400 || response.status === 503) continue;
+        return json({ ok: false, error: lastError }, 502, origin);
+      }
+      const parts = result?.candidates?.[0]?.content?.parts || [];
+      const imagePart = parts.find(part => part?.inlineData?.data && /^image\//.test(part.inlineData.mimeType || ""));
+      if (imagePart) return json({ ok: true, imageBase64: imagePart.inlineData.data, mimeType: imagePart.inlineData.mimeType || "image/png", model }, 200, origin);
+      lastError = clean(parts.find(part => part?.text)?.text, 240) || "Gemini did not return an edited image.";
+    } catch { lastError = "Gemini image service is temporarily unavailable."; }
+  }
+  return json({ ok: false, error: lastError }, 502, origin);
+}
+
 function formatMessage(data) {
   const repair = data.type === "repair";
   const rows = [
@@ -160,8 +203,10 @@ export default {
     // omit Origin entirely, so allow that case without adding permissive CORS headers.
     if (origin && !ALLOWED_ORIGINS.has(origin)) return json({ ok: false, error: "Origin not allowed" }, 403, origin);
     const pathname = new URL(request.url).pathname.replace(/\/+$/, "");
+    const isEnhanceRoute = pathname.endsWith("/ai-enhance-photo");
+    const maxBodyBytes = isEnhanceRoute ? MAX_ENHANCE_BODY_BYTES : MAX_BODY_BYTES;
     const size = Number(request.headers.get("Content-Length") || 0);
-    if (size > MAX_BODY_BYTES) return json({ ok: false, error: "Request too large" }, 413, origin);
+    if (size > maxBodyBytes) return json({ ok: false, error: "Request too large" }, 413, origin);
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     const now = Date.now();
     const previous = recentRequests.get(ip) || 0;
@@ -174,11 +219,12 @@ export default {
     let data;
     try {
       const raw = await request.text();
-      if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) return json({ ok: false, error: "Request too large" }, 413, origin);
+      if (new TextEncoder().encode(raw).byteLength > maxBodyBytes) return json({ ok: false, error: "Request too large" }, 413, origin);
       data = JSON.parse(raw);
     } catch {
       return json({ ok: false, error: "Invalid JSON" }, 400, origin);
     }
+    if (pathname.endsWith("/ai-enhance-photo")) return enhanceProductPhoto(env, data, origin);
     if (pathname.endsWith("/ai-product")) {
       const modelName = clean(data?.modelName, 120);
       if (!modelName || modelName.length < 2) return json({ ok: false, error: "একটি সঠিক Product Model Name দিন।" }, 400, origin);

@@ -104,6 +104,7 @@ const state = {
   selectedProductFiles: [],
   generatedAIImages: [],
   selectedAIImageIds: [],
+  enhancedProductPhoto: null,
   lang: localStorage.getItem("msc-lang") || "en",
   theme: localStorage.getItem("msc-theme") || "dark",
 };
@@ -895,10 +896,10 @@ function renderProductImagePreviews() {
   $("imageHint").textContent = items.length + "/4 images selected";
 }
 
-function clearGeneratedAIImages() {
+function clearGeneratedAIImages(hideGallery = false) {
   state.generatedAIImages.forEach(item => { if (item.previewUrl) URL.revokeObjectURL(item.previewUrl); });
   state.generatedAIImages = []; state.selectedAIImageIds = [];
-  $("aiProductImageGallery")?.classList.add("hidden");
+  if (hideGallery) $("aiProductImageGallery")?.classList.add("hidden");
   if ($("aiProductImageGrid")) $("aiProductImageGrid").innerHTML = "";
   if ($("aiProductImageCount")) $("aiProductImageCount").textContent = "0/4";
   if ($("aiProductImageAddBtn")) $("aiProductImageAddBtn").disabled = true;
@@ -919,7 +920,7 @@ async function generateAIProductImages() {
   if (!baseUrl) { msg("App Control-এ Cloudflare Worker URL সেট করুন।", true); return; }
   let base; try { base = new URL(baseUrl); if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash) throw Error(); } catch { msg("Worker URL সঠিক HTTPS URL নয়।", true); return; }
   const button = $("aiProductImageGenerateBtn"), status = $("aiProductImageStatus");
-  button.disabled = true; button.textContent = "🎨 স্টুডিও ছবি তৈরি হচ্ছে…"; clearGeneratedAIImages(); $("aiProductImageGallery").classList.remove("hidden"); status.textContent = "৪টি ভিন্ন অ্যাঙ্গেলের ছবি তৈরি হচ্ছে…";
+  button.disabled = true; button.textContent = "🎨 স্টুডিও ছবি তৈরি হচ্ছে…"; clearGeneratedAIImages(false); $("aiProductImageGallery").classList.remove("hidden"); status.textContent = "৪টি ভিন্ন অ্যাঙ্গেলের ছবি তৈরি হচ্ছে…";
   const angles = ["front three-quarter hero angle","rear three-quarter angle","clean side profile angle","premium top-down detail angle"];
   try {
     state.generatedAIImages = await Promise.all(angles.map(async (angle,index) => {
@@ -929,7 +930,7 @@ async function generateAIProductImages() {
       return {id:index+1,angle,file:new File([blob],"ai-product-"+(index+1)+".jpg",{type:blob.type}),previewUrl:URL.createObjectURL(blob)};
     }));
     state.selectedAIImageIds = state.generatedAIImages.map(item=>item.id); renderAIProductImageGallery(); status.textContent = "৪টি ছবি তৈরি হয়েছে। নির্বাচন পরিবর্তন করতে ছবিতে ট্যাপ করুন।";
-  } catch(error) { clearGeneratedAIImages(); status.textContent = error.message || "AI ছবি তৈরি করা যায়নি।"; }
+  } catch(error) { state.generatedAIImages.forEach(item => { if (item.previewUrl) URL.revokeObjectURL(item.previewUrl); }); state.generatedAIImages = []; state.selectedAIImageIds = []; renderAIProductImageGallery(); status.textContent = error.message || "AI ছবি তৈরি করা যায়নি।"; }
   finally { button.disabled=false; button.textContent="🎨 AI দিয়ে প্রোডাক্টের ছবি তৈরি করুন"; }
 }
 function addSelectedAIProductImages() {
@@ -937,8 +938,50 @@ function addSelectedAIProductImages() {
   const remaining = Math.max(0,4-state.productImages.length-state.selectedProductFiles.length);
   if (!selected.length) return;
   if (selected.length>remaining) { msg("সর্বোচ্চ ৪টি ছবি রাখা যাবে। আরও "+remaining+"টি যোগ করা সম্ভব।",true); return; }
-  state.selectedProductFiles.push(...selected.map(item=>item.file)); renderProductImagePreviews(); clearGeneratedAIImages();
+  state.selectedProductFiles.push(...selected.map(item=>item.file)); renderProductImagePreviews(); clearGeneratedAIImages(false);
   window.showAdminToast?.("AI ছবি Product Image তালিকায় যুক্ত হয়েছে। Save করলে কমপ্রেস ও আপলোড হবে।","success");
+}
+
+async function handleAIEnhancePhoto(file) {
+  if (!file) return;
+  $("aiEnhanceCameraInput").value = ""; $("aiEnhanceGalleryInput").value = "";
+  if (!file.type.startsWith("image/") || file.size > 12 * 1024 * 1024) { msg("সর্বোচ্চ ১২ MB-এর একটি ছবি নির্বাচন করুন।", true); return; }
+  const getUrl = window.getMscTelegramWorkerUrl, baseUrl = typeof getUrl === "function" ? getUrl() : "";
+  if (!baseUrl) { msg("App Control-এ Cloudflare Worker URL সেট করুন।", true); return; }
+  let endpoint;
+  try { const base = new URL(baseUrl); if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash) throw Error(); endpoint = base.origin + base.pathname.replace(/\/+$/, "") + "/ai-enhance-photo"; }
+  catch { msg("Worker URL সঠিক HTTPS URL নয়।", true); return; }
+  const status = $("aiProductImageStatus"), button = $("aiEnhancePhotoBtn");
+  button.disabled = true; status.textContent = "আসল ছবিটি AI দিয়ে স্টুডিও লুকে রূপান্তর করা হচ্ছে…";
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas"); canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close?.();
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.84);
+    const imageData = dataUrl.slice(dataUrl.indexOf(",") + 1);
+    if (imageData.length > 5_800_000) throw Error("কমপ্রেস করার পরও ছবিটি অনেক বড়। ছোট ছবি ব্যবহার করুন।");
+    const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ imageBase64: imageData, mimeType: "image/jpeg", productName: $("pName").value.trim() }) });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || result?.ok !== true || !result.imageBase64) throw Error(result?.error || "AI Studio Enhance ব্যর্থ হয়েছে (HTTP " + response.status + ")");
+    const bytes = Uint8Array.from(atob(result.imageBase64), char => char.charCodeAt(0));
+    const blob = new Blob([bytes], { type: result.mimeType || "image/png" });
+    if (!blob.type.startsWith("image/") || !blob.size) throw Error("Gemini থেকে বৈধ ছবি পাওয়া যায়নি।");
+    if (state.enhancedProductPhoto?.previewUrl) URL.revokeObjectURL(state.enhancedProductPhoto.previewUrl);
+    state.enhancedProductPhoto = { file: new File([blob], "ai-studio-enhanced." + (blob.type.split("/")[1] || "png"), { type: blob.type }), previewUrl: URL.createObjectURL(blob) };
+    status.innerHTML = '<div class="ai-enhanced-preview"><img src="' + esc(state.enhancedProductPhoto.previewUrl) + '" alt="AI enhanced original product photo"><div class="toolbar"><button type="button" id="aiEnhanceRetryBtn">🔄 Retry (আবার তৈরি করুন)</button><button type="button" id="aiEnhanceAddBtn" class="primary">✅ স্টুডিও ছবিটি Product Image-এ যুক্ত করুন</button></div></div>';
+    $("aiEnhanceRetryBtn").onclick = () => handleAIEnhancePhoto(file);
+    $("aiEnhanceAddBtn").onclick = () => {
+      const remaining = Math.max(0, 4 - state.productImages.length - state.selectedProductFiles.length);
+      if (!remaining) { msg("সর্বোচ্চ ৪টি ছবি রাখা যাবে।", true); return; }
+      if (state.selectedProductFiles.includes(state.enhancedProductPhoto.file)) return;
+      state.selectedProductFiles.push(state.enhancedProductPhoto.file); renderProductImagePreviews();
+      $("aiEnhanceAddBtn").disabled = true;
+      status.textContent = "স্টুডিও ছবিটি Product Image তালিকায় যুক্ত হয়েছে। Save করলে সংরক্ষিত হবে।";
+      window.showAdminToast?.("AI Studio ছবি Product Image-এ যুক্ত হয়েছে।", "success");
+    };
+  } catch (error) { status.textContent = "AI Studio Enhance ব্যর্থ: " + (error.message || "অজানা সমস্যা"); }
+  finally { button.disabled = false; }
 }
 function clearForm() {
   $("productForm").reset();
@@ -946,7 +989,9 @@ function clearForm() {
   state.imageUrl = "";
   state.productImages = [];
   state.selectedProductFiles = [];
-  clearGeneratedAIImages();
+  clearGeneratedAIImages(true);
+  if (state.enhancedProductPhoto?.previewUrl) URL.revokeObjectURL(state.enhancedProductPhoto.previewUrl);
+  state.enhancedProductPhoto = null;
   $("pImage").value = "";
   $("imageHint").textContent = "";
   $("productImagePreviews").innerHTML = "";
@@ -1320,6 +1365,43 @@ $("mobileBottomNav").onclick = (event) => {
 $("aiProductAutoFillBtn").onclick = autoFillProductFromAI;
 $("aiProductImageGenerateBtn").onclick = generateAIProductImages;
 $("aiProductImageAddBtn").onclick = addSelectedAIProductImages;
+$("aiProductImageCloseBtn").onclick = () => $("aiProductImageGallery").classList.add("hidden");
+$("aiGoogleImageSearchBtn").onclick = () => {
+  const name = $("pName").value.trim();
+  if (!name) { msg("আগে Product Name লিখুন।", true); $("pName").focus(); return; }
+  window.open("https://www.google.com/search?tbm=isch&q=" + encodeURIComponent(name), "_blank", "noopener,noreferrer");
+};
+$("aiImageUrlAddBtn").onclick = async () => {
+  const input = $("aiImageUrlInput"), raw = input.value.trim();
+  if (!raw) { msg("একটি ছবির URL দিন।", true); return; }
+  const remaining = Math.max(0, 4 - state.productImages.length - state.selectedProductFiles.length);
+  if (!remaining) { msg("সর্বোচ্চ ৪টি ছবি রাখা যাবে।", true); return; }
+  let url;
+  try { url = new URL(raw); if (!["https:","http:"].includes(url.protocol) || url.username || url.password) throw Error(); } catch { msg("সঠিক Image URL দিন।", true); return; }
+  const button = $("aiImageUrlAddBtn"), status = $("aiProductImageStatus");
+  button.disabled = true; status.textContent = "ছবির লিংক থেকে ছবি আনা হচ্ছে…";
+  try {
+    const response = await fetch(url.href, { mode: "cors" });
+    if (!response.ok) throw Error("ছবির সার্ভার HTTP " + response.status);
+    const blob = await response.blob();
+    if (!blob.type.startsWith("image/") || !blob.size || blob.size > 8 * 1024 * 1024) throw Error("লিংকটি বৈধ ছবি নয় অথবা ৮ MB-এর বেশি।");
+    state.selectedProductFiles.push(new File([blob], "product-image-url." + (blob.type.split("/")[1] || "jpg"), { type: blob.type }));
+    renderProductImagePreviews(); input.value = ""; status.textContent = "ছবিটি Product Image তালিকায় যুক্ত হয়েছে।";
+  } catch (error) { status.textContent = "লিংক থেকে ছবি আনা যায়নি (CORS/লিংক সীমাবদ্ধতা হতে পারে): " + (error.message || "ত্রুটি"); }
+  finally { button.disabled = false; }
+};
+$("aiEnhancePhotoBtn").onclick = () => {
+  $("aiProductImageGallery").classList.remove("hidden");
+  const remaining = Math.max(0, 4 - state.productImages.length - state.selectedProductFiles.length);
+  if (!remaining) { msg("সর্বোচ্চ ৪টি ছবি রাখা যাবে।", true); return; }
+  $("aiProductImageStatus").textContent = "Camera বা Gallery থেকে আসল পণ্যের ছবি নিন।";
+  $("aiEnhanceGalleryInput").click();
+};
+$("aiEnhanceCameraOpenBtn").onclick = () => $("aiEnhanceCameraInput").click();
+$("aiEnhanceGalleryOpenBtn").onclick = () => $("aiEnhanceGalleryInput").click();
+$("aiEnhanceCameraInput").addEventListener("change", event => handleAIEnhancePhoto(event.target.files?.[0]));
+$("aiEnhanceGalleryInput").addEventListener("change", event => handleAIEnhancePhoto(event.target.files?.[0]));
+
 $("aiProductImageGrid").addEventListener("click", event => {
   const option = event.target.closest("[data-ai-image-id]");
   if (!option) return;
