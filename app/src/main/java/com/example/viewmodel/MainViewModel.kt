@@ -13,6 +13,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.ListenerRegistration
 import com.example.data.DataSource
+import com.example.data.ShopInfo
 import com.example.model.Article
 import com.example.model.CartItem
 import com.example.model.CustomerReview
@@ -364,12 +365,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     ),
                     coupons = coupons,
                     store = AppStoreInfo(
-                        name = string(store, "name", "Mobile Support Centre"),
-                        address = string(store, "address", "Pekua New Market, Cox's Bazar"),
-                        phone = string(store, "phone", "01789106501"),
-                        whatsapp = string(store, "whatsapp", "01789106501"),
-                        mapsUrl = string(store, "mapsUrl"),
-                        openingHours = string(store, "openingHours", "সকাল ৯টা – রাত ১০টা")
+                        name = string(store, "name", ShopInfo.SHOP_NAME).ifBlank { ShopInfo.SHOP_NAME },
+                        // Customer-facing shop contact details are fixed to the approved public values.
+                        address = ShopInfo.ADDRESS,
+                        phone = string(store, "phone", ShopInfo.PHONE).ifBlank { ShopInfo.PHONE },
+                        whatsapp = string(store, "whatsapp", ShopInfo.WHATSAPP).ifBlank { ShopInfo.WHATSAPP },
+                        mapsUrl = ShopInfo.MAPS_URL,
+                        openingHours = string(store, "openingHours", ShopInfo.OPENING_HOURS)
                     ),
                     maintenance = AppMaintenance(
                         enabled = bool(maintenance, "enabled", false),
