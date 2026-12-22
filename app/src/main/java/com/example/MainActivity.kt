@@ -98,6 +98,7 @@ fun MainApp(viewModel: MainViewModel) {
     val customerEmail by viewModel.customerEmail.collectAsStateWithLifecycle()
     val rememberedEmail by viewModel.rememberedEmail.collectAsStateWithLifecycle()
     val savedAddresses by viewModel.savedAddresses.collectAsStateWithLifecycle()
+    val savedAddressItems by viewModel.savedAddressItems.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var updatePromptDismissed by remember { mutableStateOf(false) }
     val installedVersionCode = remember {
@@ -286,7 +287,7 @@ fun MainApp(viewModel: MainViewModel) {
                     couponDiscount = couponDiscount,
                     isBangla = isBangla,
                     settings = appSettings,
-                    savedAddresses = viewModel.savedAddressItems.collectAsStateWithLifecycle().value,
+                    savedAddresses = savedAddressItems,
                     onBack = { viewModel.goBack() },
                     onPlaceOrder = { payment, transactionId, details -> viewModel.placeOrder(payment, transactionId, details) }
                 )
