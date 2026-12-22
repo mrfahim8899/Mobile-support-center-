@@ -102,7 +102,7 @@ async function enhanceProductPhoto(env, data, origin) {
   if (!env.GEMINI_API_KEY) return json({ ok: false, error: "AI service is not configured. Add GEMINI_API_KEY as a Worker secret." }, 503, origin);
   const imageBase64 = String(data?.imageBase64 || "");
   const mimeType = clean(data?.mimeType, 40).toLowerCase();
-  if (!/^image\\/(jpeg|png|webp)$/.test(mimeType) || imageBase64.length < 1000 || imageBase64.length > 5800000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) {
+  if (!/^image\/(jpeg|png|webp)$/.test(mimeType) || imageBase64.length < 1000 || imageBase64.length > 5800000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) {
     return json({ ok: false, error: "একটি বৈধ JPEG, PNG বা WebP ছবি দিন (সর্বোচ্চ ৫ MB)।" }, 400, origin);
   }
   const productName = clean(data?.productName, 140) || "the exact product shown in the input photo";
@@ -131,7 +131,7 @@ async function enhanceProductPhoto(env, data, origin) {
         return json({ ok: false, error: lastError }, 502, origin);
       }
       const parts = result?.candidates?.[0]?.content?.parts || [];
-      const imagePart = parts.find(part => part?.inlineData?.data && /^image\\//.test(part.inlineData.mimeType || ""));
+      const imagePart = parts.find(part => part?.inlineData?.data && /^image\//.test(part.inlineData.mimeType || ""));
       if (imagePart) return json({ ok: true, imageBase64: imagePart.inlineData.data, mimeType: imagePart.inlineData.mimeType || "image/png", model }, 200, origin);
       lastError = clean(parts.find(part => part?.text)?.text, 240) || "Gemini did not return an edited image.";
     } catch { lastError = "Gemini image service is temporarily unavailable."; }
