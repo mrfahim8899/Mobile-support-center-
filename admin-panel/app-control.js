@@ -61,6 +61,12 @@ export function initAppControl(auth, config, databaseId) {
   function status(message, error = false) {
     const el = $("appControlStatus");
     if (el) { el.textContent = message; el.style.color = error ? "#ff8585" : ""; }
+    const text = String(message || "");
+    if (error) window.showAdminToast?.(text, "danger");
+    else if (/সংরক্ষিত|save হয়নি|যোগ হয়েছে|পরিবর্তন হয়েছে|মুছে|saved|deleted|updated/i.test(text)) {
+      const type = /মুছে|deleted|delete/i.test(text) ? "danger" : /পরিবর্তন|updated/i.test(text) ? "update" : "success";
+      window.showAdminToast?.(text, type);
+    }
   }
   async function request(path, options = {}) {
     const user = auth.currentUser;
