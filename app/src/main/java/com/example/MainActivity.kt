@@ -98,6 +98,7 @@ fun MainApp(viewModel: MainViewModel) {
     val customerEmail by viewModel.customerEmail.collectAsStateWithLifecycle()
     val rememberedEmail by viewModel.rememberedEmail.collectAsStateWithLifecycle()
     val savedAddresses by viewModel.savedAddresses.collectAsStateWithLifecycle()
+    val savedAddressItems by viewModel.savedAddressItems.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var updatePromptDismissed by remember { mutableStateOf(false) }
     val installedVersionCode = remember {
@@ -255,7 +256,7 @@ fun MainApp(viewModel: MainViewModel) {
                     reviews = productReviews,
                     questions = productQuestions,
                     onLoadFeedback = { viewModel.loadProductFeedback(it) },
-                    onSubmitFeedback = { id, type, message -> viewModel.submitProductFeedback(id, type, message) }
+                    onSubmitFeedback = { id, type, message, rating -> viewModel.submitProductFeedback(id, type, message, rating) }
                 )
                 is Screen.RepairBooking -> RepairBookingScreen(
                     isBangla = isBangla,
@@ -286,6 +287,7 @@ fun MainApp(viewModel: MainViewModel) {
                     couponDiscount = couponDiscount,
                     isBangla = isBangla,
                     settings = appSettings,
+                    savedAddresses = savedAddressItems,
                     onBack = { viewModel.goBack() },
                     onPlaceOrder = { payment, transactionId, details -> viewModel.placeOrder(payment, transactionId, details) }
                 )
@@ -304,12 +306,16 @@ fun MainApp(viewModel: MainViewModel) {
                     customerPhone = customerPhone,
                     customerEmail = customerEmail,
                     savedAddresses = savedAddresses,
+                    savedAddressItems = savedAddressItems,
+                    appSettings = appSettings,
                     isBangla = isBangla,
                     onNavigate = { viewModel.navigateTo(it) },
                     onToggleWishlist = { viewModel.toggleWishlist(it) },
                     onUpdateProfile = { name, phone, email -> viewModel.updateProfile(name, phone, email) },
                     onAddAddress = { addr -> viewModel.addAddress(addr) },
                     onRemoveAddress = { addr -> viewModel.removeAddress(addr) },
+                    onSaveStructuredAddress = { item -> viewModel.saveStructuredAddress(item) },
+                    onRemoveStructuredAddress = { id -> viewModel.removeStructuredAddress(id) },
                     onCancelOrder = { id -> viewModel.cancelOrder(id) },
                     onAddToCart = { product -> viewModel.addToCart(product) },
                     onSignOut = { viewModel.signOut() }

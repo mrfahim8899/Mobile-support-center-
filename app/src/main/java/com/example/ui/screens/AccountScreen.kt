@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.Product
 import com.example.model.RepairOrder
+import com.example.model.SavedAddress
+import com.example.model.AppRemoteSettings
 import com.example.viewmodel.Screen
 import com.example.data.ShopInfo
 
@@ -62,12 +64,16 @@ fun AccountScreen(
     customerPhone: String,
     customerEmail: String,
     savedAddresses: List<String>,
+    savedAddressItems: List<SavedAddress>,
+    appSettings: AppRemoteSettings,
     isBangla: Boolean,
     onNavigate: (Screen) -> Unit,
     onToggleWishlist: (Int) -> Unit,
     onUpdateProfile: (String, String, String) -> Unit,
     onAddAddress: (String) -> Unit,
     onRemoveAddress: (String) -> Unit,
+    onSaveStructuredAddress: (SavedAddress) -> Unit,
+    onRemoveStructuredAddress: (String) -> Unit,
     onCancelOrder: (String) -> Unit,
     onAddToCart: (Product) -> Unit,
     onSignOut: () -> Unit
@@ -81,6 +87,12 @@ fun AccountScreen(
     var editPhone by remember(customerPhone) { mutableStateOf(customerPhone) }
     var editEmail by remember(customerEmail) { mutableStateOf(customerEmail) }
     var newAddressInput by remember { mutableStateOf("") }
+    var editingAddressId by remember { mutableStateOf("") }
+    var addressName by remember { mutableStateOf("") }
+    var addressPhone by remember { mutableStateOf("") }
+    var addressDistrict by remember { mutableStateOf("") }
+    var addressThana by remember { mutableStateOf("") }
+    var addressDetails by remember { mutableStateOf("") }
     var pendingCancelOrderId by remember { mutableStateOf<String?>(null) }
 
     Column(
@@ -439,39 +451,52 @@ fun AccountScreen(
         "Addresses" -> {
             AlertDialog(
                 onDismissRequest = { activeDialog = null },
-                title = { Text(if (isBangla) "একাধিক ঠিকানা সংরক্ষণ" else "Saved Addresses") },
+                title = { Text(if (isBangla) "সংরক্ষিত ঠিকানা" else "Saved Addresses") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        savedAddresses.forEach { addr ->
+                    Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        savedAddresses.forEach { legacy ->
                             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                                Row(modifier = Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(addr, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                                    Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    IconButton(onClick = { onRemoveAddress(addr) }) {
-                                        Icon(Icons.Default.DeleteOutline, contentDescription = if (isBangla) "ঠিকানা মুছুন" else "Remove address", tint = MaterialTheme.colorScheme.error)
-                                    }
+                                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(legacy, Modifier.weight(1f), fontSize = 13.sp)
+                                    IconButton(onClick = { onRemoveAddress(legacy) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error) }
                                 }
                             }
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        OutlinedTextField(
-                            value = newAddressInput,
-                            onValueChange = { newAddressInput = it },
-                            label = { Text(if (isBangla) "নতুন ঠিকানা যোগ করুন" else "Add new address") },
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        savedAddressItems.forEach { item ->
+                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(item.name, fontWeight = FontWeight.Bold)
+                                        Text(item.phone, style = MaterialTheme.typography.bodySmall)
+                                        Text(item.displayText(), fontSize = 13.sp)
+                                    }
+                                    IconButton(onClick = {
+                                        editingAddressId = item.id
+                                        addressName = item.name
+                                        addressPhone = item.phone
+                                        addressDistrict = item.district
+                                        addressThana = item.thana
+                                        addressDetails = item.details
+                                    }) { Icon(Icons.Default.Edit, contentDescription = "Edit") }
+                                    IconButton(onClick = { onRemoveStructuredAddress(item.id) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error) }
+                                }
+                            }
+                        }
+                        Text(if (editingAddressId.isBlank()) (if (isBangla) "নতুন ঠিকানা" else "New address") else (if (isBangla) "ঠিকানা সম্পাদনা" else "Edit address"), fontWeight = FontWeight.Bold)
+                        OutlinedTextField(addressName, { addressName = it }, label = { Text(if (isBangla) "নাম" else "Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(addressPhone, { addressPhone = it }, label = { Text(if (isBangla) "ফোন" else "Phone") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(addressDistrict, { addressDistrict = it }, label = { Text(if (isBangla) "জেলা" else "District") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(addressThana, { addressThana = it }, label = { Text(if (isBangla) "থানা" else "Thana") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(addressDetails, { addressDetails = it }, label = { Text(if (isBangla) "বিস্তারিত ঠিকানা" else "Detailed address") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
                     }
                 },
                 confirmButton = {
                     Button(onClick = {
-                        onAddAddress(newAddressInput)
-                        newAddressInput = ""
-                        activeDialog = null
-                    }) {
-                        Text(if (isBangla) "যোগ করুন" else "Add Address")
-                    }
+                        onSaveStructuredAddress(SavedAddress(editingAddressId, addressName.trim(), addressPhone.trim(), addressDistrict.trim(), addressThana.trim(), addressDetails.trim()))
+                        editingAddressId = ""; addressName = ""; addressPhone = ""; addressDistrict = ""; addressThana = ""; addressDetails = ""
+                    }) { Text(if (isBangla) "সংরক্ষণ" else "Save address") }
                 },
-                dismissButton = { TextButton(onClick = { activeDialog = null }) { Text("Cancel") } }
+                dismissButton = { TextButton(onClick = { activeDialog = null }) { Text(if (isBangla) "বন্ধ" else "Close") } }
             )
         }
         "Wishlist" -> {
@@ -512,6 +537,8 @@ fun AccountScreen(
                                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(review["productName"].toString(), fontWeight = FontWeight.Bold)
+                                        val stars = (review["rating"] as? Number)?.toInt()?.coerceIn(1, 5) ?: 5
+                                        Text("★".repeat(stars) + "☆".repeat(5 - stars), color = MaterialTheme.colorScheme.tertiary, fontSize = 16.sp)
                                         Text(review["message"].toString(), fontSize = 13.sp)
                                         Text(review["createdAt"].toString(), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
@@ -529,9 +556,10 @@ fun AccountScreen(
                 title = { Text(if (isBangla) "সংরক্ষিত পেমেন্ট পদ্ধতি" else "Saved Payment Methods") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("bKash: ${ShopInfo.BKASH} (Default)", fontWeight = FontWeight.SemiBold)
-                        Text("Nagad: ${ShopInfo.NAGAD}", fontWeight = FontWeight.SemiBold)
-                        Text(ShopInfo.PAYMENT_COD, fontWeight = FontWeight.SemiBold)
+                        if (appSettings.checkout.bkashEnabled) PaymentMethodRow("bKash", appSettings.checkout.bkashNumber, context, isBangla)
+                        if (appSettings.checkout.nagadEnabled) PaymentMethodRow("Nagad", appSettings.checkout.nagadNumber, context, isBangla)
+                        if (appSettings.checkout.codEnabled) Text(ShopInfo.PAYMENT_COD, fontWeight = FontWeight.SemiBold)
+                        if (!appSettings.checkout.bkashEnabled && !appSettings.checkout.nagadEnabled && !appSettings.checkout.codEnabled) Text(if (isBangla) "কোনো পেমেন্ট পদ্ধতি চালু নেই" else "No payment methods are currently enabled.")
                     }
                 },
                 confirmButton = { Button(onClick = { activeDialog = null }) { Text("Close") } }
@@ -543,10 +571,19 @@ fun AccountScreen(
                 title = { Text(if (isBangla) "কুপন ও ডিসকাউন্ট অফার" else "Coupons & Offers") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text("SAVE10 (10% OFF)", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                Text("Use at checkout for 10% discount on all accessories & repair orders.", fontSize = 12.sp)
+                        if (appSettings.coupons.isEmpty()) Text(if (isBangla) "বর্তমানে কোনো সক্রিয় কুপন নেই।" else "No active coupons right now.")
+                        appSettings.coupons.forEach { coupon ->
+                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(coupon.code, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text(if (coupon.type.equals("percent", true)) "${coupon.value}% OFF" else "৳${coupon.value.toInt()} OFF", fontWeight = FontWeight.SemiBold)
+                                    if (coupon.expiry.isNotBlank()) Text((if (isBangla) "মেয়াদ: " else "Expiry: ") + coupon.expiry, style = MaterialTheme.typography.bodySmall)
+                                    TextButton(onClick = {
+                                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Coupon", coupon.code))
+                                        Toast.makeText(context, if (isBangla) "কুপন কোড কপি হয়েছে" else "Coupon code copied", Toast.LENGTH_SHORT).show()
+                                    }) { Text(if (isBangla) "কোড কপি" else "Copy code") }
+                                }
                             }
                         }
                     }
@@ -685,6 +722,23 @@ fun AccountScreen(
     }
 }
 
+
+@Composable
+private fun PaymentMethodRow(method: String, number: String, context: android.content.Context, isBangla: Boolean) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(method, fontWeight = FontWeight.SemiBold)
+                Text(number.ifBlank { "—" }, style = MaterialTheme.typography.bodySmall)
+            }
+            if (number.isNotBlank()) TextButton(onClick = {
+                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText(method, number))
+                Toast.makeText(context, if (isBangla) "নম্বর কপি হয়েছে" else "Number copied", Toast.LENGTH_SHORT).show()
+            }) { Text(if (isBangla) "কপি" else "Copy number") }
+        }
+    }
+}
 
 private fun decodeProfilePhoto(context: android.content.Context, uri: Uri): Bitmap {
     val decoded = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {

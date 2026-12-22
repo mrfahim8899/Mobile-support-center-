@@ -33,13 +33,14 @@ fun ProductDetailScreen(
     isBangla: Boolean, onBack: () -> Unit, onAddToCart: (Product, Int, String) -> Unit,
     onToggleWishlist: (Int) -> Unit, onNavigate: (Screen) -> Unit,
     reviews: List<Map<String, Any>>, questions: List<Map<String, Any>>,
-    onLoadFeedback: (Int) -> Unit, onSubmitFeedback: (Int, String, String) -> Unit
+    onLoadFeedback: (Int) -> Unit, onSubmitFeedback: (Int, String, String, Int) -> Unit
 ) {
     val ctx = LocalContext.current
     var qty by remember { mutableStateOf(1) }
     var tab by remember { mutableStateOf(0) }
     var dlg by remember { mutableStateOf("") }
     var txt by remember { mutableStateOf("") }
+    var reviewRating by remember { mutableStateOf(5) }
     val galleryScope = rememberCoroutineScope()
     val galleryImages = remember(product.id, product.images, product.imageUrl) {
         (product.images.ifEmpty { listOf(product.imageUrl) }).filter { it.isNotBlank() }.distinct().take(4)
@@ -218,11 +219,30 @@ fun ProductDetailScreen(
     }
     if (dlg.isNotEmpty()) {
         AlertDialog(onDismissRequest = { dlg = "" }, title = { Text(if (dlg == "rev") "Write a Review" else "Ask a Question") },
-            text = { OutlinedTextField(txt, { txt = it }, modifier = Modifier.fillMaxWidth()) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (dlg == "rev") {
+                        Text(if (isBangla) "আপনার রেটিং" else "Your rating")
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            (1..5).forEach { star ->
+                                IconButton(onClick = { reviewRating = star }) {
+                                    Icon(
+                                        imageVector = if (star <= reviewRating) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                        contentDescription = "$star stars",
+                                        tint = if (star <= reviewRating) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    OutlinedTextField(txt, { txt = it }, modifier = Modifier.fillMaxWidth())
+                }
+            },
             confirmButton = { Button(onClick = {
                 if (txt.isNotBlank()) {
-                    onSubmitFeedback(product.id, if (dlg == "rev") "review" else "question", txt.trim())
+                    onSubmitFeedback(product.id, if (dlg == "rev") "review" else "question", txt.trim(), reviewRating)
                     txt = ""
+                    reviewRating = 5
                     dlg = ""
                 }
             }) { Text("Submit") } },
