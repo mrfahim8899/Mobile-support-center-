@@ -974,7 +974,9 @@ async function handleAIEnhancePhoto(file) {
     $("aiEnhanceAddBtn").onclick = () => {
       const remaining = Math.max(0, 4 - state.productImages.length - state.selectedProductFiles.length);
       if (!remaining) { msg("সর্বোচ্চ ৪টি ছবি রাখা যাবে।", true); return; }
+      if (state.selectedProductFiles.includes(state.enhancedProductPhoto.file)) return;
       state.selectedProductFiles.push(state.enhancedProductPhoto.file); renderProductImagePreviews();
+      $("aiEnhanceAddBtn").disabled = true;
       status.textContent = "স্টুডিও ছবিটি Product Image তালিকায় যুক্ত হয়েছে। Save করলে সংরক্ষিত হবে।";
       window.showAdminToast?.("AI Studio ছবি Product Image-এ যুক্ত হয়েছে।", "success");
     };
@@ -1395,6 +1397,8 @@ $("aiEnhancePhotoBtn").onclick = () => {
   $("aiProductImageStatus").textContent = "Camera বা Gallery থেকে আসল পণ্যের ছবি নিন।";
   $("aiEnhanceGalleryInput").click();
 };
+$("aiEnhanceCameraOpenBtn").onclick = () => $("aiEnhanceCameraInput").click();
+$("aiEnhanceGalleryOpenBtn").onclick = () => $("aiEnhanceGalleryInput").click();
 $("aiEnhanceCameraInput").addEventListener("change", event => handleAIEnhancePhoto(event.target.files?.[0]));
 $("aiEnhanceGalleryInput").addEventListener("change", event => handleAIEnhancePhoto(event.target.files?.[0]));
 
