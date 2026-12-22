@@ -137,7 +137,7 @@ export default {
     // Browser requests must come from configured storefront/admin origins.
     if (origin && !ALLOWED_ORIGINS.has(origin)) return json({ ok: false, error: "Origin not allowed" }, 403, origin);
     const requestUrl = new URL(request.url);
-    const routePath = requestUrl.pathname.replace(/\\/+$/, "");
+    const routePath = requestUrl.pathname.replace(/\/+$/, "");
     if (request.method === "GET" && routePath.endsWith("/ai-product-image")) {
       const productName = clean(requestUrl.searchParams.get("name"), 120);
       const angle = clean(requestUrl.searchParams.get("angle"), 80);
