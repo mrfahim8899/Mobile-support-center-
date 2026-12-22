@@ -59,7 +59,8 @@ footer{color:#7b8798;border-color:#e5eaf1}
 .tracker-card{background:linear-gradient(145deg,#142b47,#234d70);color:#fff;border-radius:19px;padding:20px;box-shadow:0 12px 30px #172b4620}
 .tracker-kicker{font-size:10px;font-weight:900;letter-spacing:1.5px;color:#ffd09b}.tracker-card h3{font-size:19px;margin:5px 0}.tracker-card p{font-size:13px;color:#d6e2ef;margin:0 0 12px}.tracker-card label{color:#e5edf6}.tracker-search{display:flex;gap:7px}.tracker-search .field{min-width:0}.tracker-search .btn{flex:none}.tracker-result{margin-top:12px;padding:12px;border:1px solid #ffffff30;border-radius:12px;color:#e9f1fa;font-size:13px;min-height:48px;overflow-wrap:anywhere}.tracker-result strong{color:#fff}.tracker-result .track-status{display:inline-block;padding:4px 9px;border-radius:99px;background:#ffffff20;font-weight:800;margin:4px 0 8px}.tracker-result .track-meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.tracker-result .track-meta div{background:#ffffff12;border-radius:9px;padding:8px}.reviews-carousel{display:grid;grid-auto-columns:minmax(250px,1fr);grid-auto-flow:column;gap:13px;overflow-x:auto;scroll-snap-type:x mandatory;padding:3px 2px 14px;scrollbar-width:thin}.review-card{scroll-snap-align:start;background:#fff;border:1px solid #e7ebf1;border-radius:17px;padding:18px;box-shadow:0 8px 24px #17223508;min-height:180px;display:flex;flex-direction:column;gap:9px}.review-stars,.review-rating{color:#f2a12e;letter-spacing:2px;font-size:18px;font-weight:900}.review-card blockquote{margin:0;color:#3e4d61;line-height:1.65;flex:1;overflow-wrap:anywhere}.review-card strong{color:#172235}.review-card small{color:#8a97a8}.review-controls{display:flex;justify-content:flex-end;gap:8px}.review-controls .btn{min-width:44px}.review-empty{grid-column:1/-1}
 @media(max-width:760px){.service-tracker-grid{grid-template-columns:1fr}.tracker-search{flex-direction:column}.tracker-search .btn{width:100%}.reviews-carousel{grid-auto-columns:minmax(78%,1fr)}}
-@media(max-width:650px){.nav #languageToggle{display:inline-flex!important;min-height:40px;padding:8px 10px;font-size:12px}}\n</style>
+@media(max-width:650px){.nav #languageToggle{display:inline-flex!important;min-height:40px;padding:8px 10px;font-size:12px}}
+</style>
 </head>
 <body>
 <header class="top"><div class="wrap topinner"><a class="brand" href="./store.html"><span class="logo"><img src="./logo.png" alt="Mobile Support Centre logo"></span><span><b>Mobile Support Centre</b><small>Shop · Service · Support</small></span></a><nav class="nav"><button class="btn" id="languageToggle" type="button" style="display:inline-flex">English</button><a class="btn" href="#products">প্রোডাক্ট</a><button class="btn primary" id="cartOpen">কার্ট <span id="cartCount">0</span></button></nav></div></header>
@@ -220,7 +221,7 @@ $("reviewsNext")?.addEventListener("click",()=> $("reviewsCarousel")?.scrollBy({
  let language="bn",busy=false;
  const replacements=(text,map)=>{let out=text;for(const [from,to] of Object.entries(map).sort((a,b)=>b[0].length-a[0].length)){if(from)out=out.split(from).join(to)}return out};
  function convertNode(node){
-  if(busy||!node)return;
+  if(!node)return;
   if(node.nodeType===Node.TEXT_NODE){const value=node.nodeValue;if(value&&value.trim()){const map=language==="en"?dictionary:reverse;const next=replacements(value,map);if(next!==value)node.nodeValue=next;}return;}
   if(node.nodeType!==Node.ELEMENT_NODE)return;
   if(node.matches("script,style,noscript"))return;
