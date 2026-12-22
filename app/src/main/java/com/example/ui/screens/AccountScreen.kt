@@ -87,6 +87,12 @@ fun AccountScreen(
     var editPhone by remember(customerPhone) { mutableStateOf(customerPhone) }
     var editEmail by remember(customerEmail) { mutableStateOf(customerEmail) }
     var newAddressInput by remember { mutableStateOf("") }
+    var editingAddressId by remember { mutableStateOf("") }
+    var addressName by remember { mutableStateOf("") }
+    var addressPhone by remember { mutableStateOf("") }
+    var addressDistrict by remember { mutableStateOf("") }
+    var addressThana by remember { mutableStateOf("") }
+    var addressDetails by remember { mutableStateOf("") }
     var pendingCancelOrderId by remember { mutableStateOf<String?>(null) }
 
     Column(
@@ -445,39 +451,52 @@ fun AccountScreen(
         "Addresses" -> {
             AlertDialog(
                 onDismissRequest = { activeDialog = null },
-                title = { Text(if (isBangla) "একাধিক ঠিকানা সংরক্ষণ" else "Saved Addresses") },
+                title = { Text(if (isBangla) "সংরক্ষিত ঠিকানা" else "Saved Addresses") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        savedAddresses.forEach { addr ->
+                    Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        savedAddresses.forEach { legacy ->
                             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                                Row(modifier = Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(addr, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                                    Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    IconButton(onClick = { onRemoveAddress(addr) }) {
-                                        Icon(Icons.Default.DeleteOutline, contentDescription = if (isBangla) "ঠিকানা মুছুন" else "Remove address", tint = MaterialTheme.colorScheme.error)
-                                    }
+                                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(legacy, Modifier.weight(1f), fontSize = 13.sp)
+                                    IconButton(onClick = { onRemoveAddress(legacy) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error) }
                                 }
                             }
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        OutlinedTextField(
-                            value = newAddressInput,
-                            onValueChange = { newAddressInput = it },
-                            label = { Text(if (isBangla) "নতুন ঠিকানা যোগ করুন" else "Add new address") },
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        savedAddressItems.forEach { item ->
+                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(item.name, fontWeight = FontWeight.Bold)
+                                        Text(item.phone, style = MaterialTheme.typography.bodySmall)
+                                        Text(item.displayText(), fontSize = 13.sp)
+                                    }
+                                    IconButton(onClick = {
+                                        editingAddressId = item.id
+                                        addressName = item.name
+                                        addressPhone = item.phone
+                                        addressDistrict = item.district
+                                        addressThana = item.thana
+                                        addressDetails = item.details
+                                    }) { Icon(Icons.Default.Edit, contentDescription = "Edit") }
+                                    IconButton(onClick = { onRemoveStructuredAddress(item.id) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error) }
+                                }
+                            }
+                        }
+                        Text(if (editingAddressId.isBlank()) (if (isBangla) "নতুন ঠিকানা" else "New address") else (if (isBangla) "ঠিকানা সম্পাদনা" else "Edit address"), fontWeight = FontWeight.Bold)
+                        OutlinedTextField(addressName, { addressName = it }, label = { Text(if (isBangla) "নাম" else "Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(addressPhone, { addressPhone = it }, label = { Text(if (isBangla) "ফোন" else "Phone") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(addressDistrict, { addressDistrict = it }, label = { Text(if (isBangla) "জেলা" else "District") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(addressThana, { addressThana = it }, label = { Text(if (isBangla) "থানা" else "Thana") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(addressDetails, { addressDetails = it }, label = { Text(if (isBangla) "বিস্তারিত ঠিকানা" else "Detailed address") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
                     }
                 },
                 confirmButton = {
                     Button(onClick = {
-                        onAddAddress(newAddressInput)
-                        newAddressInput = ""
-                        activeDialog = null
-                    }) {
-                        Text(if (isBangla) "যোগ করুন" else "Add Address")
-                    }
+                        onSaveStructuredAddress(SavedAddress(editingAddressId, addressName.trim(), addressPhone.trim(), addressDistrict.trim(), addressThana.trim(), addressDetails.trim()))
+                        editingAddressId = ""; addressName = ""; addressPhone = ""; addressDistrict = ""; addressThana = ""; addressDetails = ""
+                    }) { Text(if (isBangla) "সংরক্ষণ" else "Save address") }
                 },
-                dismissButton = { TextButton(onClick = { activeDialog = null }) { Text("Cancel") } }
+                dismissButton = { TextButton(onClick = { activeDialog = null }) { Text(if (isBangla) "বন্ধ" else "Close") } }
             )
         }
         "Wishlist" -> {
