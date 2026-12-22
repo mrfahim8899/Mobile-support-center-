@@ -685,7 +685,7 @@ function render() {
     ]);
   }).join("") || '<tr><td class="order-empty" colspan="8">No orders in this filter.</td></tr>';
 
-  $("customersTable").innerHTML$("customersTable").innerHTML = state.customers.map((customer) => row([
+  $("customersTable").innerHTML = state.customers.map((customer) => row([
     esc(customer.id), esc(customer.name), esc(customer.email), esc(customer.phone),
     '<button type="button" class="danger" data-delete-customer="' + esc(customer.id) + '">Delete Customer</button>',
   ])).join("");
