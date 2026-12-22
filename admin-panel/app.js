@@ -907,6 +907,59 @@ function clearForm() {
   $("productForm").classList.add("hidden");
 }
 
+async function autoFillProductFromAI() {
+  const modelInput = $("pName");
+  const button = $("aiProductAutoFillBtn");
+  const modelName = modelInput?.value.trim() || "";
+  if (!modelName) {
+    msg("AI দিয়ে তথ্য আনতে আগে Product Model লিখুন।", true);
+    modelInput?.focus();
+    return;
+  }
+  const getWorkerUrl = window.getMscTelegramWorkerUrl;
+  const baseUrl = typeof getWorkerUrl === "function" ? getWorkerUrl() : "";
+  if (!baseUrl) {
+    msg("App Control → Telegram Order & Repair Alerts থেকে Cloudflare Worker URL সেট করে Save করুন।", true);
+    return;
+  }
+  let endpoint;
+  try {
+    const parsed = new URL(baseUrl);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error("invalid");
+    endpoint = parsed.origin + parsed.pathname.replace(/\\/+$/, "") + "/ai-product";
+  } catch {
+    msg("Cloudflare Worker URL সঠিক HTTPS URL নয়। App Control সেটিংস যাচাই করুন।", true);
+    return;
+  }
+  if (button) { button.disabled = true; button.dataset.originalText ||= button.textContent; button.textContent = "✨ AI তথ্য খুঁজছে…"; }
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ modelName })
+    });
+    let result;
+    try { result = await response.json(); } catch { throw new Error("Worker থেকে সঠিক JSON response পাওয়া যায়নি।"); }
+    if (!response.ok || result?.ok !== true || !result.product) throw new Error(result?.error || "AI তথ্য আনতে পারেনি।");
+    const product = result.product;
+    $("pName").value = product.name || modelName;
+    $("pBrand").value = product.brand || "";
+    $("pCategory").value = product.category || "";
+    $("pDescription").value = product.description || "";
+    $("pSpecs").value = Object.entries(product.specifications || {}).map(([key, value]) => key + "=" + value).join("\\n");
+    const suggestedPrice = Number(product.suggestedPriceBDT);
+    if (Number.isFinite(suggestedPrice) && suggestedPrice > 0) {
+      $("pPrice").value = String(Math.round(suggestedPrice));
+      $("pPrice").dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    window.showAdminToast?.("AI তথ্য পূরণ হয়েছে। স্পেসিফিকেশন ও আনুমানিক দাম যাচাই করে নিন।", "success");
+  } catch (error) {
+    msg("AI Auto-Fill ব্যর্থ: " + (error.message || "অজানা সমস্যা"), true);
+  } finally {
+    if (button) { button.disabled = false; button.textContent = button.dataset.originalText || "✨ AI Auto-Fill (সব তথ্য আনুন)"; }
+  }
+}
+
 function specs(text) {
   const result = {};
   text.split("\n").forEach((line) => {
@@ -1214,6 +1267,16 @@ $("nav").onclick = (event) => {
 $("mobileBottomNav").onclick = (event) => {
   const button = event.target.closest("[data-page]");
   if (button) page(button.dataset.page);
+};
+$("aiProductAutoFillBtn").onclick = autoFillProductFromAI;
+$("googleProductImageBtn").onclick = () => {
+  const modelName = $("pName").value.trim();
+  if (!modelName) {
+    msg("Google Images-এ খুঁজতে আগে Product Model লিখুন।", true);
+    $("pName").focus();
+    return;
+  }
+  window.open("https://www.google.com/search?tbm=isch&q=" + encodeURIComponent(modelName), "_blank", "noopener,noreferrer");
 };
 $("newProductBtn").onclick = () => {
   clearForm();
