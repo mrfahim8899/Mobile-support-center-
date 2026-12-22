@@ -280,7 +280,7 @@ async function pollinationsEditedImage(env, prompt, imageBytes, mimeType) {
   }
   throw new Error("Pollinations did not return an edited image.");
 }
-async function generateProductImage(env, prompt, origin) {
+async function generateProductImage(env, prompt, origin, searchOffset = 0) {
   const failures = [];
   try {
     const image = await geminiImage(env, prompt);
@@ -294,7 +294,7 @@ async function generateProductImage(env, prompt, origin) {
     const image = await pollinationsGeneratedImage(prompt);
     return providerImage(image.bytes, image.mimeType, "Pollinations", origin);
   } catch (error) { failures.push("Pollinations: " + clean(error.message, 140)); }
-  try { return await searchPublicProductImage(prompt.replace(/^Photorealistic premium commercial studio product photography of /i, "").split(",")[0], 1, origin); } catch (error) { failures.push("Public image search: " + clean(error.message, 140)); }
+  try { return await searchPublicProductImage(prompt.replace(/^Photorealistic premium commercial studio product photography of /i, "").split(",")[0], searchOffset, origin); } catch (error) { failures.push("Public image search: " + clean(error.message, 140)); }
   return json({ ok: false, error: "AI এবং public image search—কোনো উৎস থেকেই ছবি পাওয়া যায়নি। " + failures.join(" | ") }, 502, origin);
 }
 async function enhanceProductPhoto(env, data, origin) {
@@ -381,7 +381,7 @@ export default {
       const allowedAngles = new Set(["front three-quarter hero angle","rear three-quarter angle","clean side profile angle","premium top-down detail angle"]);
       if (productName.length < 2 || !allowedAngles.has(angle)) return new Response("Invalid image request", { status: 400 });
       const prompt = "Photorealistic premium commercial studio product photography of " + productName + ", " + angle + ", isolated on a seamless warm light grey studio background, professional softbox lighting, realistic subtle shadow, crisp materials and fine details, luxury ecommerce catalog photography, centered single product, no text, no watermark, square composition.";
-      return generateProductImage(env, prompt, origin);
+      return generateProductImage(env, prompt, origin, [...allowedAngles].indexOf(angle) + 1);
     }
     if (request.method !== "POST") return json({ ok: false, error: "Method not allowed" }, 405, origin);
     // Browser requests must use an approved Origin. Native Android requests normally
