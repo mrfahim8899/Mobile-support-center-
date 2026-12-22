@@ -623,6 +623,7 @@ async function updateOrderStatusFromModal(status) {
     });
     order.status = status;
     order.trackingStatus = status;
+    if (status === "Cancelled") order.stockRestored = true;
     order.statusHistory = [...history, entry];
     order.viewedByAdmin = true;
     render();
@@ -770,16 +771,21 @@ function render() {
   const now = new Date();
   $("todayOrderCount").textContent = state.orders.filter((order) => { const date = order.createdAt instanceof Date ? order.createdAt : new Date(order.createdAt || 0); return !Number.isNaN(date.getTime()) && date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate(); }).length;
 
-  $("productsTable").innerHTML = state.products.map((product) => row([
-    ((product.images?.[0] || product.imageUrl) ? '<img class="preview" src="' + esc(product.images?.[0] || product.imageUrl) + '" alt="' + esc(product.name) + '">' : "—"),
-    "<b>" + esc(product.name) + "</b><br><small>#" + esc(product.id) + "</small>",
-    esc(product.category),
-    "৳" + esc(product.price),
-    (isProductInStock(product)
-      ? '<span class="stock-badge stock-low">In Stock · ' + esc(product.stockQuantity ?? 0) + '</span>'
-      : '<span class="stock-badge stock-out">Out of Stock</span>'),
-    '<button data-edit="' + esc(product.id) + '">Edit</button> <button type="button" data-stock="' + esc(product.id) + '">' + (isProductInStock(product) ? "Mark Out of Stock" : "Mark In Stock") + '</button> <button class="danger" data-del="' + esc(product.id) + '">Delete</button>',
-  ])).join("");
+  $("productsTable").innerHTML = state.products.map((product) => {
+    const stock = Math.max(0, Number(product.stockQuantity ?? product.stock ?? 0));
+    const low = stock <= 2;
+    return row([
+      ((product.images?.[0] || product.imageUrl) ? '<img class="preview" src="' + esc(product.images?.[0] || product.imageUrl) + '" alt="' + esc(product.name) + '">' : "—"),
+      "<b>" + esc(product.name) + "</b><br><small>#" + esc(product.id) + "</small>",
+      esc(product.category),
+      "৳" + esc(product.price),
+      (stock > 0 && isProductInStock(product)
+        ? '<span class="stock-badge stock-quantity">স্টক: ' + stock.toLocaleString("bn-BD") + ' পিস</span>'
+        : '<span class="stock-badge stock-out">স্টক শেষ · ০ পিস</span>') +
+        (low ? ' <span class="stock-badge stock-alert">⚠ Low Stock</span>' : ''),
+      '<button data-edit="' + esc(product.id) + '">Edit</button> <button type="button" data-stock="' + esc(product.id) + '">' + (isProductInStock(product) ? "Mark Out of Stock" : "Mark In Stock") + '</button> <button class="danger" data-del="' + esc(product.id) + '">Delete</button>',
+    ]);
+  }).join("");
 
   renderOrderFilterTabs();
   const visibleOrders = state.orders.filter((order) => {
@@ -978,7 +984,8 @@ async function saveProduct(event) {
       price,
       originalPrice,
       stockQuantity,
-      inStock: $("pInStock").checked,
+      stock: stockQuantity,
+      inStock: stockQuantity > 0 && $("pInStock").checked,
       category,
       badge: $("pBadge").value.trim(),
       type: $("pType").value.trim(),
@@ -1004,12 +1011,40 @@ async function saveProduct(event) {
   }
 }
 
-async function applyOrderPatch(order, patch) {
-  const updates = [{ path: "orders/" + order.id, data: patch }];
-  if (order.userId) {
-    updates.push({ path: "users/" + order.userId + "/orders/" + order.id, data: patch });
+async function getOrderStockRestoration(order) {
+  if (!order || order.stockRestored === true) return [];
+  const totals = new Map();
+  for (const item of orderLineItems(order)) {
+    const productId = item.productId ?? item.id ?? item.productID;
+    const quantity = Number(item.quantity ?? item.qty ?? item.count ?? 1);
+    if (productId === undefined || productId === null || !Number.isSafeInteger(quantity) || quantity <= 0) continue;
+    const key = String(productId);
+    totals.set(key, (totals.get(key) || 0) + quantity);
   }
+  const updates = [];
+  for (const [productId, quantity] of totals) {
+    let document;
+    try { document = await firestoreRequest("products/" + encodeURIComponent(productId)); }
+    catch (error) {
+      if (String(error.message || "").includes("(404)")) continue;
+      throw error;
+    }
+    const product = documentFromRest(document);
+    const stock = Math.max(0, Number(product.stockQuantity ?? product.stock ?? 0)) + quantity;
+    updates.push({ path: "products/" + productId, data: { stockQuantity: stock, stock, inStock: stock > 0, updatedAt: new Date() } });
+  }
+  return updates;
+}
+
+async function applyOrderPatch(order, patch) {
+  const updates = [];
+  const restoring = patch.status === "Cancelled" && getOrderStatus(order) !== "Cancelled" && order.stockRestored !== true;
+  if (restoring) updates.push(...await getOrderStockRestoration(order));
+  const orderPatch = restoring ? { ...patch, stockRestored: true } : patch;
+  updates.push({ path: "orders/" + order.id, data: orderPatch });
+  if (order.userId) updates.push({ path: "users/" + order.userId + "/orders/" + order.id, data: orderPatch });
   await commitDocumentUpdates(updates);
+  if (restoring) order.stockRestored = true;
 }
 
 async function pay(id, status) {
@@ -1192,7 +1227,13 @@ async function deleteOrder(orderId) {
   const paths = ["orders/" + order.id];
   if (order.userId) paths.push("users/" + order.userId + "/orders/" + order.id);
   try {
-    await deleteDocuments(paths);
+    const stockUpdates = await getOrderStockRestoration(order);
+    const writes = stockUpdates.map(({ path, data }) => ({
+      update: { name: documentsUrl.replace("https://firestore.googleapis.com/v1/", "") + "/" + path, fields: encodeFields(data) },
+      updateMask: { fieldPaths: Object.keys(data) },
+    }));
+    paths.forEach((path) => writes.push({ delete: documentsUrl.replace("https://firestore.googleapis.com/v1/", "") + "/" + path }));
+    await firestoreRequest(":commit", { method: "POST", body: { writes } });
     state.orders = state.orders.filter((item) => item.id !== orderId);
     closeOrderDetails();
     render();
@@ -1258,6 +1299,7 @@ $("ordersTable").onchange = async (event) => {
     });
     order.status = select.value;
     order.trackingStatus = select.value;
+    if (select.value === "Cancelled") order.stockRestored = true;
     order.viewedByAdmin = true;
     order.statusHistory = [...history, { status: select.value, note: "Status updated by admin", at: Date.now() }];
     render();
