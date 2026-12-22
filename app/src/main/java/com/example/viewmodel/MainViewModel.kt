@@ -877,7 +877,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     .addOnSuccessListener {
                         _isRepairUploading.value = false
                         _repairUploadError.value = null
-                        _repairOrders.update { listOf(newOrder) + it }
+                        _repairOrders.update { current -> (listOf(newOrder) + current).distinctBy { it.orderId } }
                         showToast(if (_isBangla.value) "রিপেয়ার বুকিং সফল! আইডি: $randomId" else "Repair booking successful! ID: $randomId")
                         navigateTo(Screen.RepairTracking)
                     }
@@ -917,7 +917,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         db.collection("users").document(user.uid).collection("repairOrders").document(orderId)
             .update("status", "Cancelled")
             .addOnSuccessListener {
-                _repairOrders.update { orders -> orders.map { if (it.orderId == orderId) it.copy(status = "Cancelled") else it } }
+                _repairOrders.update { orders -> orders.map { if (it.orderId == orderId) it.copy(status = "Cancelled") else it }.distinctBy { it.orderId } }
                 showToast(if (_isBangla.value) "রিপেয়ার বুকিং বাতিল করা হয়েছে" else "Repair booking cancelled")
             }.addOnFailureListener { showToast(it.localizedMessage ?: "Could not cancel booking") }
     }
@@ -1245,7 +1245,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         dateCreated = doc.getString("dateCreated") ?: ""
                     )
                 }.getOrNull()
-            }
+            }.distinctBy { it.orderId }
         }
     }
 

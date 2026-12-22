@@ -103,6 +103,10 @@ fun RepairBookingScreen(
     var photoUris by remember { mutableStateOf<List<String>>(emptyList()) }
     var photoSelectionError by remember { mutableStateOf<String?>(null) }
     var isProcessingPhoto by remember { mutableStateOf(false) }
+    var isSubmitting by remember { mutableStateOf(false) }
+    LaunchedEffect(isUploading) {
+        if (!isUploading) isSubmitting = false
+    }
     val context = LocalContext.current
     val photoScope = rememberCoroutineScope()
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -437,22 +441,28 @@ fun RepairBookingScreen(
                 }
                 Spacer(modifier = Modifier.height(16.dp))
                 Button(
-                    enabled = !isUploading && !isProcessingPhoto,
+                    enabled = !isUploading && !isSubmitting && !isProcessingPhoto,
                     onClick = {
-                        onCreateRepairOrder(
-                            brandInput,
-                            modelInput,
-                            currentCatPair.first,
-                            issueInfo.first,
-                            customDescription,
-                            photoUris,
-                            serviceMode,
-                            pickupAddress,
-                            preferredDate,
-                            preferredTime,
-                            paymentMethod,
-                            issueInfo.second
-                        )
+                        if (!isSubmitting && !isUploading && !isProcessingPhoto) {
+                            // Let the ViewModel show its existing validation message for incomplete forms.
+                            if (brandInput.isNotBlank() && modelInput.isNotBlank() && customDescription.isNotBlank()) {
+                                isSubmitting = true
+                            }
+                            onCreateRepairOrder(
+                                brandInput,
+                                modelInput,
+                                currentCatPair.first,
+                                issueInfo.first,
+                                customDescription,
+                                photoUris,
+                                serviceMode,
+                                pickupAddress,
+                                preferredDate,
+                                preferredTime,
+                                paymentMethod,
+                                issueInfo.second
+                            )
+                        }
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -460,7 +470,7 @@ fun RepairBookingScreen(
                         .testTag("submit_repair_order_btn"),
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    if (isUploading || isProcessingPhoto) {
+                    if (isUploading || isSubmitting || isProcessingPhoto) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     } else {
                         Icon(Icons.Default.CheckCircle, contentDescription = null)
