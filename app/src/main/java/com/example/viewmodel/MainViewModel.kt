@@ -13,6 +13,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.ListenerRegistration
 import com.example.data.DataSource
+import com.example.data.ShopInfo
 import com.example.model.Article
 import com.example.model.CartItem
 import com.example.model.CustomerReview
