@@ -462,8 +462,8 @@ function start() {
   state.readStatus = {};
   renderReadDiagnostics();
   startRealtimeAlerts();
-  watch("products", (rows) => { state.products = rows; });
-  watch("orders", (rows) => { state.orders = rows; runOldRecordCleanup(); });
+  watch("products", (rows) => { state.products = rows; void processPendingOrderStock(); });
+  watch("orders", (rows) => { state.orders = rows; void processPendingOrderStock(); runOldRecordCleanup(); });
   watch("users", (rows) => { state.customers = rows; });
   watch("repairOrders", (rows) => { state.repairs = rows; runOldRecordCleanup(); }, true);
   watch("reviews", (rows) => { state.reviews = rows; }, true);
@@ -1011,8 +1011,60 @@ async function saveProduct(event) {
   }
 }
 
+const stockProcessingOrders = new Set();
+
+async function processPendingOrderStock() {
+  if (state.readStatus.products !== true || state.readStatus.orders !== true) return;
+  const pending = state.orders.filter(order =>
+    order.stockDeducted === false && order.stockProcessingAttempted !== true &&
+    getOrderStatus(order) !== "Cancelled" && !stockProcessingOrders.has(order.id)
+  );
+  for (const order of pending) {
+    stockProcessingOrders.add(order.id);
+    try {
+      const totals = new Map();
+      for (const item of orderLineItems(order)) {
+        const productId = item.productId ?? item.id ?? item.productID;
+        const quantity = Number(item.quantity ?? item.qty ?? item.count ?? 1);
+        if (productId === undefined || productId === null || !Number.isSafeInteger(quantity) || quantity <= 0) continue;
+        const key = String(productId);
+        totals.set(key, (totals.get(key) || 0) + quantity);
+      }
+      const productUpdates = [];
+      let stockIssue = "";
+      for (const [productId, quantity] of totals) {
+        let raw;
+        try { raw = await firestoreRequest("products/" + encodeURIComponent(productId)); }
+        catch (error) { if (/404|NOT_FOUND/i.test(String(error.message || ""))) { stockIssue = "Product missing: " + productId; break; } throw error; }
+        const product = documentFromRest(raw);
+        const current = Number(product.stockQuantity ?? product.stock ?? 0);
+        if (!Number.isSafeInteger(current) || current < quantity || product.inStock === false) {
+          stockIssue = "Insufficient stock for " + (product.name || productId);
+          break;
+        }
+        const remaining = current - quantity;
+        productUpdates.push({ path: "products/" + productId, data: { stockQuantity: remaining, stock: remaining, inStock: remaining > 0, updatedAt: new Date() } });
+      }
+      const orderPatch = stockIssue
+        ? { stockProcessingAttempted: true, stockIssue, stockDeducted: false }
+        : { stockProcessingAttempted: true, stockDeducted: true, stockDeductedAt: new Date() };
+      const updates = [...productUpdates, { path: "orders/" + order.id, data: orderPatch }];
+      if (order.userId) updates.push({ path: "users/" + order.userId + "/orders/" + order.id, data: orderPatch });
+      await commitDocumentUpdates(updates);
+      Object.assign(order, orderPatch);
+      if (stockIssue) msg("Order " + (order.orderId || order.id) + ": " + stockIssue, true);
+      else msg("Stock updated for order " + (order.orderId || order.id) + ".");
+      render();
+    } catch (error) {
+      msg("Stock sync failed for order " + (order.orderId || order.id) + ": " + (error.message || "Unknown error"), true);
+    } finally {
+      stockProcessingOrders.delete(order.id);
+    }
+  }
+}
+
 async function getOrderStockRestoration(order) {
-  if (!order || order.stockRestored === true) return [];
+  if (!order || order.stockDeducted !== true || order.stockRestored === true) return [];
   const totals = new Map();
   for (const item of orderLineItems(order)) {
     const productId = item.productId ?? item.id ?? item.productID;
