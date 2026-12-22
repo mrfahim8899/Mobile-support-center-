@@ -916,10 +916,10 @@ function renderAIProductImageGallery() {
 async function requestAIProductImage(base, name, angle, id) {
   const endpoint = base.origin + base.pathname.replace(/\/+$/,"") + "/ai-product-image?name=" + encodeURIComponent(name) + "&angle=" + encodeURIComponent(angle);
   const response = await fetch(endpoint);
-  if (!response.ok) throw Error("ছবি " + id + " তৈরি হয়নি (HTTP " + response.status + ")");
+  if (!response.ok) { const detail = await response.text().catch(() => ""); throw Error("ছবি " + id + " তৈরি হয়নি (HTTP " + response.status + "): " + detail.slice(0,120)); }
   const blob = await response.blob();
   if (!blob.type.startsWith("image/") || !blob.size) throw Error("বৈধ ছবি পাওয়া যায়নি।");
-  return { file: new File([blob], "ai-product-" + id + "." + (blob.type.split("/")[1] || "png"), { type: blob.type }), previewUrl: URL.createObjectURL(blob), provider: response.headers.get("X-AI-Provider") || "AI fallback provider" };
+  return { file: new File([blob], "ai-product-" + id + "." + (blob.type.split("/")[1] || "png"), { type: blob.type }), previewUrl: URL.createObjectURL(blob), provider: response.headers.get("X-AI-Provider") || "AI / public image search fallback" };
 }
 async function retryAIProductImage(id) {
   const item = state.generatedAIImages.find(image => image.id === id);
@@ -937,7 +937,7 @@ async function retryAIProductImage(id) {
     Object.assign(item, next);
     renderAIProductImageGallery();
     status.textContent = "ছবি " + id + " নতুন করে তৈরি হয়েছে — " + item.provider;
-  } catch (error) { status.textContent = error.message || "Retry ব্যর্থ হয়েছে।"; if (retryButton) { retryButton.disabled = false; retryButton.textContent = "🔄 Retry (আবার তৈরি করুন)"; } }
+  } catch (error) { status.textContent = error.message || "Retry ব্যর্থ হয়েছে।"; status.classList.add("ai-gallery-error"); if (retryButton) { retryButton.disabled = false; retryButton.textContent = "🔄 Retry (আবার তৈরি করুন)"; } }
 }
 async function generateAIProductImages() {
   const name = $("pName").value.trim();
@@ -955,7 +955,7 @@ async function generateAIProductImages() {
         status.textContent = "Pollinations-এর free classic limit মেনে পরের ছবির আগে ৪৬ সেকেন্ড অপেক্ষা…";
         await new Promise(resolve => setTimeout(resolve, 46000));
       }
-      status.textContent = (index + 1) + "/4 — স্টুডিও ছবি তৈরি হচ্ছে…";
+      status.classList.remove("ai-gallery-error"); status.textContent = (index + 1) + "/4 — স্টুডিও ছবি তৈরি হচ্ছে…";
       const image = await requestAIProductImage(base, name, angles[index], index + 1);
       previousProvider = image.provider;
       state.generatedAIImages.push({ id: index + 1, angle: angles[index], ...image });
@@ -966,8 +966,8 @@ async function generateAIProductImages() {
     status.textContent = "৪টি ছবি তৈরি হয়েছে। প্রতিটি ছবির নিচে Retry আছে; পছন্দের ছবিগুলো নির্বাচন করুন।";
   } catch (error) {
     status.textContent = state.generatedAIImages.length
-      ? state.generatedAIImages.length + "/4 ছবি তৈরি হয়েছে। বাকি ছবি তৈরি হয়নি: " + (error.message || "ত্রুটি")
-      : (error.message || "AI ছবি তৈরি করা যায়নি।");
+      ? state.generatedAIImages.length + "/4 ছবি পাওয়া গেছে। বাকি ছবি পাওয়া যায়নি: " + (error.message || "ত্রুটি")
+      : (error.message || "AI বা পাবলিক ইমেজ সার্চ থেকে ছবি পাওয়া যায়নি।"); status.classList.add("ai-gallery-error");
   } finally { button.disabled = false; button.textContent = "🎨 AI দিয়ে প্রোডাক্টের ছবি তৈরি করুন"; }
 }
 function addSelectedAIProductImages() {
@@ -979,46 +979,93 @@ function addSelectedAIProductImages() {
   window.showAdminToast?.("AI ছবি Product Image তালিকায় যুক্ত হয়েছে। Save করলে কমপ্রেস ও আপলোড হবে।","success");
 }
 
+async function createCanvasStudioPhoto(file) {
+  const source = await createImageBitmap(file);
+  const maxSide = 1500, scale = Math.min(1, maxSide / Math.max(source.width, source.height));
+  const width = Math.max(1, Math.round(source.width * scale)), height = Math.max(1, Math.round(source.height * scale));
+  const photo = document.createElement("canvas"); photo.width = width; photo.height = height;
+  const photoCtx = photo.getContext("2d", { willReadFrequently: true });
+  photoCtx.filter = "brightness(1.12) contrast(1.16) saturate(1.08)";
+  photoCtx.drawImage(source, 0, 0, width, height); photoCtx.filter = "none"; source.close?.();
+  // Lightweight 3x3 unsharp mask for clearer product edges.
+  const frame = photoCtx.getImageData(0, 0, width, height), src = frame.data, output = new Uint8ClampedArray(src);
+  for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
+    const p = (y * width + x) * 4;
+    for (let c = 0; c < 3; c++) {
+      const sum = src[p - width * 4 + c] + src[p + width * 4 + c] + src[p - 4 + c] + src[p + 4 + c];
+      output[p + c] = Math.max(0, Math.min(255, src[p + c] * 1.35 - sum * 0.0875));
+    }
+  }
+  frame.data.set(output); photoCtx.putImageData(frame, 0, 0);
+  const canvas = document.createElement("canvas"); canvas.width = 1200; canvas.height = 1200;
+  const ctx = canvas.getContext("2d");
+  const bg = ctx.createLinearGradient(0, 0, 1200, 1200); bg.addColorStop(0, "#f8fafc"); bg.addColorStop(.55, "#dbe3ec"); bg.addColorStop(1, "#aab7c7");
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, 1200, 1200);
+  const halo = ctx.createRadialGradient(600, 500, 80, 600, 560, 700); halo.addColorStop(0, "#ffffffcc"); halo.addColorStop(1, "#ffffff00"); ctx.fillStyle = halo; ctx.fillRect(0, 0, 1200, 1200);
+  const cardX = 70, cardY = 70, cardW = 1060, cardH = 1060;
+  ctx.shadowColor = "rgba(15,23,42,.25)"; ctx.shadowBlur = 42; ctx.shadowOffsetY = 24;
+  ctx.fillStyle = "rgba(255,255,255,.72)"; ctx.beginPath(); ctx.roundRect(cardX, cardY, cardW, cardH, 42); ctx.fill();
+  ctx.shadowColor = "transparent"; ctx.save(); ctx.beginPath(); ctx.roundRect(cardX + 24, cardY + 24, cardW - 48, cardH - 48, 30); ctx.clip();
+  const fit = Math.min((cardW - 110) / width, (cardH - 110) / height), drawW = width * fit, drawH = height * fit;
+  const dx = (1200 - drawW) / 2, dy = (1200 - drawH) / 2;
+  ctx.shadowColor = "rgba(15,23,42,.32)"; ctx.shadowBlur = 34; ctx.shadowOffsetY = 22;
+  ctx.drawImage(photo, dx, dy, drawW, drawH); ctx.restore();
+  const blob = await new Promise((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(Error("Canvas studio image export failed")), "image/jpeg", .92));
+  return { blob, provider: "HTML5 Canvas Studio Filter (brightness, contrast, sharpness, studio card + shadow)" };
+}
+function showEnhancedStudioPhoto(blob, provider, originalFile) {
+  if (state.enhancedProductPhoto?.previewUrl) URL.revokeObjectURL(state.enhancedProductPhoto.previewUrl);
+  state.enhancedProductPhoto = { file: new File([blob], "studio-enhanced-product.jpg", { type: "image/jpeg" }), previewUrl: URL.createObjectURL(blob), provider };
+  const status = $("aiProductImageStatus");
+  status.classList.remove("ai-gallery-error");
+  status.innerHTML = '<div class="ai-enhanced-preview"><img src="' + esc(state.enhancedProductPhoto.previewUrl) + '" alt="Studio-enhanced original product photo"><small class="ai-image-provider">Enhancement: ' + esc(provider) + '</small><div class="toolbar"><button type="button" id="aiEnhanceRetryBtn">🔄 Retry (আবার তৈরি করুন)</button><button type="button" id="aiEnhanceAddBtn" class="primary">✅ স্টুডিও ছবিটি Product Image-এ যুক্ত করুন</button></div></div>';
+  $("aiEnhanceRetryBtn").onclick = () => handleAIEnhancePhoto(originalFile);
+  $("aiEnhanceAddBtn").onclick = () => {
+    const remaining = Math.max(0, 4 - state.productImages.length - state.selectedProductFiles.length);
+    if (!remaining) { msg("সর্বোচ্চ ৪টি ছবি রাখা যাবে।", true); return; }
+    if (state.selectedProductFiles.includes(state.enhancedProductPhoto.file)) return;
+    state.selectedProductFiles.push(state.enhancedProductPhoto.file); renderProductImagePreviews();
+    $("aiEnhanceAddBtn").disabled = true;
+    status.textContent = "স্টুডিও ছবিটি Product Image তালিকায় যুক্ত হয়েছে। Save করলে কমপ্রেস ও সংরক্ষিত হবে।";
+    window.showAdminToast?.("AI Studio ছবি Product Image-এ যুক্ত হয়েছে।", "success");
+  };
+}
 async function handleAIEnhancePhoto(file) {
   if (!file) return;
   $("aiEnhanceCameraInput").value = ""; $("aiEnhanceGalleryInput").value = "";
   if (!file.type.startsWith("image/") || file.size > 12 * 1024 * 1024) { msg("সর্বোচ্চ ১২ MB-এর একটি ছবি নির্বাচন করুন।", true); return; }
   const getUrl = window.getMscTelegramWorkerUrl, baseUrl = typeof getUrl === "function" ? getUrl() : "";
-  if (!baseUrl) { msg("App Control-এ Cloudflare Worker URL সেট করুন।", true); return; }
-  let endpoint;
-  try { const base = new URL(baseUrl); if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash) throw Error(); endpoint = base.origin + base.pathname.replace(/\/+$/, "") + "/ai-enhance-photo"; }
-  catch { msg("Worker URL সঠিক HTTPS URL নয়।", true); return; }
   const status = $("aiProductImageStatus"), button = $("aiEnhancePhotoBtn");
-  button.disabled = true; status.textContent = "আসল ছবিটি AI দিয়ে স্টুডিও লুকে রূপান্তর করা হচ্ছে…";
+  button.disabled = true; status.classList.remove("ai-gallery-error"); status.textContent = "আসল ছবিটি AI দিয়ে স্টুডিও লুকে রূপান্তর করা হচ্ছে…";
   try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas"); canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close?.();
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.84);
-    const imageData = dataUrl.slice(dataUrl.indexOf(",") + 1);
-    if (imageData.length > 5_800_000) throw Error("কমপ্রেস করার পরও ছবিটি অনেক বড়। ছোট ছবি ব্যবহার করুন।");
-    const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ imageBase64: imageData, mimeType: "image/jpeg", productName: $("pName").value.trim() }) });
-    const result = await response.json().catch(() => null);
-    if (!response.ok || result?.ok !== true || !result.imageBase64) throw Error(result?.error || "AI Studio Enhance ব্যর্থ হয়েছে (HTTP " + response.status + ")");
-    const bytes = Uint8Array.from(atob(result.imageBase64), char => char.charCodeAt(0));
-    const blob = new Blob([bytes], { type: result.mimeType || "image/png" });
-    if (!blob.type.startsWith("image/") || !blob.size) throw Error("Gemini থেকে বৈধ ছবি পাওয়া যায়নি।");
-    if (state.enhancedProductPhoto?.previewUrl) URL.revokeObjectURL(state.enhancedProductPhoto.previewUrl);
-    state.enhancedProductPhoto = { file: new File([blob], "ai-studio-enhanced." + (blob.type.split("/")[1] || "png"), { type: blob.type }), previewUrl: URL.createObjectURL(blob), provider: result.provider || response.headers.get("X-AI-Provider") || "AI fallback provider" };
-    status.innerHTML = '<div class="ai-enhanced-preview"><img src="' + esc(state.enhancedProductPhoto.previewUrl) + '" alt="AI enhanced original product photo"><small class="ai-image-provider">AI Provider: ' + esc(state.enhancedProductPhoto.provider) + '</small><div class="toolbar"><button type="button" id="aiEnhanceRetryBtn">🔄 Retry (আবার তৈরি করুন)</button><button type="button" id="aiEnhanceAddBtn" class="primary">✅ স্টুডিও ছবিটি Product Image-এ যুক্ত করুন</button></div></div>';
-    $("aiEnhanceRetryBtn").onclick = () => handleAIEnhancePhoto(file);
-    $("aiEnhanceAddBtn").onclick = () => {
-      const remaining = Math.max(0, 4 - state.productImages.length - state.selectedProductFiles.length);
-      if (!remaining) { msg("সর্বোচ্চ ৪টি ছবি রাখা যাবে।", true); return; }
-      if (state.selectedProductFiles.includes(state.enhancedProductPhoto.file)) return;
-      state.selectedProductFiles.push(state.enhancedProductPhoto.file); renderProductImagePreviews();
-      $("aiEnhanceAddBtn").disabled = true;
-      status.textContent = "স্টুডিও ছবিটি Product Image তালিকায় যুক্ত হয়েছে। Provider: " + (state.enhancedProductPhoto.provider || "AI") + "। Save করলে কমপ্রেস ও সংরক্ষিত হবে।";
-      window.showAdminToast?.("AI Studio ছবি Product Image-এ যুক্ত হয়েছে।", "success");
-    };
-  } catch (error) { status.textContent = "AI Studio Enhance ব্যর্থ: " + (error.message || "অজানা সমস্যা"); }
-  finally { button.disabled = false; }
+    let aiError = "Worker URL পাওয়া যায়নি।";
+    if (baseUrl) {
+      try {
+        const base = new URL(baseUrl);
+        if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash) throw Error("Worker URL সঠিক HTTPS URL নয়।");
+        const endpoint = base.origin + base.pathname.replace(/\/+$/, "") + "/ai-enhance-photo";
+        const bitmap = await createImageBitmap(file);
+        const scale = Math.min(1, 1500 / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement("canvas"); canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close?.();
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.82), imageData = dataUrl.slice(dataUrl.indexOf(",") + 1);
+        const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ imageBase64: imageData, mimeType: "image/jpeg", productName: $("pName").value.trim() }) });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || result?.ok !== true || !result.imageBase64) throw Error(result?.error || "AI Enhance HTTP " + response.status);
+        const bytes = Uint8Array.from(atob(result.imageBase64), char => char.charCodeAt(0));
+        const blob = new Blob([bytes], { type: result.mimeType || "image/png" });
+        if (!blob.type.startsWith("image/") || !blob.size) throw Error("AI থেকে বৈধ ছবি পাওয়া যায়নি।");
+        showEnhancedStudioPhoto(blob, result.provider || response.headers.get("X-AI-Provider") || "AI image edit", file);
+        return;
+      } catch (error) { aiError = error?.message || "AI edit unavailable"; }
+    }
+    status.textContent = "AI edit অনুপলব্ধ (" + aiError + ") — এখন HTML5 Canvas Studio Filter চালু হচ্ছে…";
+    const local = await createCanvasStudioPhoto(file);
+    showEnhancedStudioPhoto(local.blob, local.provider, file);
+  } catch (error) {
+    status.textContent = "Studio filter-ও চালানো যায়নি: " + (error.message || "অজানা সমস্যা");
+    status.classList.add("ai-gallery-error");
+  } finally { button.disabled = false; }
 }
 function clearForm() {
   $("productForm").reset();
@@ -1414,17 +1461,38 @@ $("aiImageUrlAddBtn").onclick = async () => {
   const remaining = Math.max(0, 4 - state.productImages.length - state.selectedProductFiles.length);
   if (!remaining) { msg("সর্বোচ্চ ৪টি ছবি রাখা যাবে।", true); return; }
   let url;
-  try { url = new URL(raw); if (!["https:","http:"].includes(url.protocol) || url.username || url.password) throw Error(); } catch { msg("সঠিক Image URL দিন।", true); return; }
+  try { url = new URL(raw); if (!["https:","http:"].includes(url.protocol) || url.username || url.password) throw Error(); } catch { msg("সঠিক Image URL বা webpage URL দিন।", true); return; }
   const button = $("aiImageUrlAddBtn"), status = $("aiProductImageStatus");
-  button.disabled = true; status.textContent = "ছবির লিংক থেকে ছবি আনা হচ্ছে…";
+  button.disabled = true; status.classList.remove("ai-gallery-error"); status.textContent = "ছবির লিংক থেকে ছবি আনা হচ্ছে…";
   try {
-    const response = await fetch(url.href, { mode: "cors" });
-    if (!response.ok) throw Error("ছবির সার্ভার HTTP " + response.status);
-    const blob = await response.blob();
-    if (!blob.type.startsWith("image/") || !blob.size || blob.size > 8 * 1024 * 1024) throw Error("লিংকটি বৈধ ছবি নয় অথবা ৮ MB-এর বেশি।");
-    state.selectedProductFiles.push(new File([blob], "product-image-url." + (blob.type.split("/")[1] || "jpg"), { type: blob.type }));
-    renderProductImagePreviews(); input.value = ""; status.textContent = "ছবিটি Product Image তালিকায় যুক্ত হয়েছে।";
-  } catch (error) { status.textContent = "লিংক থেকে ছবি আনা যায়নি (CORS/লিংক সীমাবদ্ধতা হতে পারে): " + (error.message || "ত্রুটি"); }
+    let blob, directError;
+    try {
+      const direct = await fetch(url.href, { mode: "cors", credentials: "omit" });
+      if (!direct.ok) throw Error("HTTP " + direct.status);
+      const candidate = await direct.blob();
+      if (!candidate.type.startsWith("image/") || !candidate.size) throw Error("এটি সরাসরি image response নয়");
+      blob = candidate;
+    } catch (error) { directError = error; }
+    if (!blob) {
+      const workerUrl = typeof window.getMscTelegramWorkerUrl === "function" ? window.getMscTelegramWorkerUrl() : "";
+      if (!workerUrl) throw Error("সরাসরি লোড ব্যর্থ এবং Worker URL সেট করা নেই: " + (directError?.message || "CORS"));
+      const base = new URL(workerUrl);
+      if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash) throw Error("Worker URL সঠিক HTTPS URL নয়।");
+      const proxy = base.origin + base.pathname.replace(/\/+$/, "") + "/proxy-image?url=" + encodeURIComponent(url.href);
+      const response = await fetch(proxy);
+      if (!response.ok) { const detail = await response.text().catch(() => ""); throw Error("Image proxy HTTP " + response.status + " " + detail.slice(0,140)); }
+      blob = await response.blob();
+      if (!blob.type.startsWith("image/") || !blob.size) throw Error("Proxy থেকে বৈধ ছবি পাওয়া যায়নি।");
+    }
+    if (blob.size > 8 * 1024 * 1024) throw Error("ছবিটি ৮ MB-এর বেশি।");
+    const bitmap = await createImageBitmap(blob);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas"); canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d"); context.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close?.();
+    const compressed = await new Promise((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(Error("ছবি কমপ্রেস করা যায়নি।")), "image/jpeg", 0.84));
+    state.selectedProductFiles.push(new File([compressed], "product-image-url.jpg", { type: "image/jpeg" }));
+    renderProductImagePreviews(); input.value = ""; status.textContent = "ছবিটি কমপ্রেস করে Product Image তালিকায় যুক্ত হয়েছে।";
+  } catch (error) { status.textContent = "লিংক থেকে ছবি আনা যায়নি: " + (error.message || "ত্রুটি"); status.classList.add("ai-gallery-error"); }
   finally { button.disabled = false; }
 };
 $("aiEnhancePhotoBtn").onclick = () => {
