@@ -364,12 +364,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     ),
                     coupons = coupons,
                     store = AppStoreInfo(
-                        name = string(store, "name", "Mobile Support Centre"),
-                        address = string(store, "address", "Pekua New Market, Cox's Bazar"),
-                        phone = string(store, "phone", "01789106501"),
-                        whatsapp = string(store, "whatsapp", "01789106501"),
-                        mapsUrl = string(store, "mapsUrl"),
-                        openingHours = string(store, "openingHours", "সকাল ৯টা – রাত ১০টা")
+                        name = string(store, "name", ShopInfo.SHOP_NAME).ifBlank { ShopInfo.SHOP_NAME },
+                        // Ignore legacy remote values so the retired shop address cannot reappear.
+                        address = string(store, "address", ShopInfo.ADDRESS)
+                            .takeUnless { it.contains("Pekua New Market", ignoreCase = true) || it.isBlank() }
+                            ?: ShopInfo.ADDRESS,
+                        phone = string(store, "phone", ShopInfo.PHONE).ifBlank { ShopInfo.PHONE },
+                        whatsapp = string(store, "whatsapp", ShopInfo.WHATSAPP).ifBlank { ShopInfo.WHATSAPP },
+                        mapsUrl = string(store, "mapsUrl", ShopInfo.MAPS_URL)
+                            .takeUnless { it.contains("Pekua New Market", ignoreCase = true) || it.isBlank() }
+                            ?: ShopInfo.MAPS_URL,
+                        openingHours = string(store, "openingHours", ShopInfo.OPENING_HOURS)
                     ),
                     maintenance = AppMaintenance(
                         enabled = bool(maintenance, "enabled", false),
