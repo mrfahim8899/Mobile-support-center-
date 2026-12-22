@@ -366,15 +366,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     coupons = coupons,
                     store = AppStoreInfo(
                         name = string(store, "name", ShopInfo.SHOP_NAME).ifBlank { ShopInfo.SHOP_NAME },
-                        // Ignore legacy remote values so the retired shop address cannot reappear.
-                        address = string(store, "address", ShopInfo.ADDRESS)
-                            .takeUnless { it.contains("Pekua New Market", ignoreCase = true) || it.isBlank() }
-                            ?: ShopInfo.ADDRESS,
+                        // Customer-facing shop contact details are fixed to the approved public values.
+                        address = ShopInfo.ADDRESS,
                         phone = string(store, "phone", ShopInfo.PHONE).ifBlank { ShopInfo.PHONE },
                         whatsapp = string(store, "whatsapp", ShopInfo.WHATSAPP).ifBlank { ShopInfo.WHATSAPP },
-                        mapsUrl = string(store, "mapsUrl", ShopInfo.MAPS_URL)
-                            .takeUnless { it.contains("Pekua New Market", ignoreCase = true) || it.isBlank() }
-                            ?: ShopInfo.MAPS_URL,
+                        mapsUrl = ShopInfo.MAPS_URL,
                         openingHours = string(store, "openingHours", ShopInfo.OPENING_HOURS)
                     ),
                     maintenance = AppMaintenance(
