@@ -177,7 +177,7 @@ footer{color:#7b8798;border-color:#e5eaf1}
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import {getFirestore,collection,doc,getDoc,getDocs,onSnapshot,writeBatch,serverTimestamp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import {getFirestore,collection,doc,getDoc,getDocs,onSnapshot,writeBatch,runTransaction,serverTimestamp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 const $=id=>document.getElementById(id),money=n=>"৳"+Number(n||0).toLocaleString("en-BD",{maximumFractionDigits:2}),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const phoneOK=v=>/^01[3-9]\d{8}$/.test(String(v||"").trim());
 const wa="8801789106501";let db,auth,user,settings={notice:{enabled:false},store:{name:"Mobile Support Centre",address:"S.D Arfa Center, Alhaj Kabir Ahmed Chowdhury Bazar, Pekua Pourashava, Pekua, Cox's Bazar, 1st Floor, Shop #39",phone:"01789106501",email:"mobilesupportcenter00@gmail.com",whatsapp:"01789106501"},checkout:{bkashEnabled:true,bkashNumber:"01789106501",nagadEnabled:true,nagadNumber:"01847663254",codEnabled:true,pekuaDelivery:0,outsideDelivery:0,minimumOrder:0},categories:[]};
@@ -205,15 +205,81 @@ function renderPayments(){const c=settings.checkout||{};const options=[];if(c.bk
 function updatePaymentHint(){const m=$("paymentMethod").value,c=settings.checkout||{},num=m==="bKash"?c.bkashNumber:m==="Nagad"?c.nagadNumber:"";document.querySelectorAll(".walletField").forEach(e=>e.style.display=m==="Cash on Delivery"||!m?"none":"block");$("paymentHint").textContent=num?m+" নম্বরে টাকা পাঠিয়ে Sender Number ও Transaction ID দিন। নম্বর: "+num:m==="Cash on Delivery"?"পণ্য হাতে পেয়ে মূল্য পরিশোধ করুন।":""}
 $("paymentMethod").addEventListener("change",updatePaymentHint);
 function productImages(p){const a=Array.isArray(p.images)?p.images.filter(Boolean):[];if(p.imageUrl&&!a.includes(p.imageUrl))a.unshift(p.imageUrl);return a}
-function renderProducts(){const q=$("search").value.trim().toLowerCase(),cat=$("category").value;const list=products.filter(p=>(!cat||String(p.category||"")===cat)&&(!q||[p.name,p.brand,p.modelSku,p.category,p.description].join(" ").toLowerCase().includes(q)));$("productMeta").textContent=list.length+"টি প্রোডাক্ট";$("productsGrid").innerHTML=list.length?list.map(p=>{const imgs=productImages(p),available=p.inStock!==false&&p.stockQuantity!==0;return '<article class="product"><div class="photo">'+(imgs[0]?'<img loading="lazy" src="'+esc(imgs[0])+'" alt="'+esc(p.name||"Product")+'">':'<span class="placeholder">📱</span>')+'</div><div class="pbody"><span class="stock '+(available?"in":"out")+'">'+(available?"In Stock":"Out of Stock")+'</span><div class="pname">'+esc(p.name||p.title||"Product")+'</div><div><span class="price">'+money(p.price)+'</span>'+(p.originalPrice?'<span class="oldprice">'+money(p.originalPrice)+'</span>':"")+'</div><div class="muted">'+esc([p.brand,p.modelSku,p.category].filter(Boolean).join(" · "))+'</div><div class="pactions"><button class="btn primary" data-add="'+esc(p.id)+'" '+(!available?"disabled":"")+'>কার্টে যোগ</button><a class="btn green" href="https://wa.me/'+wa+'?text='+encodeURIComponent("আমি এই পণ্যটি অর্ডার করতে চাই: "+(p.name||"Product")+" | দাম: "+money(p.price)+" | SKU: "+(p.modelSku||"N/A"))+'" target="_blank" rel="noopener">WhatsApp</a></div></div></article>'}).join(""):'<div class="empty" style="grid-column:1/-1">কোনো প্রোডাক্ট পাওয়া যায়নি।</div>'}
-$("productsGrid").addEventListener("click",e=>{const b=e.target.closest("[data-add]");if(!b)return;const p=products.find(x=>String(x.id)===b.dataset.add);if(!p)return;cart.set(String(p.id),{product:p,quantity:(cart.get(String(p.id))?.quantity||0)+1});renderCart()});
+function renderProducts(){const q=$("search").value.trim().toLowerCase(),cat=$("category").value;const list=products.filter(p=>(!cat||String(p.category||"")===cat)&&(!q||[p.name,p.brand,p.modelSku,p.category,p.description].join(" ").toLowerCase().includes(q)));$("productMeta").textContent=list.length+"টি প্রোডাক্ট";$("productsGrid").innerHTML=list.length?list.map(p=>{const imgs=productImages(p),available=p.inStock!==false&&Number(p.stockQuantity??p.stock??0)>0;return '<article class="product"><div class="photo">'+(imgs[0]?'<img loading="lazy" src="'+esc(imgs[0])+'" alt="'+esc(p.name||"Product")+'">':'<span class="placeholder">📱</span>')+'</div><div class="pbody"><span class="stock '+(available?"in":"out")+'">'+(available?"In Stock":"Out of Stock")+'</span><div class="pname">'+esc(p.name||p.title||"Product")+'</div><div><span class="price">'+money(p.price)+'</span>'+(p.originalPrice?'<span class="oldprice">'+money(p.originalPrice)+'</span>':"")+'</div><div class="muted">'+esc([p.brand,p.modelSku,p.category].filter(Boolean).join(" · "))+'</div><div class="pactions"><button class="btn primary" data-add="'+esc(p.id)+'" '+(!available?"disabled":"")+'>কার্টে যোগ</button><a class="btn green" href="https://wa.me/'+wa+'?text='+encodeURIComponent("আমি এই পণ্যটি অর্ডার করতে চাই: "+(p.name||"Product")+" | দাম: "+money(p.price)+" | SKU: "+(p.modelSku||"N/A"))+'" target="_blank" rel="noopener">WhatsApp</a></div></div></article>'}).join(""):'<div class="empty" style="grid-column:1/-1">কোনো প্রোডাক্ট পাওয়া যায়নি।</div>'}
+$("productsGrid").addEventListener("click",e=>{const b=e.target.closest("[data-add]");if(!b)return;const p=products.find(x=>String(x.id)===b.dataset.add);if(!p)return;const key=String(p.id),current=cart.get(key)?.quantity||0,available=Math.max(0,Number(p.stockQuantity??p.stock??0));if(p.inStock===false||current+1>available){$("checkoutStatus").textContent="দুঃখিত, এই পণ্যের পর্যাপ্ত স্টক নেই।";return}cart.set(key,{product:p,quantity:current+1});renderCart()});
 $("search").addEventListener("input",renderProducts);$("category").addEventListener("change",renderProducts);
 function renderCart(){const rows=[...cart.values()];const count=rows.reduce((s,x)=>s+x.quantity,0),total=rows.reduce((s,x)=>s+Number(x.product.price||0)*x.quantity,0);$("cartCount").textContent=count;$("cartBarCount").textContent=count;$("cartTotal").textContent=money(total);$("cartBar").classList.toggle("show",count>0);$("cartItems").innerHTML=rows.length?rows.map(x=>'<div style="display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)"><div><b>'+esc(x.product.name||"Product")+'</b><div class="muted">'+money(x.product.price)+' × '+x.quantity+'</div></div><div class="tools"><button class="btn" data-qty="'+esc(x.product.id)+'" data-delta="-1">−</button><button class="btn" data-qty="'+esc(x.product.id)+'" data-delta="1">+</button></div></div>').join("")+'<h3>সাবটোটাল: '+money(total)+'</h3>':'<div class="empty">কার্ট খালি</div>';$("checkoutOpen2").disabled=!rows.length}
-$("cartItems").addEventListener("click",e=>{const b=e.target.closest("[data-qty]");if(!b)return;const key=b.dataset.qty,item=cart.get(key);if(!item)return;item.quantity+=Number(b.dataset.delta);if(item.quantity<=0)cart.delete(key);renderCart()});
+$("cartItems").addEventListener("click",e=>{const b=e.target.closest("[data-qty]");if(!b)return;const key=b.dataset.qty,item=cart.get(key);if(!item)return;const next=item.quantity+Number(b.dataset.delta),available=Math.max(0,Number(item.product.stockQuantity??item.product.stock??0));if(next>available){$("checkoutStatus").textContent="দুঃখিত, এই পণ্যের পর্যাপ্ত স্টক নেই।";return}item.quantity=next;if(item.quantity<=0)cart.delete(key);renderCart()});
 $("cartOpen").onclick=()=>openModal("cartModal");$("checkoutOpen").onclick=()=>{closeModal("cartModal");openCheckout()};$("checkoutOpen2").onclick=()=>{closeModal("cartModal");openCheckout()};
 function openCheckout(){if(!cart.size)return;openModal("checkoutModal")}
 function setBusy(id,busy){$(id).disabled=busy;$(id).textContent=busy?"পাঠানো হচ্ছে…":id==="placeOrder"?"অর্ডার নিশ্চিত করুন":"রিপেয়ার বুকিং পাঠান"}
-$("checkoutForm").addEventListener("submit",async e=>{e.preventDefault();const name=$("customerName").value.trim(),phone=$("customerPhone").value.trim(),address=$("customerAddress").value.trim(),city=$("customerCity").value.trim(),method=$("paymentMethod").value,transactionId=$("transactionId").value.trim(),sender=$("senderPhone").value.trim();if(name.length<3||!phoneOK(phone)||address.length<10||city.length<3){$("checkoutStatus").textContent="নাম, সঠিক ১১ সংখ্যার ফোন ও সম্পূর্ণ ঠিকানা দিন।";return}if(method==="bKash"||method==="Nagad"){if(!phoneOK(sender)||!/^[A-Za-z0-9]{8,15}$/.test(transactionId)){$("checkoutStatus").textContent="সঠিক Sender Number এবং ৮–১৫ অক্ষরের Transaction ID দিন।";return}}if(!user){$("checkoutStatus").textContent="নিরাপদ সংযোগ তৈরি হয়নি। পেজ রিফ্রেশ করুন।";return}setBusy("placeOrder",true);try{const items=[...cart.values()];for(const x of items){const latest=products.find(p=>String(p.id)===String(x.product.id));if(!latest||latest.inStock===false||latest.stockQuantity===0||(latest.stockQuantity!=null&&x.quantity>latest.stockQuantity))throw new Error((x.product.name||"একটি পণ্য")+"-এর স্টক পর্যাপ্ত নেই।")}const subtotal=items.reduce((s,x)=>s+Number(x.product.price||0)*x.quantity,0),charge=city.toLowerCase().includes("pekua")?Number(settings.checkout.pekuaDelivery||0):Number(settings.checkout.outsideDelivery||0);if(subtotal<Number(settings.checkout.minimumOrder||0))throw new Error("ন্যূনতম অর্ডার পরিমাণ পূরণ হয়নি।");const orderRef=doc(collection(db,"orders")),orderId=orderRef.id,paymentStatus=method==="Cash on Delivery"?"Unpaid - Cash on Delivery":"Pending verification";const data={orderId,userId:user.uid,customerName:name,customerPhone:phone,customerEmail:"",shippingAddress:address,city,postalCode:$("customerZip").value.trim(),items:items.map(x=>({productId:x.product.id,name:x.product.name||x.product.title||"Product",price:Number(x.product.price||0),quantity:x.quantity,color:""})),subtotal,deliveryCharge:charge,total:subtotal+charge,paymentMethod:method,paymentStatus,transactionId:method==="Cash on Delivery"?"":transactionId,paymentSenderPhone:method==="Cash on Delivery"?"":sender,status:"Pending",trackingStatus:"Order placed",statusHistory:[{status:"Pending",note:"Order placed from Web Store",at:Date.now()}],createdAt:serverTimestamp()};const batch=writeBatch(db);batch.set(orderRef,data);batch.set(doc(db,"users",user.uid,"orders",orderId),data);await batch.commit();await sendTelegramNotification({type:"order",orderId,customerName:name,phone,address:[address,city,$("customerZip").value.trim()].filter(Boolean).join(", "),items:data.items,total:data.total,paymentMethod:method});cart.clear();renderCart();$("checkoutStatus").textContent="অর্ডার সফলভাবে জমা হয়েছে। Order ID: "+orderId;showOrderReceipt(data,orderId);$("checkoutForm").reset();renderPayments();closeModal("checkoutModal")}catch(err){$("checkoutStatus").textContent=err.message||"অর্ডার পাঠানো যায়নি।";}finally{setBusy("placeOrder",false)}});
+$("checkoutForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("customerName").value.trim();
+  const phone = $("customerPhone").value.trim();
+  const address = $("customerAddress").value.trim();
+  const city = $("customerCity").value.trim();
+  const method = $("paymentMethod").value;
+  const transactionId = $("transactionId").value.trim();
+  const sender = $("senderPhone").value.trim();
+  if (name.length < 3 || !phoneOK(phone) || address.length < 10 || city.length < 3) {
+    $("checkoutStatus").textContent = "নাম, সঠিক ১১ সংখ্যার ফোন ও সম্পূর্ণ ঠিকানা দিন।"; return;
+  }
+  if ((method === "bKash" || method === "Nagad") && (!phoneOK(sender) || !/^[A-Za-z0-9]{8,15}$/.test(transactionId))) {
+    $("checkoutStatus").textContent = "সঠিক Sender Number এবং ৮–১৫ অক্ষরের Transaction ID দিন।"; return;
+  }
+  if (!user) { $("checkoutStatus").textContent = "নিরাপদ সংযোগ তৈরি হয়নি। পেজ রিফ্রেশ করুন।"; return; }
+  setBusy("placeOrder", true);
+  try {
+    const items = [...cart.values()];
+    if (!items.length) throw new Error("আপনার কার্ট খালি।");
+    const subtotal = items.reduce((sum, item) => sum + Number(item.product.price || 0) * item.quantity, 0);
+    const charge = city.toLowerCase().includes("pekua") ? Number(settings.checkout.pekuaDelivery || 0) : Number(settings.checkout.outsideDelivery || 0);
+    if (subtotal < Number(settings.checkout.minimumOrder || 0)) throw new Error("ন্যূনতম অর্ডার পরিমাণ পূরণ হয়নি।");
+    const orderRef = doc(collection(db, "orders"));
+    const orderId = orderRef.id;
+    const paymentStatus = method === "Cash on Delivery" ? "Unpaid - Cash on Delivery" : "Pending verification";
+    const data = {
+      orderId, userId: user.uid, customerName: name, customerPhone: phone, customerEmail: "",
+      shippingAddress: address, city, postalCode: $("customerZip").value.trim(),
+      items: items.map(item => ({ productId: item.product.id, name: item.product.name || item.product.title || "Product", price: Number(item.product.price || 0), quantity: item.quantity, color: "" })),
+      subtotal, deliveryCharge: charge, total: subtotal + charge, paymentMethod: method, paymentStatus,
+      transactionId: method === "Cash on Delivery" ? "" : transactionId,
+      paymentSenderPhone: method === "Cash on Delivery" ? "" : sender,
+      status: "Pending", trackingStatus: "Order placed",
+      statusHistory: [{ status: "Pending", note: "Order placed from Web Store", at: Date.now() }],
+      stockDeducted: true, stockRestored: false, createdAt: serverTimestamp()
+    };
+    await runTransaction(db, async (transaction) => {
+      const productRefs = items.map(item => doc(db, "products", String(item.product.id)));
+      const snapshots = [];
+      for (const ref of productRefs) snapshots.push(await transaction.get(ref));
+      snapshots.forEach((snapshot, index) => {
+        const item = items[index];
+        if (!snapshot.exists()) throw new Error((item.product.name || "একটি পণ্য") + " আর পাওয়া যাচ্ছে না।");
+        const product = snapshot.data();
+        const currentStock = Number(product.stockQuantity ?? product.stock ?? 0);
+        if (!Number.isSafeInteger(currentStock) || currentStock < item.quantity || product.inStock === false) {
+          throw new Error((product.name || item.product.name || "একটি পণ্য") + "-এর পর্যাপ্ত স্টক নেই।");
+        }
+      });
+      snapshots.forEach((snapshot, index) => {
+        const item = items[index];
+        const ref = productRefs[index];
+        const remaining = Number(snapshot.data().stockQuantity ?? snapshot.data().stock ?? 0) - item.quantity;
+        transaction.update(ref, { stockQuantity: remaining, stock: remaining, inStock: remaining > 0, updatedAt: serverTimestamp() });
+      });
+      transaction.set(orderRef, data);
+      transaction.set(doc(db, "users", user.uid, "orders", orderId), data);
+    });
+    await sendTelegramNotification({ type: "order", orderId, customerName: name, phone, address: [address, city, $("customerZip").value.trim()].filter(Boolean).join(", "), items: data.items, total: data.total, paymentMethod: method });
+    cart.clear(); renderCart();
+    $("checkoutStatus").textContent = "অর্ডার সফলভাবে জমা হয়েছে। Order ID: " + orderId;
+    showOrderReceipt(data, orderId); $("checkoutForm").reset(); renderPayments(); closeModal("checkoutModal");
+  } catch (err) {
+    $("checkoutStatus").textContent = err.message || "অর্ডার পাঠানো যায়নি।";
+  } finally { setBusy("placeOrder", false); }
+});
 
 let lastReceiptId="";
 let lastReceiptText="";
