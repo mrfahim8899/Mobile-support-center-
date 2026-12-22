@@ -1,0 +1,16 @@
+{
+  "id": "./store.html",
+  "name": "Mobile Support Centre Web Store",
+  "short_name": "MSC Store",
+  "description": "Mobile accessories, orders and repair bookings",
+  "lang": "bn-BD",
+  "start_url": "./store.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1220",
+  "theme_color": "#101827",
+  "icons": [
+    { "src": "./store-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
