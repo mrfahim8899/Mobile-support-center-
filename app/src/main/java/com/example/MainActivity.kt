@@ -255,7 +255,7 @@ fun MainApp(viewModel: MainViewModel) {
                     reviews = productReviews,
                     questions = productQuestions,
                     onLoadFeedback = { viewModel.loadProductFeedback(it) },
-                    onSubmitFeedback = { id, type, message -> viewModel.submitProductFeedback(id, type, message) }
+                    onSubmitFeedback = { id, type, message, rating -> viewModel.submitProductFeedback(id, type, message, rating) }
                 )
                 is Screen.RepairBooking -> RepairBookingScreen(
                     isBangla = isBangla,
