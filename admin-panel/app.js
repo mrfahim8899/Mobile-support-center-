@@ -1,4 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+import { getFirestore, collection, collectionGroup, onSnapshot } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import { initAppControl } from "./app-control.js";
 
@@ -10,6 +11,7 @@ const config = sharedConfig.firebaseConfig;
 const databaseId = sharedConfig.firestoreDatabaseId;
 const app = initializeApp(config);
 const auth = getAuth(app);
+const realtimeDb = getFirestore(app, databaseId);
 const documentsUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(config.projectId)}/databases/${encodeURIComponent(databaseId)}/documents`;
 const $ = (id) => document.getElementById(id);
 
@@ -356,11 +358,106 @@ function watch(collectionName, callback, group = false) {
   });
 }
 
+// Realtime order and repair notifications (Firestore listeners; no Cloud Functions).
+let alertSoundEnabled = localStorage.getItem("msc-alert-sound") !== "off";
+let alertAudioContext = null;
+function updateAlertControls() {
+  const soundButton = $("soundToggleBtn");
+  if (soundButton) {
+    soundButton.textContent = alertSoundEnabled ? "🔔 Sound: On" : "🔕 Sound: Off";
+    soundButton.setAttribute("aria-pressed", String(alertSoundEnabled));
+  }
+}
+function playAlertBell() {
+  if (!alertSoundEnabled) return;
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    alertAudioContext ||= new AudioContextClass();
+    if (alertAudioContext.state === "suspended") alertAudioContext.resume();
+    const now = alertAudioContext.currentTime;
+    [880, 1175].forEach((frequency, index) => {
+      const oscillator = alertAudioContext.createOscillator();
+      const gain = alertAudioContext.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.0001, now + index * 0.16);
+      gain.gain.exponentialRampToValueAtTime(0.18, now + index * 0.16 + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + index * 0.16 + 0.42);
+      oscillator.connect(gain); gain.connect(alertAudioContext.destination);
+      oscillator.start(now + index * 0.16); oscillator.stop(now + index * 0.16 + 0.44);
+    });
+  } catch (error) { console.warn("Notification sound unavailable:", error); }
+}
+function showOrderBrowserNotification(kind, data, id) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  const name = data.customerName || data.name || "নতুন কাস্টমার";
+  const phone = data.customerPhone || data.phone || data.phoneNumber || "";
+  const detail = kind === "order"
+    ? (Array.isArray(data.items) ? data.items.map(item => item.name || item.productName || "Product").join(", ") : data.productName || "নতুন অর্ডার")
+    : [data.deviceBrand, data.deviceModel, data.customDescription || data.problemDescription || data.issueType].filter(Boolean).join(" · ") || "নতুন রিপেয়ার বুকিং";
+  const amount = kind === "order" ? (data.total ?? data.grandTotal ?? data.amount) : (data.estimatedCost ?? data.estimatedPrice ?? data.totalCost);
+  const amountText = amount === undefined || amount === null ? "" : " · ৳" + Number(amount).toLocaleString("en-BD");
+  const notification = new Notification(kind === "order" ? "নতুন অর্ডার এসেছে" : "নতুন রিপেয়ার বুকিং", {
+    body: name + (phone ? " · " + phone : "") + "\n" + detail + amountText + "\nID: " + id,
+    tag: kind + "-" + id,
+    icon: "./logo.png",
+    renotify: true
+  });
+  notification.onclick = () => { window.focus(); page(kind === "order" ? "orders" : "repairs"); notification.close(); };
+}
+function watchNewDocuments(collectionRef, kind, onError) {
+  let initialized = false;
+  const knownIds = new Set();
+  const unsubscribe = onSnapshot(collectionRef, snapshot => {
+    if (!initialized) {
+      snapshot.docs.forEach(document => knownIds.add(document.id));
+      initialized = true;
+      return;
+    }
+    snapshot.docChanges().forEach(change => {
+      if (change.type !== "added" || knownIds.has(change.doc.id)) return;
+      knownIds.add(change.doc.id);
+      const data = change.doc.data() || {};
+      playAlertBell();
+      showOrderBrowserNotification(kind, data, data.orderId || data.bookingId || change.doc.id);
+    });
+  }, error => {
+    console.error("Realtime " + kind + " notification listener failed:", error);
+    onError?.(error);
+  });
+  state.unsubs.push(unsubscribe);
+}
+function startRealtimeAlerts() {
+  watchNewDocuments(collection(realtimeDb, "orders"), "order", error => msg("Orders realtime alerts: " + error.message, true));
+  watchNewDocuments(collectionGroup(realtimeDb, "repairOrders"), "repair", error => msg("Repair realtime alerts: " + error.message, true));
+}
+$("soundToggleBtn")?.addEventListener("click", async () => {
+  alertSoundEnabled = !alertSoundEnabled;
+  localStorage.setItem("msc-alert-sound", alertSoundEnabled ? "on" : "off");
+  if (alertSoundEnabled) {
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (AudioContextClass) { alertAudioContext ||= new AudioContextClass(); await alertAudioContext.resume(); }
+    } catch {}
+  }
+  updateAlertControls();
+});
+$("notifyPermissionBtn")?.addEventListener("click", async () => {
+  if (!("Notification" in window)) { msg("এই ব্রাউজারে Web Notification সমর্থিত নয়।", true); return; }
+  try {
+    const permission = await Notification.requestPermission();
+    msg(permission === "granted" ? "Browser notifications enabled." : "Browser notification permission: " + permission, permission !== "granted");
+  } catch (error) { msg("Notification permission failed: " + error.message, true); }
+});
+updateAlertControls();
+
 function start() {
   stop();
   state.readErrors = {};
   state.readStatus = {};
   renderReadDiagnostics();
+  startRealtimeAlerts();
   watch("products", (rows) => { state.products = rows; });
   watch("orders", (rows) => { state.orders = rows; });
   watch("users", (rows) => { state.customers = rows; });
