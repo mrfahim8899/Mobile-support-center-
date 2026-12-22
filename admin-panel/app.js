@@ -926,7 +926,7 @@ async function autoFillProductFromAI() {
   try {
     const parsed = new URL(baseUrl);
     if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error("invalid");
-    endpoint = parsed.origin + parsed.pathname.replace(/\\/+$/, "") + "/ai-product";
+    endpoint = parsed.origin + parsed.pathname.replace(/\/+$/, "") + "/ai-product";
   } catch {
     msg("Cloudflare Worker URL সঠিক HTTPS URL নয়। App Control সেটিংস যাচাই করুন।", true);
     return;
@@ -946,7 +946,7 @@ async function autoFillProductFromAI() {
     $("pBrand").value = product.brand || "";
     $("pCategory").value = product.category || "";
     $("pDescription").value = product.description || "";
-    $("pSpecs").value = Object.entries(product.specifications || {}).map(([key, value]) => key + "=" + value).join("\\n");
+    $("pSpecs").value = Object.entries(product.specifications || {}).map(([key, value]) => key + "=" + value).join("\n");
     const suggestedPrice = Number(product.suggestedPriceBDT);
     if (Number.isFinite(suggestedPrice) && suggestedPrice > 0) {
       $("pPrice").value = String(Math.round(suggestedPrice));
