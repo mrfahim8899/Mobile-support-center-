@@ -919,7 +919,7 @@ async function generateAIProductImages() {
   if (!baseUrl) { msg("App Control-এ Cloudflare Worker URL সেট করুন।", true); return; }
   let base; try { base = new URL(baseUrl); if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash) throw Error(); } catch { msg("Worker URL সঠিক HTTPS URL নয়।", true); return; }
   const button = $("aiProductImageGenerateBtn"), status = $("aiProductImageStatus");
-  button.disabled = true; button.textContent = "🎨 স্টুডিও ছবি তৈরি হচ্ছে…"; clearGeneratedAIImages(); status.textContent = "৪টি ভিন্ন অ্যাঙ্গেলের ছবি তৈরি হচ্ছে…";
+  button.disabled = true; button.textContent = "🎨 স্টুডিও ছবি তৈরি হচ্ছে…"; clearGeneratedAIImages(); $("aiProductImageGallery").classList.remove("hidden"); status.textContent = "৪টি ভিন্ন অ্যাঙ্গেলের ছবি তৈরি হচ্ছে…";
   const angles = ["front three-quarter hero angle","rear three-quarter angle","clean side profile angle","premium top-down detail angle"];
   try {
     state.generatedAIImages = await Promise.all(angles.map(async (angle,index) => {
