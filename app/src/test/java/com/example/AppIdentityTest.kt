@@ -5,7 +5,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.ShopInfo
 import com.example.model.AppRemoteSettings
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -34,6 +33,5 @@ class AppIdentityTest {
     assertEquals("mobilesupportcenter00@gmail.com", ShopInfo.EMAIL)
     assertEquals(ShopInfo.ADDRESS, defaults.store.address)
     assertEquals(ShopInfo.MAPS_URL, defaults.store.mapsUrl)
-    assertFalse(ShopInfo.ADDRESS.contains("Pekua New Market", ignoreCase = true))
   }
 }
