@@ -569,7 +569,15 @@ fun AccountScreen(
             FeatureModalBottomSheet(title = if (isBangla) "নোটিফিকেশন ও অ্যালার্ট" else "Notifications & Alerts", onDismiss = { activeDialog = null }) {
                 val hasShopNotice = appSettings.notice.enabled && appSettings.notice.text.isNotBlank()
                 if (orderHistory.isEmpty() && repairOrders.isEmpty() && !hasShopNotice) {
-                    FeatureEmptyState(Icons.Outlined.NotificationsNone, if (isBangla) "নতুন নোটিফিকেশন নেই" else "All caught up", if (isBangla) "অর্ডার, রিপেয়ার ও অফারের আপডেট এখানে দেখানো হবে।" else "Order, repair and shop offer updates will appear here.")
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Outlined.NotificationsNone, contentDescription = null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text(if (isBangla) "নতুন নোটিফিকেশন নেই" else "All caught up", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(if (isBangla) "অর্ডার, রিপেয়ার ও অফারের আপডেট এখানে দেখানো হবে।" else "Order, repair and shop offer updates will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 } else {
                     Column(Modifier.fillMaxWidth().heightIn(max = 600.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (hasShopNotice) {
