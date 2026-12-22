@@ -75,7 +75,9 @@ export default {
       }});
     }
     if (request.method !== "POST") return json({ ok: false, error: "Method not allowed" }, 405, origin);
-    if (!ALLOWED_ORIGINS.has(origin)) return json({ ok: false, error: "Origin not allowed" }, 403, origin);
+    // Browser requests must use an approved Origin. Native Android requests normally
+    // omit Origin entirely, so allow that case without adding permissive CORS headers.
+    if (origin && !ALLOWED_ORIGINS.has(origin)) return json({ ok: false, error: "Origin not allowed" }, 403, origin);
     if (!env.BOT_TOKEN || !env.CHAT_ID) return json({ ok: false, error: "Worker secrets are not configured" }, 503, origin);
 
     const size = Number(request.headers.get("Content-Length") || 0);
