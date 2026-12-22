@@ -957,7 +957,7 @@ async function generateAIProductImages() {
       state.generatedAIImages.push({ id: index + 1, angle: angles[index], ...image });
       state.selectedAIImageIds.push(index + 1);
       renderAIProductImageGallery();
-      status.textContent = (index + 1) + "/4 ছবি তৈরি — " + image.provider;
+      status.textContent = (index + 1) + "/4 ছবি পাওয়া গেছে — " + image.provider;
     }
     status.textContent = "৪টি ছবি পাওয়া গেছে। পছন্দের ছবিগুলো নির্বাচন করুন।";
   } catch (error) {
@@ -1468,7 +1468,7 @@ $("aiImageUrlAddBtn").onclick = async () => {
   const remaining = Math.max(0, 4 - state.productImages.length - state.selectedProductFiles.length);
   if (!remaining) { msg("সর্বোচ্চ ৪টি ছবি রাখা যাবে।", true); return; }
   let url;
-  try { url=new URL(raw); if((url.hostname==="google.com"||url.hostname.endsWith(".google.com"))&&url.pathname==="/imgres"){let originalImageUrl=url.searchParams.get("imgurl")||"";if(originalImageUrl&&!/^https?:\\/\\//i.test(originalImageUrl)){try{originalImageUrl=decodeURIComponent(originalImageUrl)}catch{}}if(!originalImageUrl)throw Error("Google imgres লিংকে imgurl parameter নেই।");url=new URL(originalImageUrl);}if(!["https:","http:"].includes(url.protocol)||url.username||url.password)throw Error(); } catch(error){msg(error.message||"সঠিক Image URL বা Google imgres লিংক দিন।",true);return;}
+  try { url=new URL(raw); if((url.hostname==="google.com"||url.hostname.endsWith(".google.com"))&&url.pathname==="/imgres"){const originalImageUrl=url.searchParams.get("imgurl")||"";if(!originalImageUrl)throw Error("Google imgres লিংকে imgurl parameter নেই।");url=new URL(originalImageUrl);}if(!["https:","http:"].includes(url.protocol)||url.username||url.password)throw Error(); } catch(error){msg(error.message||"সঠিক Image URL বা Google imgres লিংক দিন।",true);return;}
   const button = $("aiImageUrlAddBtn"), status = $("aiProductImageStatus");
   button.disabled = true; status.classList.remove("ai-gallery-error"); status.textContent = "ছবির লিংক থেকে ছবি আনা হচ্ছে…";
   try {
@@ -1511,8 +1511,8 @@ $("aiEnhancePhotoBtn").onclick = () => {
 };
 $("aiEnhanceCameraOpenBtn").onclick = () => $("aiEnhanceCameraInput").click();
 $("aiEnhanceGalleryOpenBtn").onclick = () => $("aiEnhanceGalleryInput").click();
-$("aiEnhanceCameraInput").addEventListener("change", event => {const file=event.target.files?.[0];if(file)renderStudioPresetPreviews(file).catch(error=>{$("aiProductImageStatus").textContent=error.message||"Preview তৈরি হয়নি";$("aiProductImageStatus").classList.add("ai-gallery-error");});});
-$("aiEnhanceGalleryInput").addEventListener("change", event => {const file=event.target.files?.[0];if(file)renderStudioPresetPreviews(file).catch(error=>{$("aiProductImageStatus").textContent=error.message||"Preview তৈরি হয়নি";$("aiProductImageStatus").classList.add("ai-gallery-error");});});
+$("aiEnhanceCameraInput").addEventListener("change", event => {const file=event.target.files?.[0];if(file){event.target.value="";renderStudioPresetPreviews(file).catch(error=>{$("aiProductImageStatus").textContent=error.message||"Preview তৈরি হয়নি";$("aiProductImageStatus").classList.add("ai-gallery-error");});}});
+$("aiEnhanceGalleryInput").addEventListener("change", event => {const file=event.target.files?.[0];if(file){event.target.value="";renderStudioPresetPreviews(file).catch(error=>{$("aiProductImageStatus").textContent=error.message||"Preview তৈরি হয়নি";$("aiProductImageStatus").classList.add("ai-gallery-error");});}});
 $("aiStudioPresetGrid").addEventListener("click",event=>{const button=event.target.closest("[data-studio-preset]");if(!button||!state.studioSourceFile)return;$("aiStudioPresetGrid").querySelectorAll("[data-studio-preset]").forEach(item=>item.setAttribute("aria-pressed",String(item===button)));handleAIEnhancePhoto(state.studioSourceFile,button.dataset.studioPreset);});
 
 $("aiProductImageGrid").addEventListener("click", event => {
