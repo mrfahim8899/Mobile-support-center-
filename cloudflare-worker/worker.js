@@ -149,7 +149,7 @@ async function searchPublicProductImage(productName, offset, origin) {
   const response = await fetch(searchUrl.href, { headers: { "Accept": "text/html,application/xhtml+xml", "User-Agent": "Mozilla/5.0 (compatible; MSCProductImageSearch/1.0)" } });
   if (!response.ok) throw new Error("Bing image search HTTP " + response.status);
   const html = await response.text();
-  const matches = [...html.matchAll(/"murl"\\s*:\\s*"((?:\\\\.|[^"\\\\])+)"/g)];
+  const matches = [...html.matchAll(/"murl"\s*:\s*"((?:\\.|[^"\\])+)"/g)];
   const candidates = [], seen = new Set();
   for (const match of matches) {
     let imageUrl = "";
