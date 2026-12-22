@@ -46,6 +46,10 @@ import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONArray
+import org.json.JSONObject
 
 private val Context.settingsStore by preferencesDataStore(name = "app_settings")
 
@@ -309,6 +313,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val store = map(document.get("store"))
                 val maintenance = map(document.get("maintenance"))
                 val appUpdate = map(document.get("appUpdate"))
+                val notifications = map(document.get("notifications"))
                 val banners = (document.get("banners") as? List<*>).orEmpty().mapNotNull { raw ->
                     val item = map(raw)
                     val title = string(item, "title")
@@ -382,7 +387,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         versionCode = number(appUpdate, "versionCode").toInt(),
                         downloadUrl = string(appUpdate, "downloadUrl"),
                         forceUpdate = bool(appUpdate, "forceUpdate", false)
-                    )
+                    ),
+                    telegramWorkerUrl = string(notifications, "telegramWorkerUrl").trim()
                 )
             }
     }
@@ -640,6 +646,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var isPlacingOrder = false
 
+    /**
+     * Sends an optional Telegram alert after the Firestore write has already succeeded.
+     * Network failures are intentionally isolated from the customer order/booking flow.
+     */
+    private fun sendTelegramNotification(payload: JSONObject) {
+        val workerUrl = _appSettings.value.telegramWorkerUrl.trim()
+        if (workerUrl.isBlank()) return
+        val parsedUrl = runCatching { URL(workerUrl) }.getOrNull() ?: return
+        if (parsedUrl.protocol != "https" || parsedUrl.host.isBlank()) return
+
+        viewModelScope.launch(Dispatchers.IO) {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (parsedUrl.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 4_000
+                    readTimeout = 4_000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "application/json")
+                }
+                connection.outputStream.use { output ->
+                    output.write(payload.toString().toByteArray(Charsets.UTF_8))
+                }
+                val status = connection.responseCode
+                val responseStream = if (status in 200..299) connection.inputStream else connection.errorStream
+                responseStream?.close()
+                if (status !in 200..299) {
+                    android.util.Log.w("TelegramAlert", "Worker returned HTTP $status")
+                }
+            } catch (error: Exception) {
+                android.util.Log.w("TelegramAlert", "Notification delivery failed; customer submission remains saved.", error)
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
     fun placeOrder(
         paymentMethod: String,
         transactionId: String? = null,
@@ -727,6 +771,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         batch.commit()
             .addOnSuccessListener {
                 isPlacingOrder = false
+                val orderItems = JSONArray().apply {
+                    items.forEach { item ->
+                        put(JSONObject()
+                            .put("name", item.product.name)
+                            .put("quantity", item.quantity))
+                    }
+                }
+                sendTelegramNotification(JSONObject()
+                    .put("type", "order")
+                    .put("orderId", orderId)
+                    .put("customerName", contactName)
+                    .put("phone", contactPhone)
+                    .put("address", listOf(shippingAddress, city, postalCode).filter { it.isNotBlank() }.joinToString(", "))
+                    .put("items", orderItems)
+                    .put("total", total)
+                    .put("paymentMethod", normalizedMethod))
                 _orderHistory.update {
                     listOf(mapOf(
                         "orderId" to orderId,
@@ -877,6 +937,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 db.collection("users").document(user.uid).collection("repairOrders").document(randomId)
                     .set(newOrder.toFirestoreMap())
                     .addOnSuccessListener {
+                        val repairAddress = pickupAddress.trim().ifBlank { _appSettings.value.store.address }
+                        sendTelegramNotification(JSONObject()
+                            .put("type", "repair")
+                            .put("orderId", randomId)
+                            .put("customerName", _customerName.value.ifBlank { user.email?.substringBefore("@").orEmpty() })
+                            .put("phone", _customerPhone.value.ifBlank { user.phoneNumber.orEmpty() })
+                            .put("address", repairAddress)
+                            .put("product", listOf(brand.trim(), model.trim()).filter { it.isNotBlank() }.joinToString(" "))
+                            .put("problem", description.trim())
+                            .put("repairCategory", repairCategory)
+                            .put("serviceMode", serviceMode)
+                            .put("preferredDate", date)
+                            .put("preferredTime", time)
+                            .put("total", cost))
                         _isRepairUploading.value = false
                         _repairUploadError.value = null
                         _repairOrders.update { current -> (listOf(newOrder) + current).distinctBy { it.orderId } }

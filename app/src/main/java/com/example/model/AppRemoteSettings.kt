@@ -67,5 +67,6 @@ data class AppRemoteSettings(
     val coupons: List<AppCoupon> = emptyList(),
     val store: AppStoreInfo = AppStoreInfo(),
     val maintenance: AppMaintenance = AppMaintenance(),
-    val appUpdate: AppUpdate = AppUpdate()
+    val appUpdate: AppUpdate = AppUpdate(),
+    val telegramWorkerUrl: String = ""
 )
