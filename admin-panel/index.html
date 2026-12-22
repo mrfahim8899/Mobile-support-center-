@@ -11,6 +11,23 @@ body.light{--msc-gold:#9a7412;--msc-copper:#a87920;--line:#a8792044;background:l
 @media(max-width:850px){body:has(#appView:not(.hidden)) .bottom-nav{display:grid}}@media(max-width:520px){.bottom-nav button{font-size:10px}.bottom-nav .nav-icon{font-size:17px}}
 
 .stock-quantity{background:#d4af3730;color:#f1d77a;border:1px solid #d4af3780}.stock-alert{background:#ef444433;color:#ff7777;border:1px solid #ef4444aa}
+
+/* Premium central admin feedback toast */
+#adminToastHost{position:fixed;z-index:3000;top:max(18px,env(safe-area-inset-top));left:50%;width:min(440px,calc(100vw - 28px));transform:translateX(-50%);pointer-events:none;display:grid;gap:10px}
+.admin-toast{--toast-accent:#22c55e;position:relative;display:flex;align-items:center;gap:14px;padding:16px 48px 16px 16px;border:1px solid color-mix(in srgb,var(--toast-accent) 75%,transparent);border-left:5px solid var(--toast-accent);border-radius:17px;background:linear-gradient(135deg,rgba(17,29,46,.97),rgba(9,17,30,.96));color:#f8fafc;box-shadow:0 18px 55px #0008,0 0 28px color-mix(in srgb,var(--toast-accent) 18%,transparent);backdrop-filter:blur(20px);pointer-events:auto;opacity:0;transform:translateY(-18px) scale(.96);animation:msc-toast-in .38s cubic-bezier(.2,.9,.25,1.2) forwards;overflow:hidden}
+.admin-toast.success{--toast-accent:#22c55e}.admin-toast.update{--toast-accent:#60a5fa;border-color:#d4af37;border-left-color:#60a5fa;box-shadow:0 18px 55px #0008,0 0 24px #d4af3730}.admin-toast.danger{--toast-accent:#ef4444}
+.admin-toast-icon{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;border-radius:13px;background:color-mix(in srgb,var(--toast-accent) 18%,transparent);color:var(--toast-accent);font-size:25px;font-weight:900}
+.admin-toast.success .admin-toast-icon{animation:msc-toast-pop .55s cubic-bezier(.2,1.4,.4,1) both}.admin-toast.update .admin-toast-icon{animation:msc-toast-spin .65s ease-out both}.admin-toast.danger .admin-toast-icon{animation:msc-toast-shake .48s ease-in-out both}
+.admin-toast-copy{min-width:0;flex:1}.admin-toast-title{display:block;font-size:14px;font-weight:850;letter-spacing:.02em;color:var(--toast-accent)}.admin-toast-message{display:block;margin-top:2px;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.admin-toast-close{position:absolute;right:8px;top:8px;width:34px;height:34px;min-height:34px;padding:0;border:1px solid #ffffff25;border-radius:10px;background:#ffffff12;color:#fff;font-size:22px;line-height:1}.admin-toast-close:hover{background:#ffffff28}
+.admin-toast.leaving{animation:msc-toast-out .28s ease-in forwards}
+@keyframes msc-toast-in{to{opacity:1;transform:translateY(0) scale(1)}}@keyframes msc-toast-out{to{opacity:0;transform:translateY(-14px) scale(.97)}}
+@keyframes msc-toast-pop{0%{transform:scale(.35) rotate(-25deg)}65%{transform:scale(1.22) rotate(8deg)}100%{transform:scale(1) rotate(0)}}
+@keyframes msc-toast-spin{from{transform:rotate(-100deg) scale(.55)}to{transform:rotate(0) scale(1)}}
+@keyframes msc-toast-shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-4px)}40%,80%{transform:translateX(4px)}}
+@media(prefers-reduced-motion:reduce){.admin-toast,.admin-toast-icon{animation:none!important;opacity:1;transform:none}}
+body.light .admin-toast{background:rgba(255,255,255,.97);color:#172033}
+body.light .admin-toast-close{color:#172033;border-color:#17203330;background:#1720330d}
 </style>
 <style>.product-image-previews{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}.product-image-preview{position:relative;width:84px;height:84px}.product-image-preview img{width:100%;height:100%;object-fit:cover;border-radius:10px;border:1px solid var(--border,#777)}.product-image-preview button{position:absolute;right:-7px;top:-7px;width:25px;height:25px;border:0;border-radius:50%;background:#d93636;color:#fff;font-size:20px;line-height:1;cursor:pointer}</style>
 
@@ -39,4 +56,38 @@ body.light{--msc-gold:#9a7412;--msc-copper:#a87920;--line:#a8792044;background:l
 <div id="customersPage" class="page hidden"><div class="section-head"><h2>Customers</h2><button id="exportCustomersBtn" class="export-btn">Export CSV</button></div><div class="table-wrap"><table><thead><tr><th>UID</th><th>Name</th><th>Email</th><th>Phone</th><th>Actions</th></tr></thead><tbody id="customersTable"></tbody></table></div></div>
 <div id="feedbackPage" class="page hidden"><h2>Reviews & Questions</h2><div class="table-wrap"><table><thead><tr><th>Type</th><th>Product ID</th><th>Customer</th><th>Message</th><th>Actions</th></tr></thead><tbody id="feedbackTable"></tbody></table></div></div>
 <div id="settingsPage" class="page hidden"><h2>Settings</h2><div class="glass card"><p><b>Firebase Project:</b> gen-lang-client-0403862543</p><p><b>Firestore Database:</b> ai-studio-android-remixrem-b3dd7d0d-c03d-4f9e-97a4-96d9ffbe7aa2</p><p><b>Admin claim:</b> <span id="claimState">—</span></p><label>Language</label><select id="languageSelect"><option value="en">English</option><option value="bn">বাংলা</option></select><label>Appearance</label><select id="appearanceSelect"><option value="dark">Dark glass</option><option value="light">Light glass</option></select><p class="muted">Language and appearance preferences are saved in this browser only.</p></div></div>
-<div id="appControlPage" class="page hidden"><div id="appControlRoot"></div></div><div id="globalStatus" class="status" role="status"></div><small class="muted">Admin access requires Firebase Authentication and trusted custom claim admin == true.</small></section></section></main><nav id="mobileBottomNav" class="bottom-nav" aria-label="Main navigation"><button type="button" data-page="dashboard" class="active"><span class="nav-icon">⌂</span><span>Dashboard</span></button><button type="button" data-page="orders"><span class="nav-icon">▤</span><span>Orders</span><span id="bottomOrderBadge" class="nav-badge hidden">0</span></button><button type="button" data-page="repairs"><span class="nav-icon">⚒</span><span>Repairs</span><span id="bottomRepairBadge" class="nav-badge hidden">0</span></button><button type="button" data-page="products"><span class="nav-icon">▣</span><span>Products</span></button><button type="button" data-page="settings"><span class="nav-icon">⚙</span><span>Settings</span></button></nav><div id="orderDetailsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="orderDetailsTitle" aria-hidden="true"><section class="order-modal"><div class="modal-head"><h2 id="orderDetailsTitle">Order details</h2><button type="button" data-modal-close aria-label="Close order details">Close</button></div><div id="orderDetailsContent"></div></section></div><div id="repairDetailsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="repairDetailsTitle" aria-hidden="true"><section class="order-modal"><div class="modal-head"><h2 id="repairDetailsTitle">Repair booking details</h2><button type="button" data-repair-modal-close aria-label="Close repair details">Close</button></div><div id="repairDetailsContent"></div></section></div><div id="imagePreviewModal" class="image-preview-backdrop hidden" role="dialog" aria-modal="true" aria-label="Image preview" aria-hidden="true"><button type="button" id="imagePreviewClose" class="image-preview-close" aria-label="বন্ধ করুন">✕ <span>বন্ধ করুন</span></button><div class="image-preview-stage"><img id="imagePreviewTarget" alt="বড় ছবি" draggable="false"></div><div class="image-preview-controls"><button type="button" id="imageZoomOut" aria-label="Zoom out">−</button><span id="imageZoomLabel">100%</span><button type="button" id="imageZoomIn" aria-label="Zoom in">+</button><button type="button" id="imageZoomReset">Reset</button></div></div><script type="module" src="./app.js"></script></body></html>
+<div id="appControlPage" class="page hidden"><div id="appControlRoot"></div></div><div id="globalStatus" class="status" role="status"></div><small class="muted">Admin access requires Firebase Authentication and trusted custom claim admin == true.</small></section></section></main><nav id="mobileBottomNav" class="bottom-nav" aria-label="Main navigation"><button type="button" data-page="dashboard" class="active"><span class="nav-icon">⌂</span><span>Dashboard</span></button><button type="button" data-page="orders"><span class="nav-icon">▤</span><span>Orders</span><span id="bottomOrderBadge" class="nav-badge hidden">0</span></button><button type="button" data-page="repairs"><span class="nav-icon">⚒</span><span>Repairs</span><span id="bottomRepairBadge" class="nav-badge hidden">0</span></button><button type="button" data-page="products"><span class="nav-icon">▣</span><span>Products</span></button><button type="button" data-page="settings"><span class="nav-icon">⚙</span><span>Settings</span></button></nav><div id="orderDetailsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="orderDetailsTitle" aria-hidden="true"><section class="order-modal"><div class="modal-head"><h2 id="orderDetailsTitle">Order details</h2><button type="button" data-modal-close aria-label="Close order details">Close</button></div><div id="orderDetailsContent"></div></section></div><div id="repairDetailsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="repairDetailsTitle" aria-hidden="true"><section class="order-modal"><div class="modal-head"><h2 id="repairDetailsTitle">Repair booking details</h2><button type="button" data-repair-modal-close aria-label="Close repair details">Close</button></div><div id="repairDetailsContent"></div></section></div><div id="imagePreviewModal" class="image-preview-backdrop hidden" role="dialog" aria-modal="true" aria-label="Image preview" aria-hidden="true"><button type="button" id="imagePreviewClose" class="image-preview-close" aria-label="বন্ধ করুন">✕ <span>বন্ধ করুন</span></button><div class="image-preview-stage"><img id="imagePreviewTarget" alt="বড় ছবি" draggable="false"></div><div class="image-preview-controls"><button type="button" id="imageZoomOut" aria-label="Zoom out">−</button><span id="imageZoomLabel">100%</span><button type="button" id="imageZoomIn" aria-label="Zoom in">+</button><button type="button" id="imageZoomReset">Reset</button></div></div><script type="module" src="./app.js"></script>
+<div id="adminToastHost" aria-live="polite" aria-atomic="false"></div>
+<script>
+(function(){
+  let toastTimer=null;
+  window.showAdminToast=function(message,type){
+    const host=document.getElementById("adminToastHost");
+    if(!host)return;
+    const kind=["success","update","danger"].includes(type)?type:"success";
+    host.replaceChildren();
+    const card=document.createElement("div");
+    card.className="admin-toast "+kind;
+    const icon=document.createElement("span");
+    icon.className="admin-toast-icon";
+    icon.setAttribute("aria-hidden","true");
+    icon.textContent=kind==="success"?"✓":kind==="update"?"↻":"!";
+    const copy=document.createElement("div");
+    copy.className="admin-toast-copy";
+    const title=document.createElement("strong");
+    title.className="admin-toast-title";
+    title.textContent=kind==="success"?"সফলভাবে সম্পন্ন":kind==="update"?"আপডেট সম্পন্ন":"সমস্যা / মুছে ফেলা";
+    const text=document.createElement("span");
+    text.className="admin-toast-message";
+    text.textContent=String(message||"কাজটি সম্পন্ন হয়েছে।");
+    copy.append(title,text);
+    const close=document.createElement("button");
+    close.type="button";close.className="admin-toast-close";close.setAttribute("aria-label","বিজ্ঞপ্তি বন্ধ করুন");close.textContent="×";
+    const dismiss=function(){card.classList.add("leaving");window.setTimeout(()=>card.remove(),280);if(toastTimer)window.clearTimeout(toastTimer);};
+    close.addEventListener("click",dismiss);
+    card.append(icon,copy,close);host.append(card);
+    if(toastTimer)window.clearTimeout(toastTimer);
+    toastTimer=window.setTimeout(dismiss,2500);
+  };
+})();
+</script></body></html>
