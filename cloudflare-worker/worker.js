@@ -126,7 +126,7 @@ export default {
     // Browser requests must use an approved Origin. Native Android requests normally
     // omit Origin entirely, so allow that case without adding permissive CORS headers.
     if (origin && !ALLOWED_ORIGINS.has(origin)) return json({ ok: false, error: "Origin not allowed" }, 403, origin);
-    const pathname = new URL(request.url).pathname.replace(/\\/+$/, "");
+    const pathname = new URL(request.url).pathname.replace(/\/+$/, "");
     const size = Number(request.headers.get("Content-Length") || 0);
     if (size > MAX_BODY_BYTES) return json({ ok: false, error: "Request too large" }, 413, origin);
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
