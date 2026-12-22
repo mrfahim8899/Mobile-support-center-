@@ -142,10 +142,10 @@ async function fetchPublicImageUrl(inputUrl) {
   }
   throw new Error("Unable to resolve image URL");
 }
-async function searchPublicProductImage(productName, offset, origin) {
-  const query = clean(productName, 120) + " official product photo";
+async function searchPublicProductImage(productName, angle, offset, origin) {
+  const query = clean(productName, 120) + " official product photo " + clean(angle, 80);
   const searchUrl = new URL("https://www.bing.com/images/search");
-  searchUrl.search = new URLSearchParams({ q: query, form: "HDRSC2", first: String(Math.max(1, Number(offset) + 1)) }).toString();
+  searchUrl.search = new URLSearchParams({ q: query, form: "HDRSC2", first: "1" }).toString();
   const response = await fetch(searchUrl.href, { headers: { "Accept": "text/html,application/xhtml+xml", "User-Agent": "Mozilla/5.0 (compatible; MSCProductImageSearch/1.0)" } });
   if (!response.ok) throw new Error("Bing image search HTTP " + response.status);
   const html = await response.text();
@@ -160,7 +160,9 @@ async function searchPublicProductImage(productName, offset, origin) {
     if (candidates.length >= 36) break;
   }
   if (!candidates.length) throw new Error("Bing returned no direct product image results");
-  for (const imageUrl of candidates) {
+  const start = Math.max(0, Number(offset) || 0) % candidates.length;
+  const ordered = candidates.slice(start).concat(candidates.slice(0, start));
+  for (const imageUrl of ordered) {
     try {
       const image = await fetchPublicImageUrl(imageUrl);
       if (image.mimeType.startsWith("image/") && image.bytes.length >= 4000)
@@ -282,8 +284,8 @@ async function pollinationsEditedImage(env, prompt, imageBytes, mimeType) {
   }
   throw new Error("Pollinations did not return an edited image.");
 }
-async function generateProductImage(productName, offset, origin) {
-  try { return await searchPublicProductImage(productName, offset, origin); }
+async function generateProductImage(productName, angle, offset, origin) {
+  try { return await searchPublicProductImage(productName, angle, offset, origin); }
   catch (error) { return json({ ok:false, error:"Bing Public Image Search থেকে প্রাসঙ্গিক ছবি পাওয়া যায়নি। " + clean(error?.message,180) },404,origin); }
 }
 
@@ -372,7 +374,7 @@ export default {
       const angle = clean(requestUrl.searchParams.get("angle"), 80);
       const allowedAngles = new Set(["front three-quarter hero angle","rear three-quarter angle","clean side profile angle","premium top-down detail angle"]);
       if (productName.length < 2 || !allowedAngles.has(angle)) return new Response("Invalid image request", { status: 400 });
-      return generateProductImage(productName, [...allowedAngles].indexOf(angle) * 4, origin);
+      return generateProductImage(productName, angle, [...allowedAngles].indexOf(angle) * 4, origin);
     }
     if (request.method !== "POST") return json({ ok: false, error: "Method not allowed" }, 405, origin);
     // Browser requests must use an approved Origin. Native Android requests normally
