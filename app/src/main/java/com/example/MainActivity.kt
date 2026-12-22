@@ -306,7 +306,7 @@ fun MainApp(viewModel: MainViewModel) {
                     customerPhone = customerPhone,
                     customerEmail = customerEmail,
                     savedAddresses = savedAddresses,
-                    savedAddressItems = viewModel.savedAddressItems.collectAsStateWithLifecycle().value,
+                    savedAddressItems = savedAddressItems,
                     appSettings = appSettings,
                     isBangla = isBangla,
                     onNavigate = { viewModel.navigateTo(it) },
