@@ -1,6 +1,6 @@
 # Mobile Support Centre — A-to-Z Master Project Blueprint & Recovery Guide
 
-> **Document status:** Updated for the repository state through PR #70 (2026-12-22).  
+> **Document status:** Updated for the repository state through PR #73 (2026-12-22).  
 > **Repository:** https://github.com/mrfahim8899/Mobile-support-center-  
 > **Default branch:** `main`  
 > **Important:** This guide records repository configuration and known deployment state. A committed file, configured service, or public URL does not by itself prove that every external service is live or that every end-to-end test has passed.
@@ -54,6 +54,8 @@ Do not change collection names, document paths or shared product field names cas
 - QR Landing Page / App download landing page: https://mobile-service-center-admin-panel.vercel.app/app.html
 - Web Admin Panel: https://mobile-service-center-admin-panel.vercel.app/
 - Admin entry file: https://mobile-service-center-admin-panel.vercel.app/index.html
+- Admin PWA manifest: https://mobile-service-center-admin-panel.vercel.app/admin-manifest.json
+- Store PWA manifest: https://mobile-service-center-admin-panel.vercel.app/manifest.json
 
 ### GitHub Pages URLs
 
@@ -61,6 +63,8 @@ Do not change collection names, document paths or shared product field names cas
 - QR Landing Page: https://mrfahim8899.github.io/Mobile-support-center-/admin-panel/app.html
 - Web Admin Panel: https://mrfahim8899.github.io/Mobile-support-center-/admin-panel/
 - Admin entry file: https://mrfahim8899.github.io/Mobile-support-center-/admin-panel/index.html
+- Admin PWA manifest: https://mrfahim8899.github.io/Mobile-support-center-/admin-panel/admin-manifest.json
+- Store PWA manifest: https://mrfahim8899.github.io/Mobile-support-center-/admin-panel/manifest.json
 
 ### Source and release URLs
 
@@ -70,6 +74,7 @@ Do not change collection names, document paths or shared product field names cas
 - Actions workflows: https://github.com/mrfahim8899/Mobile-support-center-/actions
 - Blueprint source: https://github.com/mrfahim8899/Mobile-support-center-/blob/main/PROJECT_BLUEPRINT.md
 - Blueprint raw download: https://raw.githubusercontent.com/mrfahim8899/Mobile-support-center-/main/PROJECT_BLUEPRINT.md
+- Full source ZIP (main branch): https://github.com/mrfahim8899/Mobile-support-center-/archive/refs/heads/main.zip
 
 ### APK storage link
 
@@ -94,9 +99,12 @@ The current `admin-panel/store.html` source includes or is intended to provide:
 
 PWA configuration:
 
-- `admin-panel/manifest.json` uses `./logo.png` for the app icon.
-- `store.html` references the manifest, favicon and Apple touch icon using the shop's actual `logo.png`.
-- `app.html` and `index.html` also reference the same logo for page/app identity.
+- Store manifest: `admin-panel/manifest.json` — `id: ./store.html`, `name: Mobile Support Centre Store`, `short_name: MSC Store`, `start_url: ./store.html`, `scope: ./store.html`.
+- Admin manifest: `admin-panel/admin-manifest.json` — `id: ./index.html`, `name: MSC Admin Panel`, `short_name: MSC Admin`, `start_url: ./index.html`, `scope: ./index.html`.
+- Both manifests use the shop's existing `./logo.png` icon; the Admin and Store identities are deliberately distinct so Chromium-based browsers can identify them separately.
+- `store.html` references the Store manifest; `index.html` references the Admin manifest. Both use the shared service worker source `admin-panel/store-sw.js` because the pages share the `/admin-panel/` service-worker registration path. The worker has separate document fallbacks for Store and Admin.
+- `app.html` also uses the existing logo for page identity.
+- PWA manifest identity and JSON structure were checked in PR #73. Real-device install/uninstall/reinstall behaviour and production cache refresh still require a browser test.
 - Service worker source: `admin-panel/store-sw.js`.
 
 A browser may cache an older service worker or icon. After a deployment, test in a private browser session and clear the site's cached data if an old version persists.
@@ -180,7 +188,9 @@ Recovery steps for the Worker:
 7. Test with a controlled non-customer test payload. Confirm Telegram delivery without exposing credentials.
 8. If a token is compromised, revoke/regenerate it through Telegram's bot management flow and update the Cloudflare secret immediately.
 
-The exact Worker URL is intentionally not guessed here; retrieve it from the Cloudflare dashboard.
+The exact Worker URL is intentionally not embedded in this document; retrieve it from Cloudflare Workers & Pages and set it in Admin Panel → App Control & Store Settings → Telegram Order & Repair Alerts. The Admin UI stores only the public HTTPS Worker URL in `app_config/store_settings.notifications.telegramWorkerUrl`; it does not store the bot token or chat ID.
+
+Worker implementation notes from the committed source: it allows browser origins `https://mobile-service-center-admin-panel.vercel.app` and `https://mrfahim8899.github.io`, accepts POST/OPTIONS, limits request bodies to 12 KB, validates order/repair fields and sends Telegram `sendMessage` requests. Its in-memory per-IP cooldown is best-effort and may reset across isolates. CORS/Origin checks are not authentication: a non-browser caller can spoof Origin, so the Worker URL is public and should not be treated as a private credential. Do not put sensitive secrets or unnecessary customer data in notifications.
 
 ## 9. SEO, sitemaps and Google Business Profile
 
@@ -260,13 +270,24 @@ Use only the trusted helper script in `functions/scripts/set-admin-claim.mjs`.
 
 Never set `admin: true` from browser JavaScript or the customer app. Never share a service-account key.
 
-### Rules
+### Rules and exact recovery commands
 
-- Review `firestore.rules` and `storage.rules` before deploying.
-- Run the repository emulator tests before publishing rule changes.
-- Publish Firestore and Storage rules explicitly through the intended Firebase project after review.
-- A rules file committed to GitHub is not automatically the live Firebase ruleset.
-- Do not loosen customer ownership checks to make Admin access work.
+- Firebase project: `gen-lang-client-0403862543`.
+- Named Firestore database: `ai-studio-android-remixrem-b3dd7d0d-c03d-4f9e-97a4-96d9ffbe7aa2` (configured in `firebase.json`).
+- Firestore rules source: `firestore.rules`; Storage rules source: `storage.rules`.
+- The committed Firestore rules make product catalogue and selected configuration/reviews public-readable, restrict product/config writes and moderation to `request.auth.token.admin == true`, and enforce customer ownership for cart, order and repair records. Payment submission rules currently allow Cash on Delivery or bKash/Nagad pending-verification submissions; do not assume Rocket is enabled by these rules without reviewing the current file.
+- Storage rules allow public reads of product images, admin-only product-image writes (image content type, under 5 MB), and owner/admin access to repair photos (under 5 MB).
+- A rules file committed to GitHub is not automatically the live Firebase ruleset. Confirm the target project and database before deploying; do not deploy blindly.
+
+Recovery procedure (trusted terminal, Firebase CLI installed and authenticated):
+
+1. From the repository root, run `firebase projects:list` and confirm the intended project is available.
+2. Run the local Firestore/Storage emulator tests first: `npm install --prefix tests`, then `npm install --global firebase-tools`, then `firebase --config firebase-emulator.json emulators:exec --only firestore,storage --project demo-mobile-service-center "npm --prefix tests test"`.
+3. After reviewing the rules and getting the owner's approval to publish, deploy Firestore rules: `firebase deploy --only firestore --project gen-lang-client-0403862543`.
+4. Deploy Storage rules separately: `firebase deploy --only storage --project gen-lang-client-0403862543`.
+5. In Firebase Console, confirm the deployed rules under the correct named Firestore database and Storage bucket. Keep a copy of the last known-good rules in the repository.
+
+Never loosen customer ownership checks to make Admin access work. A deploy command changes live security policy; do not run it as part of a documentation-only backup task.
 
 ### Cloud Functions and email OTP
 
@@ -279,8 +300,9 @@ The repository guide records that Cloud Functions deployment may require the Fir
 Workflow file: `.github/workflows/build.yml`
 
 - Push and pull request events run validation steps.
-- The debug APK build and artifact upload are guarded by `workflow_dispatch` (manual run).
+- The debug APK build and artifact upload are guarded by `workflow_dispatch` (manual run); push/PR events run validation and unit tests but do not assemble/upload the APK.
 - To build manually: GitHub repository → Actions → “Build and Validate Mobile Service Center” → Run workflow → select `main` → Run.
+- Current workflow uses Java 25 for initial validation/Functions work, then switches to Java 17 for Android Gradle unit tests and the debug APK build.
 - Wait for every job to finish. A green syntax check alone is not a successful Android build.
 - If the workflow uploads the artifact, open the completed run and download `MobileServiceCenter_Debug_APK`.
 - The expected APK inside the artifact is `app-debug.apk`.
@@ -292,14 +314,14 @@ Workflow URL: https://github.com/mrfahim8899/Mobile-support-center-/actions/work
 
 Release page: https://github.com/mrfahim8899/Mobile-support-center-/releases/tag/v1.0.0
 
-At the last API check on 2026-12-22, the Release existed and had **zero uploaded assets**.
+Verified through the GitHub Releases API on 2026-12-22 after PR #73: the Release exists and currently has **zero uploaded assets**. The release page is a release/download page, but no APK file is available there until an asset is uploaded.
 
 To attach the APK:
 
 1. Build and download the APK artifact from the successful manual GitHub Actions run, or use the owner's verified local APK.
 2. Open the v1.0.0 Release page.
 3. Choose Edit release.
-4. Upload `app-debug.apk) in the Attach binaries area.
+4. Upload `app-debug.apk` in the Attach binaries area.
 5. Save/update the Release.
 6. Reopen the Release page and confirm the APK appears in the Assets list.
 7. Test the downloaded APK on a suitable Android device before sharing it with customers.
@@ -375,7 +397,7 @@ Follow Section 9. Verify ownership, submit the current sitemap and confirm the B
 
 ## 15. Change history and PR milestones
 
-This guide records the project's known milestones through PR #70:
+This guide records the project's known milestones through PR #73:
 
 - PR #55 — Admin Panel JavaScript syntax fix.
 - PR #56 — Web Store/PWA work.
@@ -393,6 +415,9 @@ This guide records the project's known milestones through PR #70:
 - PR #68 — WhatsApp receipt link update.
 - PR #69 — PWA logo and WhatsApp receipt refinements.
 - PR #70 — My Orders modal contrast and phone/Order ID search improvements.
+- PR #71 — A-to-Z Master Blueprint and recovery guide.
+- PR #72 — Admin Panel PWA manifest and registration; shared service worker with separate page fallbacks.
+- PR #73 — distinct MSC Store and MSC Admin PWA IDs/scopes.
 
 For the full code and exact merged commit history, use the repository's Pull Requests and Commits pages rather than relying only on this summary.
 
@@ -401,8 +426,8 @@ For the full code and exact merged commit history, use the repository's Pull Req
 Do not mark the project fully live-tested solely because the source files exist. The following require direct account/device verification:
 
 - GitHub Release APK asset upload (empty at last check).
-- Google Drive APK folder URL and sharing permissions (not supplied/verified).
-- Cloudflare Worker deployed URL and secret configuration.
+- Google Drive APK folder URL and sharing permissions (not supplied/verified; add the owner's actual folder URL after confirming access).
+- Cloudflare Worker deployed URL and secret configuration (the source and setup guide exist; deployment/secrets/delivery must be confirmed in Cloudflare).
 - Telegram delivery test.
 - Google Business Profile ownership/verification/public visibility.
 - Google Search Console sitemap fetch/indexing status.
@@ -410,6 +435,7 @@ Do not mark the project fully live-tested solely because the source files exist.
 - Cloud Functions/OTP deployment and billing eligibility.
 - Rocket merchant number and payment gateway settlement integration.
 - Android full build, install and real-device runtime test.
+- MSC Store and MSC Admin separate PWA installation behaviour on a real Android Chrome device after deployment/cache refresh.
 - Customer/Admin end-to-end tests against the production Firebase project.
 
 ---
