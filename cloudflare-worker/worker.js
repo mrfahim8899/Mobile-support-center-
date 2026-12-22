@@ -1,6 +1,6 @@
 /**
  * Mobile Support Centre — Telegram notification relay.
- * Configure BOT_TOKEN and CHAT_ID as Cloudflare Worker Secrets.
+ * Configure BOT_TOKEN, CHAT_ID, GEMINI_API_KEY and optional HF_API_KEY / POLLINATIONS_API_KEY as Worker Secrets.
  */
 const ALLOWED_ORIGINS = new Set([
   "https://mobile-service-center-admin-panel.vercel.app",
@@ -98,45 +98,169 @@ async function generateProductDetails(env, modelName, origin) {
 }
 
 
+
+function providerJson(data, status, origin, provider) {
+  const response = json(data, status, origin);
+  const headers = new Headers(response.headers);
+  headers.set("X-AI-Provider", provider);
+  headers.set("Access-Control-Expose-Headers", "X-AI-Provider");
+  return new Response(response.body, { status: response.status, headers });
+}
+function providerImage(bytes, mimeType, provider, origin) {
+  const headers = new Headers({
+    "Content-Type": mimeType || "image/png",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "X-AI-Provider": provider,
+    "Access-Control-Expose-Headers": "X-AI-Provider",
+    "Vary": "Origin"
+  });
+  if (ALLOWED_ORIGINS.has(origin)) {
+    headers.set("Access-Control-Allow-Origin", origin);
+    headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    headers.set("Access-Control-Allow-Headers", "Content-Type");
+  }
+  return new Response(bytes, { status: 200, headers });
+}
+function bytesToBase64(bytes) { let binary = ""; for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(binary); }
+function base64ToBytes(value) {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+async function geminiImage(env, prompt, imageBase64 = "", mimeType = "image/jpeg") {
+  if (!env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
+  const models = ["gemini-2.5-flash-image", "gemini-2.0-flash-exp-image-generation"];
+  let lastError = "Gemini image generation failed.";
+  for (const model of models) {
+    try {
+      const parts = imageBase64
+        ? [{ text: prompt }, { inlineData: { mimeType, data: imageBase64 } }]
+        : [{ text: prompt }];
+      const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(env.GEMINI_API_KEY), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts }],
+          generationConfig: { responseModalities: ["IMAGE", "TEXT"], temperature: imageBase64 ? 0.25 : 0.65 }
+        })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        lastError = clean(result?.error?.message, 240) || "Gemini returned HTTP " + response.status;
+        continue;
+      }
+      const imagePart = (result?.candidates?.[0]?.content?.parts || []).find(part => part?.inlineData?.data && /^image\//.test(part.inlineData.mimeType || ""));
+      if (imagePart) return { bytes: base64ToBytes(imagePart.inlineData.data), mimeType: imagePart.inlineData.mimeType || "image/png", model };
+      lastError = clean((result?.candidates?.[0]?.content?.parts || []).find(part => part?.text)?.text, 240) || "Gemini did not return an image.";
+    } catch (error) { lastError = clean(error?.message, 240) || "Gemini image service unavailable."; }
+  }
+  throw new Error(lastError);
+}
+async function huggingFaceImage(env, prompt, options = {}) {
+  if (!env.HF_API_KEY) throw new Error("HF_API_KEY is not configured");
+  const models = options.imageBase64
+    ? ["Qwen/Qwen-Image-Edit", "black-forest-labs/FLUX.2-dev"]
+    : ["black-forest-labs/FLUX.1-schnell", "stabilityai/stable-diffusion-xl-base-1.0"];
+  let lastError = "Hugging Face image inference failed.";
+  for (const model of models) {
+    try {
+      const body = options.imageBase64
+        ? { inputs: options.imageBase64, parameters: { prompt, negative_prompt: "changed product, altered logo, extra products, text, watermark, blurry, distorted geometry", guidance_scale: 5, num_inference_steps: 8 } }
+        : { inputs: prompt, parameters: { negative_prompt: "text, watermark, blurry, low resolution, extra products", width: 1024, height: 1024, num_inference_steps: 4 } };
+      const response = await fetch("https://router.huggingface.co/hf-inference/models/" + model, {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + env.HF_API_KEY, "Content-Type": "application/json", "Accept": "image/png" },
+        body: JSON.stringify(body)
+      });
+      const contentType = response.headers.get("Content-Type") || "";
+      if (!response.ok || !contentType.startsWith("image/")) {
+        const errorText = await response.text();
+        lastError = clean(errorText, 220) || "Hugging Face " + model + " returned HTTP " + response.status;
+        continue;
+      }
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (bytes.length) return { bytes, mimeType: contentType.split(";")[0], model };
+      lastError = "Hugging Face returned an empty image.";
+    } catch (error) { lastError = clean(error?.message, 220) || "Hugging Face inference unavailable."; }
+  }
+  throw new Error(lastError);
+}
+async function pollinationsGeneratedImage(prompt) {
+  const imageUrl = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + "?width=768&height=768&nologo=true&enhance=true";
+  const response = await fetch(imageUrl, { headers: { "Accept": "image/*" } });
+  const mimeType = (response.headers.get("Content-Type") || "").split(";")[0];
+  if (!response.ok || !mimeType.startsWith("image/")) throw new Error("Pollinations returned HTTP " + response.status);
+  return { bytes: new Uint8Array(await response.arrayBuffer()), mimeType };
+}
+async function pollinationsEditedImage(env, prompt, imageBytes, mimeType) {
+  const form = new FormData();
+  form.append("image", new Blob([imageBytes], { type: mimeType }), "product-source." + (mimeType.split("/")[1] || "jpg"));
+  form.append("prompt", prompt);
+  form.append("model", "google/gemini-2.5-flash-image");
+  form.append("response_format", "b64_json");
+  const headers = {};
+  if (env.POLLINATIONS_API_KEY) headers.Authorization = "Bearer " + env.POLLINATIONS_API_KEY;
+  const response = await fetch("https://gen.pollinations.ai/v1/images/edits", { method: "POST", headers, body: form });
+  if (!response.ok) throw new Error("Pollinations image-edit returned HTTP " + response.status);
+  const type = response.headers.get("Content-Type") || "";
+  if (type.startsWith("image/")) return { bytes: new Uint8Array(await response.arrayBuffer()), mimeType: type.split(";")[0] };
+  const result = await response.json();
+  const encoded = result?.data?.[0]?.b64_json || result?.imageBase64;
+  if (encoded) return { bytes: base64ToBytes(encoded), mimeType: "image/png" };
+  const url = result?.data?.[0]?.url || result?.url;
+  if (url) {
+    const imageResponse = await fetch(url);
+    const imageType = (imageResponse.headers.get("Content-Type") || "").split(";")[0];
+    if (imageResponse.ok && imageType.startsWith("image/")) return { bytes: new Uint8Array(await imageResponse.arrayBuffer()), mimeType: imageType };
+  }
+  throw new Error("Pollinations did not return an edited image.");
+}
+async function generateProductImage(env, prompt, origin) {
+  const failures = [];
+  try {
+    const image = await geminiImage(env, prompt);
+    return providerImage(image.bytes, image.mimeType, "Google Gemini (" + image.model + ")", origin);
+  } catch (error) { failures.push("Gemini: " + clean(error.message, 140)); }
+  try {
+    const image = await huggingFaceImage(env, prompt);
+    return providerImage(image.bytes, image.mimeType, "Hugging Face (" + image.model + ")", origin);
+  } catch (error) { failures.push("Hugging Face: " + clean(error.message, 140)); }
+  try {
+    const image = await pollinationsGeneratedImage(prompt);
+    return providerImage(image.bytes, image.mimeType, "Pollinations", origin);
+  } catch (error) { failures.push("Pollinations: " + clean(error.message, 140)); }
+  return json({ ok: false, error: "সব AI image provider ব্যর্থ হয়েছে। " + failures.join(" | ") }, 502, origin);
+}
 async function enhanceProductPhoto(env, data, origin) {
-  if (!env.GEMINI_API_KEY) return json({ ok: false, error: "AI service is not configured. Add GEMINI_API_KEY as a Worker secret." }, 503, origin);
   const imageBase64 = String(data?.imageBase64 || "");
   const mimeType = clean(data?.mimeType, 40).toLowerCase();
   if (!/^image\/(jpeg|png|webp)$/.test(mimeType) || imageBase64.length < 1000 || imageBase64.length > 5800000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) {
     return json({ ok: false, error: "একটি বৈধ JPEG, PNG বা WebP ছবি দিন (সর্বোচ্চ ৫ MB)।" }, 400, origin);
   }
+  const imageBytes = base64ToBytes(imageBase64);
   const productName = clean(data?.productName, 140) || "the exact product shown in the input photo";
   const prompt = [
     "Edit the supplied product photograph into premium commercial studio product photography.",
-    "CRITICAL PRODUCT PRESERVATION: preserve the exact same physical product from the input image. Do not redesign, replace, add, remove, reshape, recolor, relabel, or alter any product feature, logo, brand mark, ports, buttons, camera lenses, texture, proportions, packaging, text, or accessories. The product identity and every visible detail must remain faithful to the source photo.",
-    "Remove only the cluttered original background and replace it with a clean premium seamless studio setting, elegant cinematic softbox lighting, controlled rim light, realistic grounded shadow, refined neutral charcoal-to-warm-grey gradient background, high-end ecommerce campaign quality. Keep the entire product visible, sharply focused, photorealistic, and centered. No added text, watermark, props, or extra products.",
-    "Product description supplied by admin (context only, do not draw this text): " + productName,
-    "Return an edited image, not a textual explanation."
+    "CRITICAL PRODUCT PRESERVATION: preserve the exact same physical product from the input image. Do not redesign, replace, add, remove, reshape, recolor, relabel, or alter any product feature, logo, brand mark, ports, buttons, camera lenses, texture, proportions, packaging, text, or accessories. Keep product identity faithful to the source photo.",
+    "Remove only the cluttered background and replace it with a clean premium seamless studio setting, cinematic softbox lighting, controlled rim light, realistic grounded shadow, refined charcoal-to-warm-grey gradient, high-end ecommerce campaign quality. Entire product visible, sharp, photorealistic, centered. No text, watermark, props, or extra products.",
+    "Product context only: " + productName
   ].join(" ");
-  const requestBody = JSON.stringify({
-    contents: [{ role: "user", parts: [{ text: prompt }, { inlineData: { mimeType, data: imageBase64 } }] }],
-    generationConfig: { responseModalities: ["IMAGE", "TEXT"], temperature: 0.25 }
-  });
-  const models = ["gemini-2.5-flash-image", "gemini-2.0-flash-exp-image-generation"];
-  let lastError = "Gemini image generation failed.";
-  for (const model of models) {
-    try {
-      const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(env.GEMINI_API_KEY), {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: requestBody
-      });
-      const result = await response.json();
-      if (!response.ok) {
-        lastError = clean(result?.error?.message, 240) || "Gemini image model request failed.";
-        if (response.status === 404 || response.status === 400 || response.status === 503) continue;
-        return json({ ok: false, error: lastError }, 502, origin);
-      }
-      const parts = result?.candidates?.[0]?.content?.parts || [];
-      const imagePart = parts.find(part => part?.inlineData?.data && /^image\//.test(part.inlineData.mimeType || ""));
-      if (imagePart) return json({ ok: true, imageBase64: imagePart.inlineData.data, mimeType: imagePart.inlineData.mimeType || "image/png", model }, 200, origin);
-      lastError = clean(parts.find(part => part?.text)?.text, 240) || "Gemini did not return an edited image.";
-    } catch { lastError = "Gemini image service is temporarily unavailable."; }
-  }
-  return json({ ok: false, error: lastError }, 502, origin);
+  const failures = [];
+  try {
+    const image = await geminiImage(env, prompt, imageBase64, mimeType);
+    return providerJson({ ok: true, imageBase64: bytesToBase64(image.bytes), mimeType: image.mimeType, provider: "Google Gemini (" + image.model + ")" , sourceImageUsed: true }, 200, origin, "Google Gemini");
+  } catch (error) { failures.push("Gemini: " + clean(error.message, 140)); }
+  try {
+    const image = await huggingFaceImage(env, prompt, { imageBase64, mimeType });
+    return providerJson({ ok: true, imageBase64: bytesToBase64(image.bytes), mimeType: image.mimeType, provider: "Hugging Face (" + image.model + ")" , sourceImageUsed: true }, 200, origin, "Hugging Face");
+  } catch (error) { failures.push("Hugging Face: " + clean(error.message, 140)); }
+  try {
+    const image = await pollinationsEditedImage(env, prompt, imageBytes, mimeType);
+    return providerJson({ ok: true, imageBase64: bytesToBase64(image.bytes), mimeType: image.mimeType, provider: "Pollinations Image Edit" , sourceImageUsed: true }, 200, origin, "Pollinations");
+  } catch (error) { failures.push("Pollinations: " + clean(error.message, 140)); }
+  return json({ ok: false, error: "আসল ছবি সম্পাদনার সব AI provider ব্যর্থ হয়েছে। " + failures.join(" | ") + (env.POLLINATIONS_API_KEY ? "" : " Pollinations image-edit API-এর জন্য ঐচ্ছিক POLLINATIONS_API_KEY প্রয়োজন হতে পারে।") }, 502, origin);
 }
 
 function formatMessage(data) {
@@ -185,18 +309,9 @@ export default {
       const productName = clean(requestUrl.searchParams.get("name"), 120);
       const angle = clean(requestUrl.searchParams.get("angle"), 80);
       const allowedAngles = new Set(["front three-quarter hero angle","rear three-quarter angle","clean side profile angle","premium top-down detail angle"]);
-      if (productName.length < 2 || !allowedAngles.has(angle)) return new Response("Invalid image request",{status:400});
+      if (productName.length < 2 || !allowedAngles.has(angle)) return new Response("Invalid image request", { status: 400 });
       const prompt = "Photorealistic premium commercial studio product photography of " + productName + ", " + angle + ", isolated on a seamless warm light grey studio background, professional softbox lighting, realistic subtle shadow, crisp materials and fine details, luxury ecommerce catalog photography, centered single product, no text, no watermark, square composition.";
-      const imageUrl = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + "?width=1024&height=1024&nologo=true&enhance=true";
-      try {
-        const imageResponse = await fetch(imageUrl,{headers:{"Accept":"image/*"}});
-        if (!imageResponse.ok) return new Response("Image provider HTTP " + imageResponse.status,{status:502});
-        const contentType = imageResponse.headers.get("Content-Type") || "image/jpeg";
-        if (!contentType.startsWith("image/")) return new Response("Image provider returned non-image content",{status:502});
-        const headers = new Headers({"Content-Type":contentType,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});
-        if (ALLOWED_ORIGINS.has(origin)) {headers.set("Access-Control-Allow-Origin",origin);headers.set("Vary","Origin");}
-        return new Response(imageResponse.body,{status:200,headers});
-      } catch {return new Response("Free image provider temporarily unavailable",{status:502});}
+      return generateProductImage(env, prompt, origin);
     }
     if (request.method !== "POST") return json({ ok: false, error: "Method not allowed" }, 405, origin);
     // Browser requests must use an approved Origin. Native Android requests normally
