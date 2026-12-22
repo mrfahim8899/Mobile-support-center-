@@ -141,7 +141,7 @@ function prefs() {
 function page(name) {
   document.querySelectorAll(".page").forEach((element) => element.classList.add("hidden"));
   $(name + "Page").classList.remove("hidden");
-  document.querySelectorAll("#nav button").forEach((element) => {
+  document.querySelectorAll("#nav button, #mobileBottomNav button").forEach((element) => {
     element.classList.toggle("active", element.dataset.page === name);
   });
 }
@@ -481,7 +481,15 @@ function normalizeWhatsAppNumber(phone) {
 }
 function whatsappButton(phone, message) {
   const number = normalizeWhatsAppNumber(phone);
-  return '<a class="wa-btn" href="https://wa.me/' + number + '?text=' + encodeURIComponent(message) + '" target="_blank" rel="noopener noreferrer">WhatsApp</a>';
+  if (!phone || !number) return "";
+  return '<a class="wa-btn" href="https://api.whatsapp.com/send?phone=' + number + '&text=' + encodeURIComponent(message) + '" target="_blank" rel="noopener noreferrer">WhatsApp</a>';
+}
+function customerUpdateMessage(kind, name, id, status) {
+  const greeting = name ? "প্রিয় " + name + " / Dear " + name + "," : "প্রিয় গ্রাহক / Dear Customer,";
+  const itemLabel = kind === "Repair" ? "Repair ID" : "Order ID";
+  return greeting + "\\n\\nআপনার " + (kind === "Repair" ? "রিপেয়ারের" : "অর্ডারের") + " আপডেট / Your " + kind.toLowerCase() + " update:\\n" +
+    itemLabel + ": " + id + "\\nবর্তমান স্ট্যাটাস / Current Status: " + status +
+    "\\n\\nMobile Support Centre";
 }
 function exportCsv(filename, headers, rows) {
   const quote = (value) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
@@ -545,7 +553,7 @@ function showOrderDetails(orderId) {
   $("orderDetailsContent").innerHTML =
     '<div class="order-detail-grid">' +
     '<div><small>Customer</small><b>' + esc(order.customerName || order.name || order.userId || "—") + '</b></div>' +
-    '<div><small>Phone</small><b>' + esc(order.customerPhone || order.phone || "—") + '</b></div>' +
+    '<div><small>Phone</small><b>' + esc(order.customerPhone || order.phone || "—") + '</b> ' + whatsappButton(order.customerPhone || order.phone, customerUpdateMessage("Order", order.customerName || order.name, order.orderId || order.id, getOrderStatus(order))) + '</div>' +
     '<div class="full"><small>Delivery address</small><b>' + esc(address || "—") + '</b></div>' +
     '<div><small>Payment method</small><b>' + esc(order.paymentMethod || "—") + '</b></div>' +
     '<div><small>Transaction ID</small><b>' + esc(order.transactionId || "—") + '</b></div>' +
@@ -561,6 +569,35 @@ function showOrderDetails(orderId) {
     '</div>';
   modal.classList.remove("hidden");
   modal.setAttribute("aria-hidden", "false");
+}
+
+function showRepairDetails(path) {
+  const repair = state.repairs.find((item) => item.ref.path === path);
+  if (!repair) return;
+  void markRepairViewed(repair);
+  const uid = repair.ref.path.split("/")[1] || repair.userId || "";
+  const customer = state.customers.find((item) => item.id === uid);
+  const phone = repair.customerPhone || repair.phone || customer?.phone || "";
+  const name = repair.customerName || repair.name || customer?.name || "—";
+  const id = repair.orderId || repair.id;
+  const status = repair.status || repair.trackingStatus || "Pending";
+  const photos = Array.isArray(repair.photos) && repair.photos.length ? repair.photos : (repair.photoUri ? [repair.photoUri] : []);
+  $("repairDetailsContent").innerHTML =
+    '<div class="order-detail-grid">' +
+    '<div><small>Customer</small><b>' + esc(name) + '</b></div>' +
+    '<div><small>Phone</small><b>' + esc(phone || "—") + '</b> ' + whatsappButton(phone, customerUpdateMessage("Repair", name, id, status)) + '</div>' +
+    '<div><small>Repair ID</small><b>' + esc(id) + '</b></div>' +
+    '<div><small>Current status</small><b>' + esc(status) + '</b></div>' +
+    '<div><small>Device</small><b>' + esc([repair.deviceBrand, repair.deviceModel].filter(Boolean).join(" ") || "—") + '</b></div>' +
+    '<div class="full"><small>Problem description</small><b>' + esc(repair.customDescription || repair.issueType || "—") + '</b></div>' +
+    '<div><small>Estimated cost</small><b>৳' + esc(repair.estimatedCost ?? "—") + '</b></div>' +
+    '<div><small>Final cost</small><b>৳' + esc(repair.finalCost ?? "—") + '</b></div>' +
+    '<div class="full"><small>Technician note</small><b>' + esc(repair.technicianNote || "—") + '</b></div></div>' +
+    (photos.length ? '<h3>Repair photos</h3><div class="product-image-previews">' + photos.map((url,index) => '<a href="' + esc(url) + '" target="_blank" rel="noopener"><img class="preview" src="' + esc(url) + '" alt="Repair photo ' + (index + 1) + '"></a>').join("") + '</div>' : "");
+  const modal=$("repairDetailsModal");
+  modal.dataset.repairPath=path;
+  modal.classList.remove("hidden");
+  modal.setAttribute("aria-hidden","false");
 }
 
 function closeOrderDetails() {
@@ -718,6 +755,14 @@ function render() {
   $("orderCount").textContent = state.orders.length;
   $("customerCount").textContent = state.customers.length;
   $("repairCount").textContent = state.repairs.length;
+  const unseenOrders = state.orders.filter((order) => order.viewedByAdmin !== true).length;
+  const unseenRepairs = state.repairs.filter((repair) => repair.viewedByAdmin !== true).length;
+  [["bottomOrderBadge", unseenOrders], ["bottomRepairBadge", unseenRepairs]].forEach(([id, count]) => {
+    const badge = $(id);
+    if (!badge) return;
+    badge.textContent = count > 99 ? "99+" : String(count);
+    badge.classList.toggle("hidden", count === 0);
+  });
   $("reviewsCount").textContent = state.reviews.length;
   $("questionsCount").textContent = state.questions.length;
   const revenue = state.orders.filter((order) => ["Verified", "Delivered"].includes(String(order.status || ""))).reduce((sum, order) => sum + (Number(order.total) || 0), 0);
@@ -750,7 +795,7 @@ function render() {
     const isNew = order.viewedByAdmin !== true;
     return row([
       (isNew ? '<span class="order-new-badge">NEW</span><br>' : "") + esc(order.orderId || order.id),
-      esc(order.customerName || order.userId) + "<br><small>" + esc(order.customerPhone || order.phone || "") + "</small> " + whatsappButton(order.customerPhone || order.phone, "Order " + (order.orderId || order.id) + " status: " + status) + "<br><small>" + esc(order.customerEmail || "") + "</small>",
+      esc(order.customerName || order.name || order.userId) + "<br><small>" + esc(order.customerPhone || order.phone || "") + "</small> " + whatsappButton(order.customerPhone || order.phone, customerUpdateMessage("Order", order.customerName || order.name, order.orderId || order.id, status)) + "<br><small>" + esc(order.customerEmail || "") + "</small>",
       esc([order.shippingAddress, order.city, order.postalCode].filter(Boolean).join(", ") || "—"),
       esc(order.paymentMethod || "—") + "<br>" + esc(payment),
       esc(order.transactionId || "—"),
@@ -790,7 +835,7 @@ function render() {
     const repairCustomer = state.customers.find((customer) => customer.id === repairUid);
     const repairPhone = repair.customerPhone || repair.phone || repairCustomer?.phone || "";
     const repairId = repair.orderId || repair.id;
-    const repairMessage = "Repair " + repairId + " status: " + status;
+    const repairMessage = customerUpdateMessage("Repair", repair.customerName || repair.name || repairCustomer?.name, repairId, status);
     return row([
       (isNew ? '<span class="order-new-badge">NEW</span><br>' : "") + esc(repair.orderId || repair.id),
       esc(repair.ref.path.split("/")[1] || "—") + "<br><small>" + esc(repairPhone || "Phone unavailable") + "</small> " + whatsappButton(repairPhone, repairMessage),
@@ -1057,6 +1102,10 @@ $("nav").onclick = (event) => {
   const button = event.target.closest("[data-page]");
   if (button) page(button.dataset.page);
 };
+$("mobileBottomNav").onclick = (event) => {
+  const button = event.target.closest("[data-page]");
+  if (button) page(button.dataset.page);
+};
 $("newProductBtn").onclick = () => {
   clearForm();
   $("productForm").classList.remove("hidden");
@@ -1168,6 +1217,14 @@ $("customersTable").onclick = async (event) => {
   }
 };
 
+$("repairDetailsModal").addEventListener("click", (event) => {
+  if (event.target.matches("[data-repair-modal-close]") || event.target === $("repairDetailsModal")) {
+    const modal=$("repairDetailsModal");
+    modal.classList.add("hidden");
+    modal.setAttribute("aria-hidden","true");
+    modal.dataset.repairPath="";
+  }
+});
 $("orderDetailsModal").addEventListener("click", async (event) => {
   if (event.target.matches("[data-modal-close]")) closeOrderDetails();
   if (event.target.closest("[data-print-invoice]")) {
@@ -1214,7 +1271,7 @@ $("repairsTable").onclick = async (event) => {
   const viewButton = event.target.closest("[data-view-repair]");
   if (viewButton) {
     const repair = state.repairs.find((item) => item.ref.path === viewButton.dataset.viewRepair);
-    await markRepairViewed(repair);
+    showRepairDetails(viewButton.dataset.viewRepair);
     return;
   }
   const button = event.target.closest("[data-repair-save]");
