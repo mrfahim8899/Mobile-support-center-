@@ -102,6 +102,8 @@ const state = {
   imageUrl: "",
   productImages: [],
   selectedProductFiles: [],
+  generatedAIImages: [],
+  selectedAIImageIds: [],
   lang: localStorage.getItem("msc-lang") || "en",
   theme: localStorage.getItem("msc-theme") || "dark",
 };
@@ -893,12 +895,58 @@ function renderProductImagePreviews() {
   $("imageHint").textContent = items.length + "/4 images selected";
 }
 
+function clearGeneratedAIImages() {
+  state.generatedAIImages.forEach(item => { if (item.previewUrl) URL.revokeObjectURL(item.previewUrl); });
+  state.generatedAIImages = []; state.selectedAIImageIds = [];
+  $("aiProductImageGallery")?.classList.add("hidden");
+  if ($("aiProductImageGrid")) $("aiProductImageGrid").innerHTML = "";
+  if ($("aiProductImageCount")) $("aiProductImageCount").textContent = "0/4";
+  if ($("aiProductImageAddBtn")) $("aiProductImageAddBtn").disabled = true;
+  if ($("aiProductImageStatus")) $("aiProductImageStatus").textContent = "";
+}
+function renderAIProductImageGallery() {
+  $("aiProductImageGrid").innerHTML = state.generatedAIImages.map(item => {
+    const selected = state.selectedAIImageIds.includes(item.id);
+    return '<button type="button" class="ai-image-option" data-ai-image-id="' + item.id + '" aria-pressed="' + selected + '"><img src="' + esc(item.previewUrl) + '" alt="Studio product photo, ' + esc(item.angle) + '"><span class="ai-image-check">' + (selected ? "✓" : "+") + '</span></button>';
+  }).join("");
+  $("aiProductImageCount").textContent = state.selectedAIImageIds.length + "/4 selected";
+  $("aiProductImageAddBtn").disabled = !state.selectedAIImageIds.length;
+}
+async function generateAIProductImages() {
+  const name = $("pName").value.trim();
+  if (!name) { msg("ছবি তৈরি করতে আগে Product Name লিখুন।", true); $("pName").focus(); return; }
+  const getUrl = window.getMscTelegramWorkerUrl, baseUrl = typeof getUrl === "function" ? getUrl() : "";
+  if (!baseUrl) { msg("App Control-এ Cloudflare Worker URL সেট করুন।", true); return; }
+  let base; try { base = new URL(baseUrl); if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash) throw Error(); } catch { msg("Worker URL সঠিক HTTPS URL নয়।", true); return; }
+  const button = $("aiProductImageGenerateBtn"), status = $("aiProductImageStatus");
+  button.disabled = true; button.textContent = "🎨 স্টুডিও ছবি তৈরি হচ্ছে…"; clearGeneratedAIImages(); $("aiProductImageGallery").classList.remove("hidden"); status.textContent = "৪টি ভিন্ন অ্যাঙ্গেলের ছবি তৈরি হচ্ছে…";
+  const angles = ["front three-quarter hero angle","rear three-quarter angle","clean side profile angle","premium top-down detail angle"];
+  try {
+    state.generatedAIImages = await Promise.all(angles.map(async (angle,index) => {
+      const endpoint = base.origin + base.pathname.replace(/\/+$/,"") + "/ai-product-image?name=" + encodeURIComponent(name) + "&angle=" + encodeURIComponent(angle);
+      const response = await fetch(endpoint); if (!response.ok) throw Error("ছবি " + (index+1) + " তৈরি হয়নি (HTTP " + response.status + ")");
+      const blob = await response.blob(); if (!blob.type.startsWith("image/") || !blob.size) throw Error("বৈধ ছবি পাওয়া যায়নি।");
+      return {id:index+1,angle,file:new File([blob],"ai-product-"+(index+1)+".jpg",{type:blob.type}),previewUrl:URL.createObjectURL(blob)};
+    }));
+    state.selectedAIImageIds = state.generatedAIImages.map(item=>item.id); renderAIProductImageGallery(); status.textContent = "৪টি ছবি তৈরি হয়েছে। নির্বাচন পরিবর্তন করতে ছবিতে ট্যাপ করুন।";
+  } catch(error) { clearGeneratedAIImages(); status.textContent = error.message || "AI ছবি তৈরি করা যায়নি।"; }
+  finally { button.disabled=false; button.textContent="🎨 AI দিয়ে প্রোডাক্টের ছবি তৈরি করুন"; }
+}
+function addSelectedAIProductImages() {
+  const selected = state.generatedAIImages.filter(item=>state.selectedAIImageIds.includes(item.id));
+  const remaining = Math.max(0,4-state.productImages.length-state.selectedProductFiles.length);
+  if (!selected.length) return;
+  if (selected.length>remaining) { msg("সর্বোচ্চ ৪টি ছবি রাখা যাবে। আরও "+remaining+"টি যোগ করা সম্ভব।",true); return; }
+  state.selectedProductFiles.push(...selected.map(item=>item.file)); renderProductImagePreviews(); clearGeneratedAIImages();
+  window.showAdminToast?.("AI ছবি Product Image তালিকায় যুক্ত হয়েছে। Save করলে কমপ্রেস ও আপলোড হবে।","success");
+}
 function clearForm() {
   $("productForm").reset();
   $("productDocId").value = "";
   state.imageUrl = "";
   state.productImages = [];
   state.selectedProductFiles = [];
+  clearGeneratedAIImages();
   $("pImage").value = "";
   $("imageHint").textContent = "";
   $("productImagePreviews").innerHTML = "";
@@ -944,14 +992,15 @@ async function autoFillProductFromAI() {
     const product = result.product;
     $("pName").value = product.name || modelName;
     $("pBrand").value = product.brand || "";
+    $("pSku").value = product.model || modelName;
+    $("pWarranty").value = product.warranty || "Warranty details to be confirmed";
     $("pCategory").value = product.category || "";
+    $("pType").value = product.type || "";
+    $("pBadge").value = product.badge || "";
+    $("pColors").value = Array.isArray(product.colors) ? product.colors.join(", ") : String(product.colors || "");
     $("pDescription").value = product.description || "";
     $("pSpecs").value = Object.entries(product.specifications || {}).map(([key, value]) => key + "=" + value).join("\n");
-    const suggestedPrice = Number(product.suggestedPriceBDT);
-    if (Number.isFinite(suggestedPrice) && suggestedPrice > 0) {
-      $("pPrice").value = String(Math.round(suggestedPrice));
-      $("pPrice").dispatchEvent(new Event("input", { bubbles: true }));
-    }
+    // Price and stock are admin-controlled and intentionally remain unchanged.
     window.showAdminToast?.("AI তথ্য পূরণ হয়েছে। স্পেসিফিকেশন ও আনুমানিক দাম যাচাই করে নিন।", "success");
   } catch (error) {
     msg("AI Auto-Fill ব্যর্থ: " + (error.message || "অজানা সমস্যা"), true);
@@ -1269,15 +1318,17 @@ $("mobileBottomNav").onclick = (event) => {
   if (button) page(button.dataset.page);
 };
 $("aiProductAutoFillBtn").onclick = autoFillProductFromAI;
-$("googleProductImageBtn").onclick = () => {
-  const modelName = $("pName").value.trim();
-  if (!modelName) {
-    msg("Google Images-এ খুঁজতে আগে Product Model লিখুন।", true);
-    $("pName").focus();
-    return;
-  }
-  window.open("https://www.google.com/search?tbm=isch&q=" + encodeURIComponent(modelName), "_blank", "noopener,noreferrer");
-};
+$("aiProductImageGenerateBtn").onclick = generateAIProductImages;
+$("aiProductImageAddBtn").onclick = addSelectedAIProductImages;
+$("aiProductImageGrid").addEventListener("click", event => {
+  const option = event.target.closest("[data-ai-image-id]");
+  if (!option) return;
+  const id = Number(option.dataset.aiImageId);
+  state.selectedAIImageIds = state.selectedAIImageIds.includes(id)
+    ? state.selectedAIImageIds.filter(item => item !== id)
+    : [...state.selectedAIImageIds, id];
+  renderAIProductImageGallery();
+});
 $("newProductBtn").onclick = () => {
   clearForm();
   $("productForm").classList.remove("hidden");
