@@ -81,6 +81,9 @@ const state = {
   products: [],
   orders: [],
   orderFilter: "unchecked",
+  repairFilter: "unchecked",
+  cleanupInProgress: false,
+  cleanupCompleted: false,
   customers: [],
   repairs: [],
   reviews: [],
@@ -460,9 +463,9 @@ function start() {
   renderReadDiagnostics();
   startRealtimeAlerts();
   watch("products", (rows) => { state.products = rows; });
-  watch("orders", (rows) => { state.orders = rows; });
+  watch("orders", (rows) => { state.orders = rows; runOldRecordCleanup(); });
   watch("users", (rows) => { state.customers = rows; });
-  watch("repairOrders", (rows) => { state.repairs = rows; }, true);
+  watch("repairOrders", (rows) => { state.repairs = rows; runOldRecordCleanup(); }, true);
   watch("reviews", (rows) => { state.reviews = rows; }, true);
   watch("questions", (rows) => { state.questions = rows; }, true);
 }
@@ -621,6 +624,84 @@ function renderOrderFilterTabs() {
   ).join("");
 }
 
+function getRepairFilterStatus(repair) {
+  const status = String(repair.status || repair.trackingStatus || "Pending").trim().toLowerCase();
+  if (status === "cancelled" || status === "canceled") return "Cancelled";
+  if (status === "delivered") return "Delivered";
+  if (status === "completed") return "Completed";
+  if (["in progress", "repairing", "confirmed", "ready for delivery", "ready"].includes(status)) return "In Progress";
+  return "Pending";
+}
+
+function renderRepairFilterTabs() {
+  const container = $("repairFilterTabs");
+  if (!container) return;
+  const tabs = [
+    { id: "unchecked", label: "New / Unchecked", count: state.repairs.filter((repair) => repair.viewedByAdmin !== true).length },
+    { id: "all", label: "All", count: state.repairs.length },
+    ...["Pending", "In Progress", "Completed", "Delivered", "Cancelled"].map((status) => ({
+      id: status, label: status, count: state.repairs.filter((repair) => getRepairFilterStatus(repair) === status).length,
+    })),
+  ];
+  container.innerHTML = tabs.map((tab) =>
+    '<button type="button" class="order-filter-tab" role="tab" data-repair-filter="' + esc(tab.id) +
+    '" aria-pressed="' + (state.repairFilter === tab.id ? "true" : "false") + '">' +
+    esc(tab.label) + '<span class="order-filter-count">' + tab.count + '</span></button>'
+  ).join("");
+}
+
+async function markRepairViewed(repair) {
+  if (!repair || repair.viewedByAdmin === true) return;
+  try {
+    await patchDocument(repair.ref.path, { viewedByAdmin: true });
+    repair.viewedByAdmin = true;
+    render();
+  } catch (error) {
+    msg("Could not save repair viewed state: " + (error.message || "Unknown error"), true);
+  }
+}
+
+function getDocumentDate(record) {
+  const value = record.createdAt ?? record.created_at ?? record.bookingDate ?? record.orderDate;
+  if (value instanceof Date) return value;
+  if (typeof value === "number") return new Date(value < 1e12 ? value * 1000 : value);
+  if (typeof value === "string" || value?.toDate) {
+    const date = typeof value?.toDate === "function" ? value.toDate() : new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  return null;
+}
+
+async function runOldRecordCleanup() {
+  if (state.cleanupInProgress || state.cleanupCompleted ||
+      state.readStatus.orders !== true || state.readStatus.repairOrders !== true) return;
+  state.cleanupInProgress = true;
+  const cutoff = Date.now() - 60 * 24 * 60 * 60 * 1000;
+  const expired = [
+    ...state.orders.filter((order) => ["Delivered", "Cancelled"].includes(getOrderStatus(order)) &&
+      getDocumentDate(order)?.getTime() < cutoff).map((order) => order.ref.path),
+    ...state.repairs.filter((repair) => ["Delivered", "Cancelled"].includes(getRepairFilterStatus(repair)) &&
+      getDocumentDate(repair)?.getTime() < cutoff).map((repair) => repair.ref.path),
+  ];
+  try {
+    for (let index = 0; index < expired.length; index += 450) {
+      await deleteDocuments(expired.slice(index, index + 450));
+    }
+    const expiredSet = new Set(expired);
+    state.orders = state.orders.filter((order) => !expiredSet.has(order.ref.path));
+    state.repairs = state.repairs.filter((repair) => !expiredSet.has(repair.ref.path));
+    state.cleanupCompleted = true;
+    if (expired.length) {
+      render();
+      msg("Auto-cleanup: " + expired.length + " delivered/cancelled records older than 60 days deleted.");
+    }
+  } catch (error) {
+    msg("Auto-cleanup could not finish: " + (error.message || "Unknown error"), true);
+  } finally {
+    state.cleanupInProgress = false;
+  }
+}
+
 async function markOrderViewed(order) {
   if (!order || order.viewedByAdmin === true) return;
   try {
@@ -690,8 +771,15 @@ function render() {
     '<button type="button" class="danger" data-delete-customer="' + esc(customer.id) + '">Delete Customer</button>',
   ])).join("");
 
-  $("repairsTable").innerHTML = state.repairs.map((repair) => {
+  renderRepairFilterTabs();
+  const visibleRepairs = state.repairs.filter((repair) => {
+    if (state.repairFilter === "unchecked") return repair.viewedByAdmin !== true;
+    if (state.repairFilter === "all") return true;
+    return getRepairFilterStatus(repair) === state.repairFilter;
+  });
+  $("repairsTable").innerHTML = visibleRepairs.map((repair) => {
     const status = repair.status || "Pending";
+    const isNew = repair.viewedByAdmin !== true;
     const repairPhotos = Array.isArray(repair.photos) && repair.photos.length ? repair.photos : (repair.photoUri ? [repair.photoUri] : []);
     const photo = repairPhotos.length
       ? '<div class="product-image-previews">' + repairPhotos.slice(0, 3).map((url, index) =>
@@ -704,17 +792,17 @@ function render() {
     const repairId = repair.orderId || repair.id;
     const repairMessage = "Repair " + repairId + " status: " + status;
     return row([
-      esc(repair.orderId || repair.id),
+      (isNew ? '<span class="order-new-badge">NEW</span><br>' : "") + esc(repair.orderId || repair.id),
       esc(repair.ref.path.split("/")[1] || "—") + "<br><small>" + esc(repairPhone || "Phone unavailable") + "</small> " + whatsappButton(repairPhone, repairMessage),
       esc([repair.deviceBrand, repair.deviceModel].filter(Boolean).join(" ")),
       esc(repair.customDescription || repair.issueType || "—") + "<br>" + photo,
       esc(status),
-      '<select data-repair-path="' + esc(repair.ref.path) + '">' +
-      ["Pending", "Confirmed", "Repairing", "Ready for Delivery", "Completed", "Cancelled"].map((value) =>
+      '<button type="button" data-view-repair="' + esc(repair.ref.path) + '">View</button> <select data-repair-path="' + esc(repair.ref.path) + '">' +
+      ["Pending", "Confirmed", "Repairing", "Ready for Delivery", "Completed", "Delivered", "Cancelled"].map((value) =>
         '<option value="' + value + '"' + (value === status ? " selected" : "") + '>' + value + "</option>"
       ).join("") + "</select><div class='repair-edit'><label>Estimated Cost (৳)</label><input class='inline-field' type='number' min='0' step='0.01' data-repair-estimated value='" + esc(repair.estimatedCost ?? "") + "'><label>Final Cost (৳)</label><input class='inline-field' type='number' min='0' step='0.01' data-repair-final value='" + esc(repair.finalCost ?? "") + "'><label>Technician Note</label><textarea class='inline-field' data-repair-note>" + esc(repair.technicianNote || "") + "</textarea><button type='button' data-repair-save='" + esc(repair.ref.path) + "'>Save Cost / Note</button></div>",
     ]);
-  }).join("");
+  }).join("") || '<tr><td class="order-empty" colspan="6">No repair bookings in this filter.</td></tr>';
 
   const feedback = state.reviews.map((item) => ({ ...item, kind: "Review" }))
     .concat(state.questions.map((item) => ({ ...item, kind: "Question" })));
@@ -1032,6 +1120,13 @@ $("orderFilterTabs").onclick = (event) => {
   render();
 };
 
+$("repairFilterTabs").onclick = (event) => {
+  const button = event.target.closest("[data-repair-filter]");
+  if (!button) return;
+  state.repairFilter = button.dataset.repairFilter;
+  render();
+};
+
 $("ordersTable").onclick = async (event) => {
   const viewButton = event.target.closest("[data-view-order]");
   if (viewButton) { showOrderDetails(viewButton.dataset.viewOrder); return; }
@@ -1116,6 +1211,12 @@ $("ordersTable").onchange = async (event) => {
 };
 
 $("repairsTable").onclick = async (event) => {
+  const viewButton = event.target.closest("[data-view-repair]");
+  if (viewButton) {
+    const repair = state.repairs.find((item) => item.ref.path === viewButton.dataset.viewRepair);
+    await markRepairViewed(repair);
+    return;
+  }
   const button = event.target.closest("[data-repair-save]");
   if (!button) return;
   const rowElement = button.closest("tr");
@@ -1143,8 +1244,16 @@ $("repairsTable").onchange = async (event) => {
       status: select.value,
       trackingStatus: select.value,
       statusHistory: [...history, { status: select.value, note: "Repair status updated by admin", at: Date.now() }],
+      viewedByAdmin: true,
       updatedAt: new Date(),
     });
+    if (repair) {
+      repair.status = select.value;
+      repair.trackingStatus = select.value;
+      repair.viewedByAdmin = true;
+      repair.statusHistory = [...history, { status: select.value, note: "Repair status updated by admin", at: Date.now() }];
+    }
+    render();
     msg("Repair booking updated.");
   } catch (error) {
     msg(error.message, true);
