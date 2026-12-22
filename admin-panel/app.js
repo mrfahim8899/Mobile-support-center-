@@ -1026,7 +1026,7 @@ async function getOrderStockRestoration(order) {
     let document;
     try { document = await firestoreRequest("products/" + encodeURIComponent(productId)); }
     catch (error) {
-      if (String(error.message || "").includes("(404)")) continue;
+      if (/404|NOT_FOUND/i.test(String(error.message || ""))) continue;
       throw error;
     }
     const product = documentFromRest(document);
