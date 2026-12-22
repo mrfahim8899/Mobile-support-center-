@@ -57,6 +57,7 @@ export function initAppControl(auth, config, databaseId) {
   let settings = clone(DEFAULTS);
   let exists = false;
   let busy = false;
+  window.getMscTelegramWorkerUrl = () => String(settings.notifications?.telegramWorkerUrl || "").trim();
   let pendingToastType = "success";
 
   // Capture action intent before delegated handlers persist the change.
