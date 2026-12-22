@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
-import { getFirestore, collection, collectionGroup, onSnapshot } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { getFirestore, collection, collectionGroup, onSnapshot, doc, runTransaction } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import { initAppControl } from "./app-control.js";
 
@@ -1030,29 +1030,43 @@ async function processPendingOrderStock() {
         const key = String(productId);
         totals.set(key, (totals.get(key) || 0) + quantity);
       }
-      const productUpdates = [];
-      let stockIssue = "";
-      for (const [productId, quantity] of totals) {
-        let raw;
-        try { raw = await firestoreRequest("products/" + encodeURIComponent(productId)); }
-        catch (error) { if (/404|NOT_FOUND/i.test(String(error.message || ""))) { stockIssue = "Product missing: " + productId; break; } throw error; }
-        const product = documentFromRest(raw);
-        const current = Number(product.stockQuantity ?? product.stock ?? 0);
-        if (!Number.isSafeInteger(current) || current < quantity || product.inStock === false) {
-          stockIssue = "Insufficient stock for " + (product.name || productId);
-          break;
-        }
-        const remaining = current - quantity;
-        productUpdates.push({ path: "products/" + productId, data: { stockQuantity: remaining, stock: remaining, inStock: remaining > 0, updatedAt: new Date() } });
-      }
-      const orderPatch = stockIssue
-        ? { stockProcessingAttempted: true, stockIssue, stockDeducted: false }
-        : { stockProcessingAttempted: true, stockDeducted: true, stockDeductedAt: new Date() };
-      const updates = [...productUpdates, { path: "orders/" + order.id, data: orderPatch }];
-      if (order.userId) updates.push({ path: "users/" + order.userId + "/orders/" + order.id, data: orderPatch });
-      await commitDocumentUpdates(updates);
-      Object.assign(order, orderPatch);
-      if (stockIssue) msg("Order " + (order.orderId || order.id) + ": " + stockIssue, true);
+      const refs = [...totals.keys()].map(id => doc(realtimeDb, "products", id));
+      const orderRef = doc(realtimeDb, "orders", order.id);
+      const mirrorRef = order.userId ? doc(realtimeDb, "users", order.userId, "orders", order.id) : null;
+      const result = await runTransaction(realtimeDb, async transaction => {
+        const latestOrder = await transaction.get(orderRef);
+        if (!latestOrder.exists() || latestOrder.data().stockDeducted === true ||
+            latestOrder.data().stockProcessingAttempted === true) return { skipped: true };
+        const snapshots = [];
+        for (const ref of refs) snapshots.push(await transaction.get(ref));
+        let stockIssue = "";
+        snapshots.forEach((snapshot, index) => {
+          const quantity = totals.get([...totals.keys()][index]);
+          if (!snapshot.exists()) stockIssue = "Product missing: " + [...totals.keys()][index];
+          else {
+            const product = snapshot.data();
+            const current = Number(product.stockQuantity ?? product.stock ?? 0);
+            if (!Number.isSafeInteger(current) || current < quantity || product.inStock === false) {
+              stockIssue = "Insufficient stock for " + (product.name || [...totals.keys()][index]);
+            }
+          }
+        });
+        const patch = stockIssue
+          ? { stockProcessingAttempted: true, stockIssue, stockDeducted: false }
+          : { stockProcessingAttempted: true, stockDeducted: true, stockDeductedAt: new Date() };
+        if (!stockIssue) snapshots.forEach((snapshot, index) => {
+          const product = snapshot.data();
+          const quantity = totals.get([...totals.keys()][index]);
+          const remaining = Number(product.stockQuantity ?? product.stock ?? 0) - quantity;
+          transaction.update(refs[index], { stockQuantity: remaining, stock: remaining, inStock: remaining > 0, updatedAt: new Date() });
+        });
+        transaction.update(orderRef, patch);
+        if (mirrorRef) transaction.set(mirrorRef, patch, { merge: true });
+        return { patch, stockIssue };
+      });
+      if (result.skipped) continue;
+      Object.assign(order, result.patch);
+      if (result.stockIssue) msg("Order " + (order.orderId || order.id) + ": " + result.stockIssue, true);
       else msg("Stock updated for order " + (order.orderId || order.id) + ".");
       render();
     } catch (error) {
