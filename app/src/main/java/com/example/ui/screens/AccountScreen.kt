@@ -566,27 +566,52 @@ fun AccountScreen(
             }
         }
         "Notifications" -> {
-            FeatureModalBottomSheet(title = if (isBangla) "নোটিফিকেশন ও অ্যালার্ট" else "Notifications", onDismiss = { activeDialog = null }) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        if (orderHistory.isEmpty() && repairOrders.isEmpty()) {
-                                            Text(if (isBangla) "এখনো কোনো অর্ডার বা রিপেয়ার নোটিফিকেশন নেই।" else "No order or repair notifications yet.")
-                                        }
-                                        orderHistory.forEach { order ->
-                                            Text(
-                                                "📦 #" + order["orderId"].toString() + " • " +
-                                                    (if (isBangla) "অর্ডার: " else "Order: ") + order["status"].toString() + " • " +
-                                                    (if (isBangla) "পেমেন্ট: " else "Payment: ") + (order["paymentStatus"] ?: "—").toString(),
-                                                fontSize = 13.sp
-                                            )
-                                        }
-                                        repairOrders.forEach { repair ->
-                                            Text(
-                                                "🔧 #" + repair.orderId + " • " +
-                                                    (if (isBangla) "রিপেয়ার: " else "Repair: ") + repair.status,
-                                                fontSize = 13.sp
-                                            )
-                                        }
+            FeatureModalBottomSheet(title = if (isBangla) "নোটিফিকেশন ও অ্যালার্ট" else "Notifications & Alerts", onDismiss = { activeDialog = null }) {
+                val hasShopNotice = appSettings.notice.enabled && appSettings.notice.text.isNotBlank()
+                if (orderHistory.isEmpty() && repairOrders.isEmpty() && !hasShopNotice) {
+                    FeatureEmptyState(Icons.Outlined.NotificationsNone, if (isBangla) "নতুন নোটিফিকেশন নেই" else "All caught up", if (isBangla) "অর্ডার, রিপেয়ার ও অফারের আপডেট এখানে দেখানো হবে।" else "Order, repair and shop offer updates will appear here.")
+                } else {
+                    Column(Modifier.fillMaxWidth().heightIn(max = 600.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (hasShopNotice) {
+                            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+                                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Top) {
+                                    Icon(Icons.Outlined.Campaign, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text(if (isBangla) "দোকানের লাইভ অফার" else "Live shop offer", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                                        Text(appSettings.notice.text, color = MaterialTheme.colorScheme.onTertiaryContainer)
                                     }
+                                }
+                            }
+                        }
+                        orderHistory.forEach { order ->
+                            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.Top) {
+                                    Icon(Icons.Outlined.Inventory2, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text((if (isBangla) "অর্ডার #" else "Order #") + order["orderId"].toString(), fontWeight = FontWeight.SemiBold)
+                                        Text((if (isBangla) "স্ট্যাটাস: " else "Status: ") + order["status"].toString())
+                                        Text((if (isBangla) "পেমেন্ট: " else "Payment: ") + (order["paymentStatus"] ?: "—").toString(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                        repairOrders.forEach { repair ->
+                            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.Top) {
+                                    Icon(Icons.Outlined.BuildCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text((if (isBangla) "রিপেয়ার #" else "Repair #") + repair.orderId, fontWeight = FontWeight.SemiBold)
+                                        Text((if (isBangla) "স্ট্যাটাস: " else "Status: ") + repair.status)
+                                        if (repair.technicianNote.isNotBlank()) Text(repair.technicianNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         "Security" -> {
