@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101827"><meta name="description" content="Mobile Support Centre (S.D Arfa Center, Shop #39, Pekua, Cox's Bazar) — Buy 100% original mobile accessories and book expert smartphone repair services online.">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="MSC Store">
-<link rel="manifest" href="./manifest.json"><link rel="apple-touch-icon" href="./store-icon.svg">
+<link rel="manifest" href="./manifest.json"><link rel="icon" type="image/png" sizes="192x192" href="./logo.png"><link rel="apple-touch-icon" type="image/png" sizes="192x192" href="./logo.png">
 <title>Mobile Support Centre — Mobile Repair &amp; Accessories Store in Pekua, Cox's Bazar</title>
 <meta name="keywords" content="Mobile Support Centre, Mobile Support Centre Pekua, Mobile Repair Pekua, Mobile Accessories Cox's Bazar, মোবাইল সাপোর্ট সেন্টার পেকুয়া">
 <meta name="robots" content="index,follow,max-image-preview:large">
@@ -155,7 +155,7 @@ footer{color:#7b8798;border-color:#e5eaf1}
 <div class="group walletField"><label for="senderPhone">যে নম্বর থেকে টাকা পাঠিয়েছেন *</label><input class="field" id="senderPhone" inputmode="numeric" maxlength="11" placeholder="01XXXXXXXXX"></div>
 <div class="group walletField"><label for="transactionId">Transaction ID *</label><input class="field" id="transactionId" maxlength="15" autocomplete="off"></div>
 <div class="group full"><div id="paymentHint" class="muted"></div></div></div><div class="status" id="checkoutStatus" role="status" aria-live="polite"></div><button class="btn primary" id="placeOrder" type="submit" style="width:100%">অর্ডার নিশ্চিত করুন</button></form></section></div>
-<div class="modal" id="orderReceiptModal" role="dialog" aria-modal="true" aria-labelledby="receiptTitle"><section class="sheet receipt-sheet"><div class="sheethead"><span></span><button class="btn" data-close="orderReceiptModal">বন্ধ</button></div><div class="receipt-check" aria-hidden="true">✓</div><h2 id="receiptTitle">অর্ডার সফল হয়েছে!</h2><p>আপনার অর্ডারটি সফলভাবে জমা হয়েছে।</p><div id="receiptContent"></div><div class="receipt-actions"><button class="btn primary" id="copyReceiptId" type="button">Order ID কপি করুন</button><button class="btn" id="shareReceiptWhatsApp" type="button">WhatsApp-এ রিসিট পাঠান</button></div></section></div>
+<div class="modal" id="orderReceiptModal" role="dialog" aria-modal="true" aria-labelledby="receiptTitle"><section class="sheet receipt-sheet"><div class="sheethead"><span></span><button class="btn" data-close="orderReceiptModal">বন্ধ</button></div><div class="receipt-check" aria-hidden="true">✓</div><h2 id="receiptTitle">অর্ডার সফল হয়েছে!</h2><p>আপনার অর্ডারটি সফলভাবে জমা হয়েছে।</p><div id="receiptContent"></div><div class="receipt-actions"><button class="btn primary" id="copyReceiptId" type="button">Order ID কপি করুন</button><a class="btn" id="shareReceiptWhatsApp" href="https://api.whatsapp.com/send?phone=8801789106501&text=" target="_blank" rel="noopener noreferrer">WhatsApp-এ রিসিট পাঠান</a></div></section></div>
 <div class="modal" id="myOrdersModal" role="dialog" aria-modal="true" aria-labelledby="myOrdersTitle"><section class="sheet"><div class="sheethead"><h2 id="myOrdersTitle">আমার অর্ডারসমূহ (My Orders)</h2><button class="btn" data-close="myOrdersModal">বন্ধ</button></div><p class="muted">এই ব্রাউজারের অ্যাকাউন্টে করা অর্ডারগুলো এখানে দেখুন। Order ID বা ফোন নম্বর দিয়ে ফিল্টার করতে পারেন।</p><form id="myOrdersForm" class="orders-search"><input class="field" id="myOrdersQuery" type="search" placeholder="Order ID অথবা ফোন নম্বর (ঐচ্ছিক)"><button class="btn primary" type="submit">খুঁজুন</button></form><div id="myOrdersResult" class="tracker-result" aria-live="polite">অর্ডার লোড হচ্ছে…</div></section></div>
 <div class="modal" id="repairModal" role="dialog" aria-modal="true" aria-labelledby="repairTitle"><section class="sheet"><div class="sheethead"><h2 id="repairTitle">মোবাইল রিপেয়ার বুকিং</h2><button class="btn" data-close="repairModal">বন্ধ</button></div><form id="repairForm"><div class="formgrid">
 <div class="group"><label for="repairName">আপনার নাম *</label><input class="field" id="repairName" required minlength="3"></div><div class="group"><label for="repairPhone">মোবাইল নম্বর *</label><input class="field" id="repairPhone" required inputmode="numeric" pattern="01[3-9][0-9]{8}" maxlength="11"></div>
@@ -229,7 +229,7 @@ function getReceiptWhatsAppNumber(){
  if(/^01[3-9]\\d{8}$/.test(digits))digits="88"+digits;
  return /^8801[3-9]\\d{8}$/.test(digits)?digits:"8801789106501";
 }
-$("shareReceiptWhatsApp").onclick=()=>window.open("https://wa.me/"+getReceiptWhatsAppNumber()+"?text="+encodeURIComponent(lastReceiptText),"_blank","noopener,noreferrer");
+$("shareReceiptWhatsApp").addEventListener("click",function(){this.href="https://api.whatsapp.com/send?phone="+getReceiptWhatsAppNumber()+"&text="+encodeURIComponent(lastReceiptText)});
 
 let myOrdersUnsub=null,myOrdersCache=[];
 function orderDate(value){
