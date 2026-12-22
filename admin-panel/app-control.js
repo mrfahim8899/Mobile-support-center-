@@ -57,6 +57,16 @@ export function initAppControl(auth, config, databaseId) {
   let settings = clone(DEFAULTS);
   let exists = false;
   let busy = false;
+  let pendingToastType = "success";
+
+  // Capture action intent before delegated handlers persist the change.
+  root.addEventListener("click", (event) => {
+    const target = event.target.closest("button");
+    if (!target) return;
+    if (target.matches("[data-banner-delete],[data-category-delete],[data-brand-delete],[data-coupon-delete]")) pendingToastType = "danger";
+    else if (target.matches("[data-banner-edit],[data-banner-toggle],[data-category-save],[data-category-toggle],[data-brand-save],[data-brand-toggle],[data-coupon-edit],[data-coupon-toggle]")) pendingToastType = "update";
+    else pendingToastType = "success";
+  }, true);
 
   function status(message, error = false) {
     const el = $("appControlStatus");
@@ -64,8 +74,8 @@ export function initAppControl(auth, config, databaseId) {
     const text = String(message || "");
     if (error) window.showAdminToast?.(text, "danger");
     else if (/সংরক্ষিত|save হয়নি|যোগ হয়েছে|পরিবর্তন হয়েছে|মুছে|saved|deleted|updated/i.test(text)) {
-      const type = /মুছে|deleted|delete/i.test(text) ? "danger" : /পরিবর্তন|updated/i.test(text) ? "update" : "success";
-      window.showAdminToast?.(text, type);
+      window.showAdminToast?.(text, pendingToastType);
+      pendingToastType = "success";
     }
   }
   async function request(path, options = {}) {
