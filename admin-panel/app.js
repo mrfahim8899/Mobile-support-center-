@@ -71,9 +71,17 @@ async function uploadProductImage(file, onFallback) {
 
 function msg(message, error = false) {
   const element = $("globalStatus");
-  if (!element) return;
-  element.textContent = message || "";
-  element.style.color = error ? "#ff8585" : "";
+  if (element) {
+    element.textContent = message || "";
+    element.style.color = error ? "#ff8585" : "";
+  }
+  const text = String(message || "");
+  if (error) {
+    window.showAdminToast?.(text, "danger");
+  } else if (/saved|deleted|updated|verified|rejected|সেভ|সংরক্ষিত|মুছে|আপডেট|যাচাই|যোগ করা হয়েছে/i.test(text)) {
+    const type = /deleted|delete|মুছে/i.test(text) ? "danger" : /updated|verified|rejected|আপডেট|যাচাই/i.test(text) ? "update" : "success";
+    window.showAdminToast?.(text, type);
+  }
 }
 
 const state = {
