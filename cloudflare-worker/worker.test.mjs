@@ -51,39 +51,6 @@ test("continues to reject unapproved browser Origins", async () => {
 });
 
 
-function groundedGeminiResponse(product) {
-  return {
-    id: "test-interaction",
-    status: "completed",
-    steps: [
-      {
-        type: "google_search_call",
-        arguments: { queries: ["Samsung AB463651BU battery capacity Bangladesh price"] }
-      },
-      {
-        type: "google_search_result",
-        result: [{
-          title: "Verified product source",
-          url: "https://example.com/source",
-          search_suggestions: "<div>Google Search suggestions</div>"
-        }]
-      },
-      {
-        type: "model_output",
-        content: [{
-          type: "text",
-          text: JSON.stringify(product),
-          annotations: [{
-            type: "url_citation",
-            title: "Verified product source",
-            url: "https://example.com/source"
-          }]
-        }]
-      }
-    ]
-  };
-}
-
 function mockResearchResponse(product, capture = () => {}) {
   return async (url, options = {}) => {
     if (String(url).includes("api.exa.ai/search")) {
@@ -98,7 +65,7 @@ function mockResearchResponse(product, capture = () => {}) {
   };
 }
 
-test("single-product AI requests Google Search grounding and rejects ungrounded placeholders", async () => {
+test("single-product AI uses Exa live sources and Groq Free AI", async () => {
   const product = {
     name: "Samsung AB463651BU Battery",
     brand: "Samsung",
@@ -143,7 +110,7 @@ test("single-product AI requests Google Search grounding and rejects ungrounded 
   }
 });
 
-test("bulk product AI requests Google Search grounding and refuses zero-price or placeholder results", async () => {
+test("bulk product AI uses Exa live sources and Groq Free AI", async () => {
   const item = {
     name: "Samsung AB463651BU Battery",
     brand: "Samsung",
@@ -268,7 +235,7 @@ test("bulk product AI rejects a product without a verified positive Bangladesh p
 });
 
 
-test("single-product AI rejects Gemini output without Google Search grounding metadata", async () => {
+test("single-product AI rejects results without Exa live search sources", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({ results: [] }), { status: 200 });
   try {
