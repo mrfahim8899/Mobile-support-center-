@@ -1074,6 +1074,134 @@ async function autoFillProductFromAI() {
   }
 }
 
+
+let bulkProductDrafts = [];
+function bulkStatus(message, error = false) {
+  const node = $("bulkImportStatus");
+  if (node) { node.textContent = message; node.style.color = error ? "#ff8585" : ""; }
+}
+function bulkWorkerEndpoint(route) {
+  const base = typeof window.getMscTelegramWorkerUrl === "function" ? window.getMscTelegramWorkerUrl() : "";
+  if (!base) throw new Error("App Control → Telegram Order & Repair Alerts থেকে Cloudflare Worker URL সেট করুন।");
+  const parsed = new URL(base);
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error("Cloudflare Worker URL সঠিক HTTPS URL নয়।");
+  return parsed.origin + parsed.pathname.replace(/\/+$/, "") + "/" + route;
+}
+function renderBulkPreview() {
+  const wrap = $("bulkPreviewWrap"), host = $("bulkPreviewCards");
+  if (!wrap || !host) return;
+  wrap.classList.toggle("hidden", !bulkProductDrafts.length);
+  host.innerHTML = bulkProductDrafts.map((p, i) => `<article class="bulk-preview-card" data-bulk-card="${i}">
+    <h4>${i + 1}. ${esc(p.name || p.model || "Product")}</h4>
+    ${p.imageUrl ? `<img class="bulk-preview-image" src="${esc(p.imageUrl)}" alt="Product image">` : '<div class="bulk-preview-image" style="display:grid;place-items:center;color:var(--muted)">ছবি পাওয়া যায়নি — পরে যোগ করুন</div>'}
+    <label>Product Name</label><input data-bulk-field="name" value="${esc(p.name)}">
+    <div class="bulk-two"><div><label>Brand</label><input data-bulk-field="brand" value="${esc(p.brand)}"></div><div><label>Model / SKU</label><input data-bulk-field="model" value="${esc(p.model)}"></div></div>
+    <div class="bulk-two"><div><label>Price (৳)</label><input data-bulk-field="price" type="number" min="0" step=".01" value="${esc(p.price)}"></div><div><label>Stock</label><input data-bulk-field="stock" type="number" min="0" step="1" value="${esc(p.stock)}"></div></div>
+    <div class="bulk-two"><div><label>Warranty</label><input data-bulk-field="warranty" value="${esc(p.warranty)}"></div><div><label>Category</label><input data-bulk-field="category" value="${esc(p.category)}"></div></div>
+    <div class="bulk-two"><div><label>Type</label><input data-bulk-field="type" value="${esc(p.type)}"></div><div><label>Colors (comma separated)</label><input data-bulk-field="colors" value="${esc((p.colors || []).join(", "))}"></div></div>
+    <label>Description (English)</label><textarea data-bulk-field="description">${esc(p.description)}</textarea>
+    <label>Specifications (one key=value per line)</label><textarea data-bulk-field="specifications">${esc(Object.entries(p.specifications || {}).map(([k,v]) => k+"="+v).join("\n"))}</textarea>
+    <button type="button" data-bulk-remove="${i}" class="danger">এই আইটেম বাদ দিন</button>
+  </article>`).join("");
+}
+$("bulkPreviewCards").addEventListener("input", event => {
+  const card = event.target.closest("[data-bulk-card]");
+  const field = event.target.dataset.bulkField;
+  if (!card || !field) return;
+  const p = bulkProductDrafts[Number(card.dataset.bulkCard)];
+  if (!p) return;
+  if (field === "specifications") p.specifications = specs(event.target.value);
+  else if (field === "colors") p.colors = event.target.value.split(",").map(v=>v.trim()).filter(Boolean);
+  else if (["price","stock"].includes(field)) p[field] = event.target.value;
+  else p[field] = event.target.value;
+  if (field === "name") card.querySelector("h4").textContent = (Number(card.dataset.bulkCard)+1)+". "+event.target.value;
+});
+$("bulkPreviewCards").addEventListener("click", event => {
+  const button = event.target.closest("[data-bulk-remove]");
+  if (!button) return;
+  bulkProductDrafts.splice(Number(button.dataset.bulkRemove),1);
+  renderBulkPreview();
+});
+async function fetchBulkImage(name) {
+  try {
+    const url = new URL(bulkWorkerEndpoint("ai-product-image"));
+    url.searchParams.set("name", name);
+    url.searchParams.set("angle", "front three-quarter hero angle");
+    const response = await fetch(url.href);
+    if (!response.ok || !(response.headers.get("Content-Type") || "").startsWith("image/")) return "";
+    const bitmap = await createImageBitmap(await response.blob());
+    const scale = Math.min(1, 900 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);
+    bitmap.close();
+    return canvas.toDataURL("image/jpeg",0.76);
+  } catch { return ""; }
+}
+async function generateBulkProducts() {
+  const text = $("bulkProductText").value.trim();
+  const priceRaw = $("bulkDefaultPrice").value.trim();
+  const stockRaw = $("bulkDefaultStock").value.trim();
+  const prefix = $("bulkCategoryPrefix").value.trim();
+  if (text.length < 3) { bulkStatus("আগে প্রোডাক্ট/মডেলের লিস্ট পেস্ট করুন।", true); return; }
+  if (priceRaw && (!Number.isFinite(Number(priceRaw)) || Number(priceRaw) <= 0)) { bulkStatus("Default Price সঠিক হতে হবে।", true); return; }
+  if (stockRaw && (!Number.isSafeInteger(Number(stockRaw)) || Number(stockRaw) < 0)) { bulkStatus("Default Stock পূর্ণসংখ্যা ০ বা তার বেশি হতে হবে।", true); return; }
+  const button = $("bulkGenerateBtn");
+  button.disabled = true; button.textContent = "✨ AI তালিকা তৈরি করছে…";
+  try {
+    const response = await fetch(bulkWorkerEndpoint("ai-bulk-products"), {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,categoryPrefix:prefix,defaultPrice:priceRaw ? Number(priceRaw) : 0,defaultStock:stockRaw ? Number(stockRaw) : 0})});
+    const result = await response.json().catch(()=>({}));
+    if (!response.ok || result?.ok !== true || !Array.isArray(result.products) || !result.products.length) throw new Error(result?.error || "AI কোনো প্রোডাক্ট তৈরি করতে পারেনি।");
+    bulkProductDrafts = result.products.slice(0,25).map(p=>({...p,price:priceRaw ? Number(priceRaw) : Number(p.suggestedPriceBDT)||0,stock:stockRaw ? Number(stockRaw) : 0,imageUrl:""}));
+    renderBulkPreview();
+    bulkStatus(bulkProductDrafts.length+"টি প্রোডাক্ট তৈরি হয়েছে। ছবি খোঁজা হচ্ছে…");
+    for (let i=0;i<bulkProductDrafts.length;i++) {
+      const imageUrl = await fetchBulkImage(bulkProductDrafts[i].name || bulkProductDrafts[i].model);
+      if (imageUrl) bulkProductDrafts[i].imageUrl = imageUrl;
+      renderBulkPreview();
+      bulkStatus((i+1)+"/"+bulkProductDrafts.length+"টি প্রোডাক্টের ছবি পরীক্ষা করা হয়েছে।");
+    }
+    bulkStatus("প্রিভিউ প্রস্তুত: "+bulkProductDrafts.length+"টি। প্রতিটি তথ্য যাচাই করে সেভ করুন।");
+  } catch (error) { bulkStatus(error.message || "AI Bulk Import ব্যর্থ হয়েছে।", true); }
+  finally { button.disabled = false; button.textContent = "✨ AI দিয়ে সবগুলো ফর্ম তৈরি করুন"; }
+}
+async function saveBulkProducts() {
+  if (!bulkProductDrafts.length) { $("bulkSaveStatus").textContent = "সেভ করার মতো প্রোডাক্ট নেই।"; return; }
+  const button = $("bulkSaveAllBtn");
+  button.disabled = true;
+  try {
+    const drafts = bulkProductDrafts.map((p,i)=> {
+      const price = Number(p.price), stock = Number(p.stock);
+      if (!String(p.name||"").trim()) throw new Error("প্রোডাক্ট "+(i+1)+"-এর নাম নেই।");
+      if (!String(p.category||"").trim()) throw new Error("প্রোডাক্ট "+(i+1)+"-এর ক্যাটাগরি নেই।");
+      if (!Number.isFinite(price) || price <= 0) throw new Error("প্রোডাক্ট "+(i+1)+"-এর দাম ০-এর বেশি দিন।");
+      if (!Number.isSafeInteger(stock) || stock < 0) throw new Error("প্রোডাক্ট "+(i+1)+"-এর Stock পূর্ণসংখ্যা হতে হবে।");
+      return p;
+    });
+    const startId = Math.max(0,...state.products.map(p=>Number(p.id)||0))+1;
+    const entries = drafts.map((p,i)=> {
+      const id = startId+i;
+      const images = p.imageUrl ? [p.imageUrl] : [];
+      return {path:"products/"+id,data:{id,name:String(p.name).trim(),brand:String(p.brand||"").trim(),modelSku:String(p.model||"").trim(),warranty:String(p.warranty||"Warranty details to be confirmed").trim(),specifications:p.specifications&&typeof p.specifications==="object"?p.specifications:{},description:String(p.description||"").trim(),price:Number(p.price),stockQuantity:Number(p.stock),stock:Number(p.stock),inStock:Number(p.stock)>0,category:String(p.category).trim(),badge:String(p.badge||"").trim(),type:String(p.type||"").trim(),colors:Array.isArray(p.colors)?p.colors:[],imageUrl:images[0]||"",images,createdAt:new Date(),updatedAt:new Date()},createOnly:true};
+    });
+    for (let offset=0;offset<entries.length;offset+=400) {
+      $("bulkSaveStatus").textContent = "Firestore-এ "+Math.min(offset+400,entries.length)+"/"+entries.length+"টি সেভ হচ্ছে…";
+      await commitDocumentUpdates(entries.slice(offset,offset+400));
+    }
+    bulkProductDrafts = [];
+    $("bulkPreviewCards").innerHTML = "";
+    $("bulkPreviewWrap").classList.add("hidden");
+    $("smartBulkImportModal").classList.add("hidden");
+    $("smartBulkImportModal").setAttribute("aria-hidden","true");
+    window.showAdminToast?.(entries.length+"টি প্রোডাক্ট সফলভাবে Firestore-এ সেভ হয়েছে।","success");
+    $("bulkSaveStatus").textContent = "";
+  } catch (error) {
+    $("bulkSaveStatus").textContent = error.message || "Bulk save ব্যর্থ হয়েছে।";
+    window.showAdminToast?.($("bulkSaveStatus").textContent,"danger");
+  } finally { button.disabled = false; }
+}
+
 function specs(text) {
   const result = {};
   text.split("\n").forEach((line) => {
@@ -1454,6 +1582,19 @@ $("aiProductImageGrid").addEventListener("click", event => {
     : [...state.selectedAIImageIds, id];
   renderAIProductImageGallery();
 });
+$("smartBulkImportOpenBtn").onclick = () => {
+  $("smartBulkImportModal").classList.remove("hidden");
+  $("smartBulkImportModal").setAttribute("aria-hidden","false");
+};
+$("smartBulkImportCloseBtn").onclick = () => {
+  $("smartBulkImportModal").classList.add("hidden");
+  $("smartBulkImportModal").setAttribute("aria-hidden","true");
+};
+$("smartBulkImportModal").addEventListener("click", event => {
+  if (event.target === $("smartBulkImportModal")) $("smartBulkImportCloseBtn").click();
+});
+$("bulkGenerateBtn").onclick = generateBulkProducts;
+$("bulkSaveAllBtn").onclick = saveBulkProducts;
 $("newProductBtn").onclick = () => {
   clearForm();
   $("productForm").classList.remove("hidden");
