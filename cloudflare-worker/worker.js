@@ -154,52 +154,102 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "") {
 
 async function requestGroundedGemini(env, prompt, maxOutputTokens, origin) {
   if (!env.GEMINI_API_KEY) return { error: json({ ok: false, error: "AI service is not configured. Add GEMINI_API_KEY as a Worker secret." }, 503, origin) };
-  const requestBody = JSON.stringify({
-    contents: [{ role: "user", parts: [{ text: prompt }] }],
-    tools: [{ googleSearch: {} }],
-    generationConfig: { responseMimeType: "application/json", temperature: 0.15, maxOutputTokens }
-  });
-  const models = ["gemini-2.5-flash", "gemini-2.5-pro"];
+
   let response;
-  for (const model of models) {
-    response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(env.GEMINI_API_KEY), {
+  try {
+    response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: requestBody
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": env.GEMINI_API_KEY
+      },
+      body: JSON.stringify({
+        model: "gemini-3.8-flash",
+        input: prompt,
+        store: false,
+        tools: [{ type: "google_search" }],
+        response_format: { type: "text", mime_type: "application/json" },
+        generation_config: {
+          temperature: 0.15,
+          max_output_tokens: maxOutputTokens
+        }
+      })
     });
-    if (![404, 429, 503].includes(response.status)) break;
+  } catch (error) {
+    return { error: json({ ok: false, error: clean(error?.message, 300) || "Gemini Interactions API network request failed." }, 502, origin) };
   }
+
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const message = clean(result?.error?.message, 300);
-    return { error: json({ ok: false, error: message || "Gemini Google Search request failed." }, 502, origin) };
+    const message = clean(result?.error?.message || result?.message, 300);
+    return { error: json({ ok: false, error: message || "Gemini Interactions API Google Search request failed." }, 502, origin) };
   }
-  const candidate = result?.candidates?.[0];
-  const grounding = candidate?.groundingMetadata || {};
-  const sources = (grounding.groundingChunks || [])
-    .map(chunk => chunk?.web)
-    .filter(web => web?.uri && /^https?:\/\//i.test(web.uri))
-    .map(web => ({ title: clean(web.title || web.domain || web.uri, 180), url: web.uri }))
-    .filter((source, index, all) => all.findIndex(item => item.url === source.url) === index)
-    .slice(0, 12);
-  const searchQueries = Array.isArray(grounding.webSearchQueries) ? grounding.webSearchQueries.map(query => clean(query, 240)).filter(Boolean) : [];
+  if (result?.status === "failed" || result?.status === "in_progress") {
+    const detail = Array.isArray(result?.errors)
+      ? result.errors.map(item => clean(item?.message || item, 180)).filter(Boolean).join("; ")
+      : "";
+    return { error: json({ ok: false, error: detail || "Gemini interaction did not complete successfully." }, 502, origin) };
+  }
+
+  const steps = Array.isArray(result?.steps) ? result.steps : [];
+  const searchCalls = steps.filter(step => step?.type === "google_search_call");
+  const searchResults = steps.filter(step => step?.type === "google_search_result");
+  const outputSteps = steps.filter(step => step?.type === "model_output");
+  const sources = [];
+  const addSource = (title, url) => {
+    if (typeof url !== "string" || !/^https?:\/\//i.test(url)) return;
+    if (!sources.some(source => source.url === url)) {
+      sources.push({ title: clean(title || new URL(url).hostname, 180), url });
+    }
+  };
+
+  for (const step of searchResults) {
+    const rows = Array.isArray(step.result) ? step.result : [];
+    for (const item of rows) addSource(item?.title, item?.url);
+  }
+
+  const output = outputSteps.flatMap(step => Array.isArray(step.content) ? step.content : [])
+    .filter(item => item?.type === "text" && typeof item.text === "string")
+    .map(item => {
+      for (const annotation of Array.isArray(item.annotations) ? item.annotations : []) {
+        if (annotation?.type === "url_citation") addSource(annotation.title, annotation.url);
+      }
+      return item.text;
+    })
+    .join("")
+    .trim();
+
+  const searchQueries = [...new Set(searchCalls.flatMap(step =>
+    Array.isArray(step?.arguments?.queries) ? step.arguments.queries : []
+  ).map(query => clean(query, 240)).filter(Boolean))];
+
+  const searchSuggestions = searchResults.flatMap(step =>
+    (Array.isArray(step.result) ? step.result : [])
+      .map(item => item?.search_suggestions)
+      .filter(value => typeof value === "string" && value.trim())
+  )[0] || "";
+
   if (!sources.length || !searchQueries.length) {
     return { error: json({ ok: false, error: "Gemini did not return Google Search grounding evidence. No unverified product data was accepted." }, 502, origin) };
   }
-  const output = candidate?.content?.parts?.map(part => part.text || "").join("").trim();
   if (!output) return { error: json({ ok: false, error: "Gemini returned an empty grounded product response." }, 502, origin) };
+
+  const fence = String.fromCharCode(96).repeat(3);
+  const normalizedOutput = output
+    .replace(new RegExp("^" + fence + "(?:json)?\\s*", "i"), "")
+    .replace(new RegExp("\\s*" + fence + "$"), "")
+    .trim();
   try {
     return {
-      data: JSON.parse(output),
-      sources,
-      searchQueries,
-      searchSuggestions: clean(grounding.searchEntryPoint?.renderedContent || "", 12000)
+      data: JSON.parse(normalizedOutput),
+      sources: sources.slice(0, 12),
+      searchQueries: searchQueries.slice(0, 20),
+      searchSuggestions: clean(searchSuggestions, 12000)
     };
   } catch {
     return { error: json({ ok: false, error: "Gemini returned invalid JSON for grounded product data." }, 502, origin) };
   }
 }
-
 async function generateProductDetails(env, modelName, origin) {
   const prompt = [
     "You are a live web-research product catalog specialist for a Bangladesh mobile repair and accessories retailer.",
@@ -220,7 +270,7 @@ async function generateProductDetails(env, modelName, origin) {
     "Write a unique 3–4 sentence professional commercial English description based on verified product features, quality and practical benefits. Do not repeat boilerplate or invent claims. All description and specification text must be English only.",
     "Never output 'Not reliably available', 'N/A', 'Not available', 'Unknown' or zero as a substitute for missing technical data or price. Missing evidence means reject the result, not fabricate it. Return JSON only, no markdown or extra commentary.",
     "Product name/model supplied by admin: " + modelName
-  ].join("\\n");
+  ].join("\n");
   try {
     const grounded = await requestGroundedGemini(env, prompt, 2400, origin);
     if (grounded.error) return grounded.error;
@@ -310,8 +360,8 @@ async function generateBulkProductDetails(env, data, origin) {
     "Never output 'Not reliably available', 'N/A', 'Not available', 'Unknown' or zero for missing technical data or price. Reject incomplete data rather than fabricate. Return valid JSON only, no markdown, citations or commentary.",
     "Category / Prefix is only a hint, not an override of auto-detected family: " + categoryPrefix,
     "Admin default price (if positive, admin may override the AI suggestion in the editable preview): " + defaultPrice,
-    "Product list:\\n" + source
-  ].join("\\n");
+    "Product list:\n" + source
+  ].join("\n");
   try {
     const grounded = await requestGroundedGemini(env, prompt, 8500, origin);
     if (grounded.error) return grounded.error;
