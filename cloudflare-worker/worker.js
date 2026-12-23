@@ -168,7 +168,7 @@ async function requestGroundedGemini(env, prompt, maxOutputTokens, origin) {
         input: prompt,
         store: false,
         tools: [{ type: "google_search" }],
-        response_format: [{ type: "text", mime_type: "application/json" }],
+        response_format: { type: "text", mime_type: "application/json" },
         generation_config: {
           temperature: 0.15,
           max_output_tokens: maxOutputTokens
