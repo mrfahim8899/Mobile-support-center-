@@ -1,0 +1,11 @@
+# Cloudflare Worker configuration for Mobile Support Centre.
+# In Cloudflare Workers Builds, set the project root directory to "cloudflare-worker"
+# and the deploy command to "npx wrangler deploy".
+
+name = "msc-telegram-alert"
+main = "./worker.js"
+compatibility_date = "2026-12-24"
+workers_dev = true
+
+[observability]
+enabled = true
