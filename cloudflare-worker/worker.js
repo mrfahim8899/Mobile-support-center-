@@ -64,10 +64,10 @@ function isPlaceholder(value) {
 
 function normalizeCompatibility(raw) {
   const source = raw?.compatibleModels && typeof raw.compatibleModels === "object" ? raw.compatibleModels : {};
-  const keys = ["battery", "display", "parts", "cover", "glass"];
-  return Object.fromEntries(keys.map(key => {
+  const fields = { battery: "compatibleBatteryModels", display: "compatibleDisplayModels", parts: "compatiblePartModels", cover: "compatibleCoverModels", glass: "compatibleGlassModels" };
+  return Object.fromEntries(Object.entries(fields).map(([key, field]) => {
     const values = Array.isArray(source[key]) ? source[key] : [];
-    return ["compatible" + key[0].toUpperCase() + key.slice(1) + "Models", values.slice(0, 80).map(value => clean(value, 100)).filter(Boolean)];
+    return [field, values.slice(0, 80).map(value => clean(value, 100)).filter(Boolean)];
   }));
 }
 
@@ -84,6 +84,7 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "") {
     : {};
   const suggestedPriceBDT = Number(raw?.suggestedPriceBDT);
   const originalPriceBDT = raw?.originalPriceBDT == null ? null : Number(raw.originalPriceBDT);
+  const priceBasis = clean(raw?.priceBasis, 500);
   const colors = Array.isArray(raw?.colors) ? raw.colors.slice(0, 12).map(value => clean(value, 40)).filter(Boolean) : [];
   const family = productFamily({ name, model, category, type });
   const required = PRODUCT_SPEC_FIELDS[family] || PRODUCT_SPEC_FIELDS.other;
@@ -102,6 +103,7 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "") {
     if (isPlaceholder(value)) missing.push("Verified value for " + key);
   }
   if (!Number.isFinite(suggestedPriceBDT) || suggestedPriceBDT <= 0) missing.push("Bangladesh market price (BDT)");
+  if (!priceBasis) missing.push("Bangladesh market price source/basis");
   if (originalPriceBDT !== null && (!Number.isFinite(originalPriceBDT) || originalPriceBDT <= suggestedPriceBDT)) {
     throw new Error("AI product " + (index + 1) + " returned an invalid MRP price.");
   }
@@ -118,7 +120,7 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "") {
     suggestedPriceBDT,
     ...(originalPriceBDT !== null ? { originalPriceBDT } : {}),
     compatibility: normalizeCompatibility(raw),
-    priceBasis: clean(raw?.priceBasis, 500)
+    priceBasis
   };
 }
 
