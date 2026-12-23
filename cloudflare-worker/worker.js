@@ -50,6 +50,7 @@ const PRODUCT_SPEC_FIELDS = {
 
 function productFamily(product) {
   const label = [product?.name, product?.model, product?.category, product?.type].join(" ").toLowerCase();
+  if (/power bank|battery pack|portable charger/.test(label)) return "charger";
   if (/battery|batt(?:ery)?\b|ab\d{4,}/.test(label)) return "battery";
   if (/smartphone|feature phone|button phone|mobile phone|handset/.test(label)) return "phone";
   if (/display|lcd|oled|amoled/.test(label)) return "display";
@@ -110,7 +111,8 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "") {
   if (!model) missing.push("Model / SKU");
   if (!category) missing.push("Category");
   if (!type) missing.push("Type / Sub-category");
-  if (!description || (description.match(/[.!?](?:\s|$)/g) || []).length < 3) missing.push("3–4 sentence English description");
+  const sentenceCount = (description.match(/[.!?](?:\s|$)/g) || []).length;
+  if (!description || sentenceCount < 3 || sentenceCount > 4) missing.push("3–4 sentence English description");
   for (const key of required) {
     const value = specifications[key];
     if (!value || isPlaceholder(value)) {
@@ -495,6 +497,12 @@ async function generateBulkProductDetails(env, data, origin) {
     }
     if (grounded.data.products.length > 25) return json({ ok: false, error: "The AI returned more than 25 products. Split the list and retry." }, 502, origin);
     const products = grounded.data.products.map((raw, index) => normalizeGroundedProduct(raw, index + 1, categoryPrefix));
+    const descriptions = new Set();
+    for (const product of products) {
+      const key = product.description.toLowerCase().replace(/\s+/g, " ").trim();
+      if (descriptions.has(key)) throw new Error("Bulk AI reused an identical description. Retry to generate unique product descriptions.");
+      descriptions.add(key);
+    }
     return json({
       ok: true,
       products,
