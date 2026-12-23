@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs";
 const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
 const app = readFileSync(new URL("./app.js", import.meta.url), "utf8");
 const schema = readFileSync(new URL("../ADMIN_PRODUCT_SCHEMA.md", import.meta.url), "utf8");
+const worker = readFileSync(new URL("../cloudflare-worker/worker.js", import.meta.url), "utf8");
+const appControl = readFileSync(new URL("./app-control.js", import.meta.url), "utf8");
 
 test("Product Form exposes all requested product, price, compatibility and image fields", () => {
   const ids = [
@@ -83,4 +85,34 @@ test("Shared schema documents the added compatibility fields and Android-safe su
   for (const field of ["compatibleBatteryModels", "compatibleDisplayModels", "compatiblePartModels", "compatibleCoverModels", "compatibleGlassModels", "productSubcategory"]) {
     assert.ok(schema.includes("`" + field + "`"), "Schema missing field: " + field);
   }
+});
+
+
+test("Grounded AI uses Gemini 3.8 Flash Interactions API with Google Search evidence", () => {
+  assert.ok(worker.includes("https://generativelanguage.googleapis.com/v1beta/interactions"));
+  assert.ok(worker.includes('model: "gemini-3.8-flash"'));
+  assert.ok(worker.includes('{ type: "google_search" }'));
+  assert.ok(worker.includes("google_search_result"));
+  assert.ok(worker.includes("search_suggestions"));
+  assert.ok(!worker.includes("gemini-2.5-pro"));
+  assert.ok(!worker.includes("gemini-2.5-flash"));
+});
+
+test("Product image selection uses Cloudinary first and compressed Firestore fallback", () => {
+  assert.ok(app.includes("async function uploadProductImage(file, onFallback)"));
+  assert.ok(app.includes("uploadProductImage(state.selectedProductFiles[index]"));
+  assert.ok(app.includes("compressImageToFirestoreDataUrl(file)"));
+});
+
+test("WhatsApp customer status messages use real line breaks", () => {
+  assert.ok(app.includes('return greeting + "\\n\\nআপনার "'));
+  assert.ok(!app.includes('return greeting + "\\\\n\\\\nআপনার "'));
+});
+
+test("App Control supports Rocket merchant checkout and protects empty category clicks", () => {
+  assert.ok(appControl.includes('id="rocketEnabled"'));
+  assert.ok(appControl.includes('id="rocketMerchantNumber"'));
+  assert.ok(appControl.includes("rocketMerchantNumber:"));
+  assert.ok(appControl.includes("if (!action) return;"));
+  assert.ok(appControl.includes("এই Category আগে থেকেই আছে।"));
 });
