@@ -3,7 +3,7 @@ const DEFAULTS = {
   notice: { enabled: false, text: "", color: "#f59e0b" },
   categories: ["Smartphones", "Audio", "Charging", "Cases", "Repair Parts"].map((name) => ({ name, active: true })),
   brands: [],
-  checkout: { bkashEnabled: true, bkashAccountType: "personal", bkashNumber: "01789106501", nagadEnabled: true, nagadNumber: "01847663254", codEnabled: true, pekuaDelivery: 0, outsideDelivery: 0, minimumOrder: 0 },
+  checkout: { bkashEnabled: true, bkashAccountType: "personal", bkashNumber: "01789106501", nagadEnabled: true, nagadNumber: "01847663254", rocketEnabled: false, rocketMerchantNumber: "", codEnabled: true, pekuaDelivery: 0, outsideDelivery: 0, minimumOrder: 0 },
   coupons: [],
   store: { name: "Mobile Support Centre", address: "S.D Arfa Center, Alhaj Kabir Ahmed Chowdhury Bazar, Pekua Pourashava, Pekua, Cox's Bazar, 1st Floor, Shop #39", email: "mobilesupportcenter00@gmail.com", phone: "01789106501", whatsapp: "01789106501", mapsUrl: "https://www.google.com/maps/search/?api=1&query=S.D+Arfa+Center+Alhaj+Kabir+Ahmed+Chowdhury+Bazar+Pekua+Cox%27s+Bazar", openingHours: "সকাল ৯টা – রাত ১০টা" },
   maintenance: { enabled: false, message: "মেইনটেন্যান্স চলছে, কিছুক্ষণ পর চেষ্টা করুন" },
@@ -114,7 +114,7 @@ export function initAppControl(auth, config, databaseId) {
     }
   }
   async function save() {
-    if (busy) return;
+    if (busy) return "Another App Control save is already in progress.";
     busy = true;
     const button = $("saveAppControl");
     if (button) button.disabled = true;
@@ -152,6 +152,7 @@ export function initAppControl(auth, config, databaseId) {
       <section class="glass card"><h3>৫. Payment & Checkout</h3>
         <div class="form-grid"><div><label><input id="bkashEnabled" type="checkbox" style="width:auto"> bKash চালু</label><label>bKash Account Type</label><select id="bkashAccountType"><option value="personal">Personal</option><option value="merchant">Merchant</option></select><label>bKash Number</label><input id="bkashNumber" inputmode="tel"></div>
         <div><label><input id="nagadEnabled" type="checkbox" style="width:auto"> Nagad চালু</label><label>Nagad Number</label><input id="nagadNumber" inputmode="tel"></div>
+        <div><label><input id="rocketEnabled" type="checkbox" style="width:auto"> Rocket চালু</label><label>Rocket Merchant Number</label><input id="rocketMerchantNumber" inputmode="tel" autocomplete="off"></div>
         <div><label><input id="codEnabled" type="checkbox" style="width:auto"> Cash on Delivery চালু</label></div>
         <div><label>পেকুয়ার ভেতরে Delivery Charge (৳)</label><input id="pekuaDelivery" type="number" min="0" step="1"></div>
         <div><label>কক্সবাজার / বাইরের Delivery Charge (৳)</label><input id="outsideDelivery" type="number" min="0" step="1"></div>
@@ -173,7 +174,7 @@ export function initAppControl(auth, config, databaseId) {
     const set = (id, value) => { const el = $(id); if (el) el.value = value ?? ""; };
     const check = (id, value) => { const el = $(id); if (el) el.checked = Boolean(value); };
     check("noticeEnabled", settings.notice.enabled); set("noticeText", settings.notice.text); set("noticeColor", settings.notice.color || "#f59e0b");
-    for (const key of ["bkashEnabled","nagadEnabled","codEnabled","bkashNumber","nagadNumber","pekuaDelivery","outsideDelivery","minimumOrder"]) {
+    for (const key of ["bkashEnabled","nagadEnabled","rocketEnabled","codEnabled","bkashNumber","nagadNumber","rocketMerchantNumber","pekuaDelivery","outsideDelivery","minimumOrder"]) {
       const value = settings.checkout[key]; key.endsWith("Enabled") ? check(key, value) : set(key, value);
     }
     set("bkashAccountType", settings.checkout.bkashAccountType || "personal");
@@ -188,8 +189,11 @@ export function initAppControl(auth, config, databaseId) {
     $("reloadAppControl").onclick = load;
     $("saveAppControl").onclick = async () => {
       settings.notice = { enabled: $("noticeEnabled").checked, text: $("noticeText").value.trim(), color: $("noticeColor").value };
-      settings.checkout = { bkashEnabled: $("bkashEnabled").checked, bkashAccountType: $("bkashAccountType").value, bkashNumber: $("bkashNumber").value.trim(), nagadEnabled: $("nagadEnabled").checked, nagadNumber: $("nagadNumber").value.trim(), codEnabled: $("codEnabled").checked, pekuaDelivery: Number($("pekuaDelivery").value || 0), outsideDelivery: Number($("outsideDelivery").value || 0), minimumOrder: Number($("minimumOrder").value || 0) };
+      settings.checkout = { bkashEnabled: $("bkashEnabled").checked, bkashAccountType: $("bkashAccountType").value, bkashNumber: $("bkashNumber").value.trim(), nagadEnabled: $("nagadEnabled").checked, nagadNumber: $("nagadNumber").value.trim(), rocketEnabled: $("rocketEnabled").checked, rocketMerchantNumber: $("rocketMerchantNumber").value.trim(), codEnabled: $("codEnabled").checked, pekuaDelivery: Number($("pekuaDelivery").value || 0), outsideDelivery: Number($("outsideDelivery").value || 0), minimumOrder: Number($("minimumOrder").value || 0) };
       for (const key of ["pekuaDelivery","outsideDelivery","minimumOrder"]) if (!Number.isFinite(settings.checkout[key]) || settings.checkout[key] < 0) return status("Delivery charge ও minimum order শূন্য বা তার বেশি হতে হবে।", true);
+      if (settings.checkout.bkashEnabled && !settings.checkout.bkashNumber) return status("bKash চালু রাখতে bKash Number দিন।", true);
+      if (settings.checkout.nagadEnabled && !settings.checkout.nagadNumber) return status("Nagad চালু রাখতে Nagad Number দিন।", true);
+      if (settings.checkout.rocketEnabled && !settings.checkout.rocketMerchantNumber) return status("Rocket চালু রাখতে Rocket Merchant Number দিন।", true);
       settings.store = { name: $("storeName").value.trim(), address: $("storeAddress").value.trim(), phone: $("storePhone").value.trim(), whatsapp: $("storeWhatsapp").value.trim(), mapsUrl: $("storeMaps").value.trim(), openingHours: $("storeHours").value.trim() };
       settings.maintenance = { enabled: $("maintenanceEnabled").checked, message: $("maintenanceMessage").value.trim() || DEFAULTS.maintenance.message };
       const versionCode = Number($("appVersionCode").value || 0);
@@ -265,8 +269,8 @@ export function initAppControl(auth, config, databaseId) {
     };
     $("categoryList").onclick = async (event) => {
       const saveButton = event.target.closest("[data-category-save]"); const toggle = event.target.closest("[data-category-toggle]"); const del = event.target.closest("[data-category-delete]");
-      const action = saveButton || toggle || del; const i = Number(action.dataset.categorySave ?? action.dataset.categoryToggle ?? action.dataset.categoryDelete);
-      if (saveButton) { const name = root.querySelector('[data-category-name="' + i + '"]').value.trim(); if (!name) return status("Category name খালি রাখা যাবে না।", true); settings.categories[i].name = name; }
+      const action = saveButton || toggle || del; if (!action) return; const i = Number(action.dataset.categorySave ?? action.dataset.categoryToggle ?? action.dataset.categoryDelete);
+      if (saveButton) { const name = root.querySelector('[data-category-name="' + i + '"]').value.trim(); if (!name) return status("Category name খালি রাখা যাবে না।", true); if (settings.categories.some((item, index) => index !== i && item.name.toLowerCase() === name.toLowerCase())) return status("এই Category আগে থেকেই আছে।", true); settings.categories[i].name = name; }
       if (toggle) settings.categories[i].active = !settings.categories[i].active;
       if (del) settings.categories.splice(i,1);
       if (saveButton || toggle || del) { const error = await save(); render(); if (error) status("Firestore save হয়নি: " + error, true); }
