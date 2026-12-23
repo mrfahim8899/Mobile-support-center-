@@ -1372,8 +1372,8 @@ async function saveProduct(event) {
     if (!name) throw new Error("Product name is required.");
     if (!category) throw new Error("Product category is required.");
     if (!Number.isFinite(price) || price <= 0) throw new Error("Enter a valid product price greater than zero.");
-    if (originalPrice !== undefined && (!Number.isFinite(originalPrice) || originalPrice <= 0)) {
-      throw new Error("Original price must be a valid amount greater than zero.");
+    if (originalPrice !== undefined && (!Number.isFinite(originalPrice) || originalPrice <= price)) {
+      throw new Error("Regular / MRP price must be greater than the current selling price.");
     }
 
     const manualImageUrl = $("pImageUrl").value.trim();
