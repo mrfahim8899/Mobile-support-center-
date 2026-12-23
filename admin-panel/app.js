@@ -201,9 +201,6 @@ const state = {
   imageUrl: "",
   productImages: [],
   selectedProductFiles: [],
-  generatedAIImages: [],
-  selectedAIImageIds: [],
-  enhancedProductPhoto: null,
   lang: localStorage.getItem("msc-lang") || "en",
   theme: localStorage.getItem("msc-theme") || "dark",
 };
@@ -248,12 +245,78 @@ function prefs() {
   $("langBtn").textContent = state.lang === "en" ? "বাংলা" : "English";
 }
 
-function page(name) {
+let currentAdminPage = "dashboard";
+let adminHistoryReady = false;
+
+function page(name, options = {}) {
+  const target = $(name + "Page");
+  if (!target) return;
+  if (adminHistoryReady && !options.fromPopState && name !== currentAdminPage) history.pushState({ mscAdmin: true, page: name, modal: null, root: false }, "", location.href);
+  currentAdminPage = name;
   document.querySelectorAll(".page").forEach((element) => element.classList.add("hidden"));
-  $(name + "Page").classList.remove("hidden");
-  document.querySelectorAll("#nav button, #mobileBottomNav button").forEach((element) => {
-    element.classList.toggle("active", element.dataset.page === name);
-  });
+  target.classList.remove("hidden");
+  document.querySelectorAll("#nav button, #mobileBottomNav button").forEach((element) => element.classList.toggle("active", element.dataset.page === name));
+}
+
+function initializeAdminHistory() {
+  if (adminHistoryReady) return;
+  history.replaceState({ mscAdmin: true, page: "dashboard", modal: null, root: true }, "", location.href);
+  history.pushState({ mscAdmin: true, page: "dashboard", modal: null, root: false, guard: true }, "", location.href);
+  window.addEventListener("popstate", handleAdminPopState);
+  adminHistoryReady = true;
+}
+function pushAdminModalState(modalId) {
+  if (adminHistoryReady && history.state?.modal !== modalId) history.pushState({ mscAdmin: true, page: currentAdminPage, modal: modalId, root: false }, "", location.href);
+}
+function clearAdminModalState(modalId) {
+  if (history.state?.mscAdmin && history.state.modal === modalId) history.replaceState({ ...history.state, modal: null }, "", location.href);
+}
+function openAdminModal(modalId) {
+  const modal = $(modalId);
+  if (!modal || !modal.classList.contains("hidden")) return;
+  pushAdminModalState(modalId);
+  modal.classList.remove("hidden");
+  modal.setAttribute("aria-hidden", "false");
+}
+function closeBulkImporter() {
+  const modal = $("smartBulkImportModal");
+  modal.classList.add("hidden");
+  modal.setAttribute("aria-hidden", "true");
+  clearAdminModalState("smartBulkImportModal");
+}
+function closeRepairDetails() {
+  const modal = $("repairDetailsModal");
+  modal.classList.add("hidden");
+  modal.setAttribute("aria-hidden", "true");
+  modal.dataset.repairPath = "";
+  clearAdminModalState("repairDetailsModal");
+}
+function closeVisibleAdminModal() {
+  const modalId = ["imagePreviewModal", "orderDetailsModal", "repairDetailsModal", "smartBulkImportModal"].find(id => $(id) && !$(id).classList.contains("hidden"));
+  if (!modalId) return false;
+  if (modalId === "imagePreviewModal") closeImagePreview();
+  else if (modalId === "orderDetailsModal") closeOrderDetails();
+  else if (modalId === "repairDetailsModal") closeRepairDetails();
+  else closeBulkImporter();
+  return true;
+}
+function handleAdminPopState(event) {
+  if (closeVisibleAdminModal()) {
+    if (event.state?.mscAdmin && event.state.page) page(event.state.page, { fromPopState: true });
+    return;
+  }
+  if (event.state?.mscAdmin && event.state.root) {
+    if (!window.confirm("Admin Panel থেকে বের হতে চান?")) history.pushState({ mscAdmin: true, page: "dashboard", modal: null, root: false, guard: true }, "", location.href);
+    else { window.removeEventListener("popstate", handleAdminPopState); history.back(); }
+    return;
+  }
+  if (currentAdminPage !== "dashboard") {
+    page("dashboard", { fromPopState: true });
+    history.replaceState({ mscAdmin: true, page: "dashboard", modal: null, root: false, guard: true }, "", location.href);
+    return;
+  }
+  if (!window.confirm("Admin Panel থেকে বের হতে চান?")) history.pushState({ mscAdmin: true, page: "dashboard", modal: null, root: false, guard: true }, "", location.href);
+  else { window.removeEventListener("popstate", handleAdminPopState); history.back(); }
 }
 
 function decodeValue(value) {
@@ -677,6 +740,7 @@ function showOrderDetails(orderId) {
     statuses.map((status) => '<button type="button" data-modal-order-status="' + status + '"' +
       (status === (order.status || "Pending") ? ' class="primary" disabled' : '') + '>' + status + '</button>').join("") +
     '</div>';
+  pushAdminModalState("orderDetailsModal");
   modal.classList.remove("hidden");
   modal.setAttribute("aria-hidden", "false");
 }
@@ -706,6 +770,7 @@ function showRepairDetails(path) {
     (photos.length ? '<h3>Repair photos</h3><div class="product-image-previews">' + photos.map((url,index) => '<button type="button" class="image-preview-trigger" data-image-preview="' + esc(url) + '" aria-label="Repair photo ' + (index + 1) + ' বড় করে দেখুন"><img class="preview" src="' + esc(url) + '" alt="Repair photo ' + (index + 1) + '"></button>').join("") + '</div>' : "");
   const modal=$("repairDetailsModal");
   modal.dataset.repairPath=path;
+  pushAdminModalState("repairDetailsModal");
   modal.classList.remove("hidden");
   modal.setAttribute("aria-hidden","false");
 }
@@ -715,6 +780,7 @@ function closeOrderDetails() {
   modal.classList.add("hidden");
   modal.setAttribute("aria-hidden", "true");
   modal.dataset.orderId = "";
+  clearAdminModalState("orderDetailsModal");
 }
 
 async function updateOrderStatusFromModal(status) {
@@ -995,123 +1061,14 @@ function renderProductImagePreviews() {
   $("imageHint").textContent = items.length + "/4 images selected";
 }
 
-function clearGeneratedAIImages(hideGallery = false) {
-  state.generatedAIImages.forEach(item => { if (item.previewUrl) URL.revokeObjectURL(item.previewUrl); });
-  state.generatedAIImages = []; state.selectedAIImageIds = [];
-  if (hideGallery) $("aiProductImageGallery")?.classList.add("hidden");
-  if ($("aiProductImageGrid")) $("aiProductImageGrid").innerHTML = "";
-  if ($("aiProductImageCount")) $("aiProductImageCount").textContent = "0/4";
-  if ($("aiProductImageAddBtn")) $("aiProductImageAddBtn").disabled = true;
-  if ($("aiProductImageStatus")) $("aiProductImageStatus").textContent = "";
-}
-function renderAIProductImageGallery() {
-  $("aiProductImageGrid").innerHTML = state.generatedAIImages.map(item => {
-    const selected = state.selectedAIImageIds.includes(item.id);
-    return '<div class="ai-image-card"><button type="button" class="ai-image-option" data-ai-image-id="' + item.id + '" aria-pressed="' + selected + '"><img src="' + esc(item.previewUrl) + '" alt="Studio product photo, ' + esc(item.angle) + '"><span class="ai-image-check">' + (selected ? "✓" : "+") + '</span></button><small class="ai-image-provider">' + esc(item.provider || "AI provider") + '</small><button type="button" class="ai-image-retry" data-ai-retry-image-id="' + item.id + '">🔄 Retry (আবার তৈরি করুন)</button></div>';
-  }).join("");
-  $("aiProductImageCount").textContent = state.selectedAIImageIds.length + "/4 selected";
-  $("aiProductImageAddBtn").disabled = !state.selectedAIImageIds.length;
-}
-async function requestAIProductImage(base, name, angle, id) {
-  const endpoint = base.origin + base.pathname.replace(/\/+$/,"") + "/ai-product-image?name=" + encodeURIComponent(name) + "&angle=" + encodeURIComponent(angle);
-  const response = await fetch(endpoint);
-  if (!response.ok) { const detail = await response.text().catch(() => ""); throw Error("ছবি " + id + " তৈরি হয়নি (HTTP " + response.status + "): " + detail.slice(0,120)); }
-  const blob = await response.blob();
-  if (!blob.type.startsWith("image/") || !blob.size) throw Error("বৈধ ছবি পাওয়া যায়নি।");
-  return { file: new File([blob], "ai-product-" + id + "." + (blob.type.split("/")[1] || "png"), { type: blob.type }), previewUrl: URL.createObjectURL(blob), provider: response.headers.get("X-AI-Provider") || "AI / public image search fallback" };
-}
-async function retryAIProductImage(id) {
-  const item = state.generatedAIImages.find(image => image.id === id);
-  if (!item) return;
-  const getUrl = window.getMscTelegramWorkerUrl, baseUrl = typeof getUrl === "function" ? getUrl() : "";
-  let base;
-  try { base = new URL(baseUrl); } catch { msg("Worker URL সঠিক নয়।", true); return; }
-  const retryButton = document.querySelector('[data-ai-retry-image-id="' + id + '"]');
-  const status = $("aiProductImageStatus");
-  if (retryButton) { retryButton.disabled = true; retryButton.textContent = "তৈরি হচ্ছে…"; }
-  status.textContent = "ছবি " + id + " আবার তৈরি হচ্ছে…";
-  try {
-    const next = await requestAIProductImage(base, $("pName").value.trim(), item.angle, id);
-    if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
-    Object.assign(item, next);
-    renderAIProductImageGallery();
-    status.textContent = "ছবি " + id + " নতুন করে তৈরি হয়েছে — " + item.provider;
-  } catch (error) { status.textContent = error.message || "Retry ব্যর্থ হয়েছে।"; status.classList.add("ai-gallery-error"); if (retryButton) { retryButton.disabled = false; retryButton.textContent = "🔄 Retry (আবার তৈরি করুন)"; } }
-}
-async function generateAIProductImages() {
-  const name = $("pName").value.trim();
-  if (!name) { msg("ছবি তৈরি করতে আগে Product Name লিখুন।", true); $("pName").focus(); return; }
-  const getUrl = window.getMscTelegramWorkerUrl, baseUrl = typeof getUrl === "function" ? getUrl() : "";
-  if (!baseUrl) { msg("App Control-এ Cloudflare Worker URL সেট করুন।", true); return; }
-  let base; try { base = new URL(baseUrl); if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash) throw Error(); } catch { msg("Worker URL সঠিক HTTPS URL নয়।", true); return; }
-  const button = $("aiProductImageGenerateBtn"), status = $("aiProductImageStatus");
-  button.disabled = true; button.textContent = "🔎 অফিসিয়াল ছবি খোঁজা হচ্ছে…"; clearGeneratedAIImages(false); $("aiProductImageGallery").classList.remove("hidden");
-  const angles = ["front three-quarter hero angle","rear three-quarter angle","clean side profile angle","premium top-down detail angle"];
-  try {
-    for (let index = 0; index < angles.length; index++) {
-      status.classList.remove("ai-gallery-error"); status.textContent = (index + 1) + "/4 — Bing Public Image Search থেকে আসল প্রোডাক্ট ছবি খোঁজা হচ্ছে…";
-      const image = await requestAIProductImage(base, name, angles[index], index + 1);
-      state.generatedAIImages.push({ id: index + 1, angle: angles[index], ...image });
-      state.selectedAIImageIds.push(index + 1);
-      renderAIProductImageGallery();
-      status.textContent = (index + 1) + "/4 ছবি পাওয়া গেছে — " + image.provider;
-    }
-    status.textContent = "৪টি ছবি পাওয়া গেছে। পছন্দের ছবিগুলো নির্বাচন করুন।";
-  } catch (error) {
-    status.textContent = state.generatedAIImages.length
-      ? state.generatedAIImages.length + "/4 ছবি পাওয়া গেছে। বাকি ছবি পাওয়া যায়নি: " + (error.message || "ত্রুটি")
-      : (error.message || "AI বা পাবলিক ইমেজ সার্চ থেকে ছবি পাওয়া যায়নি।"); status.classList.add("ai-gallery-error");
-  } finally { button.disabled = false; button.textContent = "🎨 প্রোডাক্টের আসল ছবি আনুন"; }
-}
-function addSelectedAIProductImages() {
-  const selected = state.generatedAIImages.filter(item=>state.selectedAIImageIds.includes(item.id));
-  const remaining = Math.max(0,4-state.productImages.length-state.selectedProductFiles.length);
-  if (!selected.length) return;
-  if (selected.length>remaining) { msg("সর্বোচ্চ ৪টি ছবি রাখা যাবে। আরও "+remaining+"টি যোগ করা সম্ভব।",true); return; }
-  state.selectedProductFiles.push(...selected.map(item=>item.file)); renderProductImagePreviews(); clearGeneratedAIImages(false);
-  window.showAdminToast?.("AI ছবি Product Image তালিকায় যুক্ত হয়েছে। Save করলে কমপ্রেস ও আপলোড হবে।","success");
-}
-
-function showEnhancedStudioPhoto(file) {
-  if (state.enhancedProductPhoto?.previewUrl) URL.revokeObjectURL(state.enhancedProductPhoto.previewUrl);
-  state.enhancedProductPhoto = { file, previewUrl: URL.createObjectURL(file), provider: "Original photo" };
-  const status = $("aiProductImageStatus");
-  status.classList.remove("ai-gallery-error");
-  status.innerHTML = '<div class="ai-enhanced-preview"><img src="' + esc(state.enhancedProductPhoto.previewUrl) + '" alt="Selected original product photo"><small class="ai-image-provider">Original selected photo</small><div class="toolbar"><button type="button" id="aiEnhanceAddBtn" class="primary">✅ আসল ছবিটি Product Image-এ যুক্ত করুন</button></div></div>';
-  $("aiEnhanceAddBtn").onclick = () => {
-    const remaining = Math.max(0, 4 - state.productImages.length - state.selectedProductFiles.length);
-    if (!remaining) { msg("সর্বোচ্চ ৪টি ছবি রাখা যাবে।", true); return; }
-    if (state.selectedProductFiles.includes(state.enhancedProductPhoto.file)) return;
-    state.selectedProductFiles.push(state.enhancedProductPhoto.file);
-    renderProductImagePreviews();
-    $("aiEnhanceAddBtn").disabled = true;
-    status.textContent = "আসল ছবিটি Product Image তালিকায় যুক্ত হয়েছে। Save করলে কমপ্রেস ও সংরক্ষিত হবে।";
-    window.showAdminToast?.("আসল ছবি Product Image-এ যুক্ত হয়েছে।", "success");
-  };
-}
-function handleOriginalProductPhoto(file, input) {
-  if (!file) return;
-  if (input) input.value = "";
-  if (!file.type.startsWith("image/") || file.size > 12 * 1024 * 1024) {
-    msg("সর্বোচ্চ ১২ MB-এর একটি ছবি নির্বাচন করুন।", true);
-    return;
-  }
-  const remaining = Math.max(0, 4 - state.productImages.length - state.selectedProductFiles.length);
-  if (!remaining) { msg("সর্বোচ্চ ৪টি ছবি রাখা যাবে।", true); return; }
-  $("aiProductImageGallery").classList.remove("hidden");
-  showEnhancedStudioPhoto(file);
-  $("aiProductImageStatus").setAttribute("role", "status");
-}
 function clearForm() {
   $("productForm").reset();
   $("productDocId").value = "";
   state.imageUrl = "";
   state.productImages = [];
   state.selectedProductFiles = [];
-  clearGeneratedAIImages(true);
-  if (state.enhancedProductPhoto?.previewUrl) URL.revokeObjectURL(state.enhancedProductPhoto.previewUrl);
-  state.enhancedProductPhoto = null;
   $("pImage").value = "";
+  $("pCamera").value = "";
   $("imageHint").textContent = "";
   $("productImagePreviews").innerHTML = "";
   $("productUploadStatus").textContent = "";
@@ -1233,23 +1190,6 @@ $("bulkPreviewCards").addEventListener("click", event => {
   bulkProductDrafts.splice(Number(button.dataset.bulkRemove),1);
   renderBulkPreview();
 });
-async function fetchBulkImage(name) {
-  try {
-    const url = new URL(bulkWorkerEndpoint("ai-product-image"));
-    url.searchParams.set("name", name);
-    url.searchParams.set("angle", "front three-quarter hero angle");
-    const response = await fetch(url.href);
-    if (!response.ok || !(response.headers.get("Content-Type") || "").startsWith("image/")) return "";
-    const bitmap = await createImageBitmap(await response.blob());
-    const scale = Math.min(1, 900 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);
-    bitmap.close();
-    return canvas.toDataURL("image/jpeg",0.76);
-  } catch { return ""; }
-}
 async function generateBulkProducts() {
   const text = $("bulkProductText").value.trim();
   const priceRaw = $("bulkDefaultPrice").value.trim();
@@ -1267,14 +1207,7 @@ async function generateBulkProducts() {
     bulkProductDrafts = result.products.slice(0,25).map(p=>({...p,price:priceRaw ? Number(priceRaw) : Number(p.suggestedPriceBDT),originalPrice:p.originalPriceBDT ?? "",stock:stockRaw ? Number(stockRaw) : 0,imageUrl:"",compatibility:p.compatibility||{}}));
     renderGroundingEvidence("bulkGroundingEvidence", result);
     renderBulkPreview();
-    bulkStatus(bulkProductDrafts.length+"টি প্রোডাক্ট তৈরি হয়েছে। ছবি খোঁজা হচ্ছে…");
-    for (let i=0;i<bulkProductDrafts.length;i++) {
-      const imageUrl = await fetchBulkImage(bulkProductDrafts[i].name || bulkProductDrafts[i].model);
-      if (imageUrl) bulkProductDrafts[i].imageUrl = imageUrl;
-      renderBulkPreview();
-      bulkStatus((i+1)+"/"+bulkProductDrafts.length+"টি প্রোডাক্টের ছবি পরীক্ষা করা হয়েছে।");
-    }
-    bulkStatus("প্রিভিউ প্রস্তুত: "+bulkProductDrafts.length+"টি। প্রতিটি তথ্য যাচাই করে সেভ করুন।");
+    bulkStatus("প্রিভিউ প্রস্তুত: "+bulkProductDrafts.length+"টি। প্রতিটি তথ্য যাচাই করুন; ছবি প্রয়োজন হলে প্রতিটি পণ্যের Image URL দিন।");
   } catch (error) { bulkStatus(error.message || "AI Bulk Import ব্যর্থ হয়েছে।", true); }
   finally { button.disabled = false; button.textContent = "✨ AI দিয়ে সবগুলো ফর্ম তৈরি করুন"; }
 }
@@ -1638,85 +1571,8 @@ $("mobileBottomNav").onclick = (event) => {
   if (button) page(button.dataset.page);
 };
 $("aiProductAutoFillBtn").onclick = autoFillProductFromAI;
-$("aiProductImageGenerateBtn").onclick = generateAIProductImages;
-$("aiProductImageAddBtn").onclick = addSelectedAIProductImages;
-$("aiProductImageCloseBtn").onclick = () => $("aiProductImageGallery").classList.add("hidden");
-$("aiGoogleImageSearchBtn").onclick = () => {
-  const name = $("pName").value.trim();
-  if (!name) { msg("আগে Product Name লিখুন।", true); $("pName").focus(); return; }
-  window.open("https://www.google.com/search?tbm=isch&q=" + encodeURIComponent(name), "_blank", "noopener,noreferrer");
-};
-$("aiImageUrlAddBtn").onclick = async () => {
-  const input = $("aiImageUrlInput"), raw = input.value.trim();
-  if (!raw) { msg("একটি ছবির URL দিন।", true); return; }
-  const remaining = Math.max(0, 4 - state.productImages.length - state.selectedProductFiles.length);
-  if (!remaining) { msg("সর্বোচ্চ ৪টি ছবি রাখা যাবে।", true); return; }
-  let url;
-  try { url=new URL(raw); if((url.hostname==="google.com"||url.hostname.endsWith(".google.com"))&&url.pathname==="/imgres"){const originalImageUrl=url.searchParams.get("imgurl")||"";if(!originalImageUrl)throw Error("Google imgres লিংকে imgurl parameter নেই।");url=new URL(originalImageUrl);}if(!["https:","http:"].includes(url.protocol)||url.username||url.password)throw Error(); } catch(error){msg(error.message||"সঠিক Image URL বা Google imgres লিংক দিন।",true);return;}
-  const button = $("aiImageUrlAddBtn"), status = $("aiProductImageStatus");
-  button.disabled = true; status.classList.remove("ai-gallery-error"); status.textContent = "ছবির লিংক থেকে ছবি আনা হচ্ছে…";
-  try {
-    let blob, directError;
-    try {
-      const direct = await fetch(url.href, { mode: "cors", credentials: "omit" });
-      if (!direct.ok) throw Error("HTTP " + direct.status);
-      const candidate = await direct.blob();
-      if (!candidate.type.startsWith("image/") || !candidate.size) throw Error("এটি সরাসরি image response নয়");
-      blob = candidate;
-    } catch (error) { directError = error; }
-    if (!blob) {
-      const workerUrl = typeof window.getMscTelegramWorkerUrl === "function" ? window.getMscTelegramWorkerUrl() : "";
-      if (!workerUrl) throw Error("সরাসরি লোড ব্যর্থ এবং Worker URL সেট করা নেই: " + (directError?.message || "CORS"));
-      const base = new URL(workerUrl);
-      if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash) throw Error("Worker URL সঠিক HTTPS URL নয়।");
-      const proxy = base.origin + base.pathname.replace(/\/+$/, "") + "/proxy-image?url=" + encodeURIComponent(url.href);
-      const response = await fetch(proxy);
-      if (!response.ok) { const detail = await response.text().catch(() => ""); throw Error("Image proxy HTTP " + response.status + " " + detail.slice(0,140)); }
-      blob = await response.blob();
-      if (!blob.type.startsWith("image/") || !blob.size) throw Error("Proxy থেকে বৈধ ছবি পাওয়া যায়নি।");
-    }
-    if (blob.size > 8 * 1024 * 1024) throw Error("ছবিটি ৮ MB-এর বেশি।");
-    const bitmap = await createImageBitmap(blob);
-    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas"); canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const context = canvas.getContext("2d"); context.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close?.();
-    const compressed = await new Promise((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(Error("ছবি কমপ্রেস করা যায়নি।")), "image/jpeg", 0.84));
-    state.selectedProductFiles.push(new File([compressed], "product-image-url.jpg", { type: "image/jpeg" }));
-    renderProductImagePreviews(); input.value = ""; status.textContent = "ছবিটি কমপ্রেস করে Product Image তালিকায় যুক্ত হয়েছে।";
-  } catch (error) { status.textContent = "লিংক থেকে ছবি আনা যায়নি: " + (error.message || "ত্রুটি"); status.classList.add("ai-gallery-error"); }
-  finally { button.disabled = false; }
-};
-$("aiEnhancePhotoBtn").onclick = () => {
-  $("aiProductImageGallery").classList.remove("hidden");
-  const remaining = Math.max(0, 4 - state.productImages.length - state.selectedProductFiles.length);
-  if (!remaining) { msg("সর্বোচ্চ ৪টি ছবি রাখা যাবে।", true); return; }
-  $("aiProductImageStatus").textContent = "Camera বা Gallery থেকে আসল পণ্যের ছবি নিন।";
-  $("aiEnhanceGalleryInput").click();
-};
-$("aiEnhanceCameraOpenBtn").onclick = () => $("aiEnhanceCameraInput").click();
-$("aiEnhanceGalleryOpenBtn").onclick = () => $("aiEnhanceGalleryInput").click();
-$("aiEnhanceCameraInput").addEventListener("change", event => handleOriginalProductPhoto(event.target.files?.[0], event.target));
-$("aiEnhanceGalleryInput").addEventListener("change", event => handleOriginalProductPhoto(event.target.files?.[0], event.target));
-
-$("aiProductImageGrid").addEventListener("click", event => {
-  const retry = event.target.closest("[data-ai-retry-image-id]");
-  if (retry) { event.stopPropagation(); retryAIProductImage(Number(retry.dataset.aiRetryImageId)); return; }
-  const option = event.target.closest("[data-ai-image-id]");
-  if (!option) return;
-  const id = Number(option.dataset.aiImageId);
-  state.selectedAIImageIds = state.selectedAIImageIds.includes(id)
-    ? state.selectedAIImageIds.filter(item => item !== id)
-    : [...state.selectedAIImageIds, id];
-  renderAIProductImageGallery();
-});
-$("smartBulkImportOpenBtn").onclick = () => {
-  $("smartBulkImportModal").classList.remove("hidden");
-  $("smartBulkImportModal").setAttribute("aria-hidden","false");
-};
-$("smartBulkImportCloseBtn").onclick = () => {
-  $("smartBulkImportModal").classList.add("hidden");
-  $("smartBulkImportModal").setAttribute("aria-hidden","true");
-};
+$("smartBulkImportOpenBtn").onclick = () => openAdminModal("smartBulkImportModal");
+$("smartBulkImportCloseBtn").onclick = closeBulkImporter;
 $("smartBulkImportModal").addEventListener("click", event => {
   if (event.target === $("smartBulkImportModal")) $("smartBulkImportCloseBtn").click();
 });
@@ -1743,14 +1599,18 @@ $("pImageUrlAddBtn").onclick = () => {
   renderProductImagePreviews();
   msg("Product Image URL প্রিভিউতে যুক্ত হয়েছে।");
 };
-$("pImage").addEventListener("change", (event) => {
+const addSelectedProductFiles = (event) => {
   const incoming = Array.from(event.target.files || []);
   const remaining = Math.max(0, 4 - state.productImages.length - state.selectedProductFiles.length);
   if (incoming.length > remaining) msg("You can select a maximum of 4 product images.", true);
   state.selectedProductFiles.push(...incoming.slice(0, remaining));
   event.target.value = "";
   renderProductImagePreviews();
-});
+};
+$("pCameraBtn").onclick = () => $("pCamera").click();
+$("pGalleryBtn").onclick = () => $("pImage").click();
+$("pImage").addEventListener("change", addSelectedProductFiles);
+$("pCamera").addEventListener("change", addSelectedProductFiles);
 $("productImagePreviews").addEventListener("click", (event) => {
   const button = event.target.closest("[data-remove-product-image]");
   if (!button) return;
@@ -1870,6 +1730,7 @@ function openImagePreview(source, altText = "Image preview") {
   $("imagePreviewTarget").src = source;
   $("imagePreviewTarget").alt = altText || "Image preview";
   setImagePreviewZoom(1);
+  pushAdminModalState("imagePreviewModal");
   modal.classList.remove("hidden");
   modal.setAttribute("aria-hidden", "false");
 }
@@ -1879,6 +1740,7 @@ function closeImagePreview() {
   modal.setAttribute("aria-hidden", "true");
   $("imagePreviewTarget").removeAttribute("src");
   setImagePreviewZoom(1);
+  clearAdminModalState("imagePreviewModal");
 }
 $("imagePreviewClose").addEventListener("click", closeImagePreview);
 $("imageZoomIn").addEventListener("click", () => setImagePreviewZoom(imagePreviewZoom + 0.25));
@@ -1902,12 +1764,7 @@ $("imagePreviewModal").addEventListener("click", (event) => {
   if (event.target === $("imagePreviewModal")) closeImagePreview();
 });
 $("repairDetailsModal").addEventListener("click", (event) => {
-  if (event.target.matches("[data-repair-modal-close]") || event.target === $("repairDetailsModal")) {
-    const modal=$("repairDetailsModal");
-    modal.classList.add("hidden");
-    modal.setAttribute("aria-hidden","true");
-    modal.dataset.repairPath="";
-  }
+  if (event.target.matches("[data-repair-modal-close]") || event.target === $("repairDetailsModal")) closeRepairDetails();
 });
 $("orderDetailsModal").addEventListener("click", async (event) => {
   if (event.target.matches("[data-modal-close]")) closeOrderDetails();
@@ -1927,11 +1784,8 @@ document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
   if (!$("imagePreviewModal").classList.contains("hidden")) { closeImagePreview(); return; }
   if (!$("orderDetailsModal").classList.contains("hidden")) { closeOrderDetails(); return; }
-  if (!$("repairDetailsModal").classList.contains("hidden")) {
-    $("repairDetailsModal").classList.add("hidden");
-    $("repairDetailsModal").setAttribute("aria-hidden", "true");
-    $("repairDetailsModal").dataset.repairPath = "";
-  }
+  if (!$("repairDetailsModal").classList.contains("hidden")) { closeRepairDetails(); return; }
+  if (!$("smartBulkImportModal").classList.contains("hidden")) closeBulkImporter();
 });
 $("ordersTable").onchange = async (event) => {
   const select = event.target.closest("[data-order]");
@@ -2044,5 +1898,6 @@ $("appearanceSelect").onchange = (event) => {
   prefs();
 };
 
+initializeAdminHistory();
 prefs();
 page("dashboard");
