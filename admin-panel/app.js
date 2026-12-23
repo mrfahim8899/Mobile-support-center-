@@ -99,6 +99,17 @@ function parseModelList(value) {
     .slice(0, 80);
 }
 
+function productTypeCode(category, subcategory) {
+  const label = String(category || "") + " " + String(subcategory || "");
+  if (/earbud|tws|headphone|neckband|headset|audio/i.test(label)) return /speaker|mic|microphone/i.test(label) ? "spk" : "bud";
+  if (/charger|charging adapter|power adapter/i.test(label)) return "chg";
+  if (/cable|wire/i.test(label)) return "cab";
+  if (/power bank|battery|batt\b/i.test(label)) return "pb";
+  if (/cover|case|tempered glass|screen protector/i.test(label)) return "cas";
+  if (/watch|wearable/i.test(label)) return "wat";
+  return "std";
+}
+
 function renderGroundingEvidence(targetId, result) {
   const host = $(targetId);
   if (!host) return;
@@ -1134,7 +1145,7 @@ async function autoFillProductFromAI() {
     $("pSku").value = product.model || modelName;
     $("pWarranty").value = product.warranty || "Warranty details to be confirmed";
     $("pCategory").value = product.category || "";
-    $("pType").value = product.type || "";
+    $("pType").value = product.productSubcategory || product.type || "";
     $("pBadge").value = product.badge || "";
     $("pColors").value = Array.isArray(product.colors) ? product.colors.join(", ") : String(product.colors || "");
     $("pDescription").value = product.description || "";
@@ -1272,7 +1283,7 @@ async function saveBulkProducts() {
     const entries = drafts.map((p,i)=> {
       const id = startId+i;
       const images = p.imageUrl ? [p.imageUrl] : [];
-      return {path:"products/"+id,data:{id,name:String(p.name).trim(),brand:String(p.brand||"").trim(),modelSku:String(p.model||"").trim(),warranty:String(p.warranty||"Seller warranty (confirm with supplier)").trim(),specifications:p.specifications&&typeof p.specifications==="object"?p.specifications:{},description:String(p.description||"").trim(),price:Number(p.price),originalPrice:p.originalPrice===""||p.originalPrice==null?undefined:Number(p.originalPrice),stockQuantity:Number(p.stock),stock:Number(p.stock),inStock:Number(p.stock)>0,category:String(p.category).trim(),badge:String(p.badge||"").trim(),type:String(p.type||"").trim(),colors:Array.isArray(p.colors)?p.colors:[],...Object.fromEntries(COMPATIBILITY_FIELDS.map(([field])=>[field,parseModelList(p.compatibility?.[field])])),imageUrl:images[0]||"",images,createdAt:new Date(),updatedAt:new Date()},createOnly:true};
+      return {path:"products/"+id,data:{id,name:String(p.name).trim(),brand:String(p.brand||"").trim(),modelSku:String(p.model||"").trim(),warranty:String(p.warranty||"Seller warranty (confirm with supplier)").trim(),specifications:p.specifications&&typeof p.specifications==="object"?p.specifications:{},description:String(p.description||"").trim(),price:Number(p.price),originalPrice:p.originalPrice===""||p.originalPrice==null?undefined:Number(p.originalPrice),stockQuantity:Number(p.stock),stock:Number(p.stock),inStock:Number(p.stock)>0,category:String(p.category).trim(),badge:String(p.badge||"").trim(),type:productTypeCode(p.category,p.type),productSubcategory:String(p.type||"").trim(),colors:Array.isArray(p.colors)?p.colors:[],...Object.fromEntries(COMPATIBILITY_FIELDS.map(([field])=>[field,parseModelList(p.compatibility?.[field])])),imageUrl:images[0]||"",images,createdAt:new Date(),updatedAt:new Date()},createOnly:true};
     });
     for (let offset=0;offset<entries.length;offset+=400) {
       $("bulkSaveStatus").textContent = "Firestore-এ "+Math.min(offset+400,entries.length)+"/"+entries.length+"টি সেভ হচ্ছে…";
@@ -1311,7 +1322,7 @@ function edit(product) {
   $("pInStock").checked = isProductInStock(product);
   $("pOriginal").value = product.originalPrice ?? "";
   $("pCategory").value = product.category || "";
-  $("pType").value = product.type || "";
+  $("pType").value = product.productSubcategory || product.type || "";
   $("pBadge").value = product.badge || "";
   $("pColors").value = (product.colors || []).join(",");
   $("pDescription").value = product.description || "";
@@ -1391,7 +1402,8 @@ async function saveProduct(event) {
       inStock: stockQuantity > 0 && $("pInStock").checked,
       category,
       badge: $("pBadge").value.trim(),
-      type: $("pType").value.trim(),
+      type: productTypeCode(category, $("pType").value.trim()),
+      productSubcategory: $("pType").value.trim(),
       colors: parseModelList($("pColors").value),
       ...Object.fromEntries(COMPATIBILITY_FIELDS.map(([field, inputId]) => [field, parseModelList($(inputId).value)])),
       imageUrl,
