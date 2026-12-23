@@ -40,6 +40,7 @@ function line(label, value) {
 const PRODUCT_SPEC_FIELDS = {
   phone: ["Display", "Processor", "RAM & Storage", "Rear Camera", "Front Camera", "Battery & Charging", "OS / Network", "SIM"],
   battery: ["Capacity (mAh)", "Voltage", "Battery Type", "Connector Type", "Compatible Models"],
+  display: ["Display Technology", "Quality Grade", "Frame Included", "Compatible Phone Models"],
   parts: ["Part Type", "Quality Grade", "Frame Included", "Compatible Phone Models"],
   charger: ["Output Power", "Output Voltage/Current", "Fast Charging Protocol", "Connector Type", "Cable Length / Capacity", "Safety Protection"],
   audio: ["Driver Size", "Bluetooth Version", "Battery Backup / Playtime", "Charging Port", "Noise Cancellation / Microphone", "Water Resistance"],
@@ -51,7 +52,8 @@ function productFamily(product) {
   const label = [product?.name, product?.model, product?.category, product?.type].join(" ").toLowerCase();
   if (/battery|batt(?:ery)?\b|ab\d{4,}/.test(label)) return "battery";
   if (/smartphone|feature phone|button phone|mobile phone|handset/.test(label)) return "phone";
-  if (/display|lcd|oled|amoled|touch|ribbon|flex|charging port|speaker|microphone|mic\b|camera module|\bic\b|board part|earpiece/.test(label)) return "parts";
+  if (/display|lcd|oled|amoled/.test(label)) return "display";
+  if (/touch|ribbon|flex|charging port|speaker|microphone|mic\b|camera module|\bic\b|board part|earpiece/.test(label)) return "parts";
   if (/charger|charging adapter|cable|power bank/.test(label)) return "charger";
   if (/earbud|tws|headphone|neckband|headset/.test(label)) return "audio";
   if (/cover|case|tempered glass|screen protector|accessor/.test(label)) return "accessory";
@@ -65,13 +67,24 @@ function isPlaceholder(value) {
     /^0(?:\.0+)?(?:\s*[a-z%]+)?$/i.test(text);
 }
 
-function normalizeCompatibility(raw) {
+function normalizeCompatibility(raw, family, name, type, specifications) {
   const source = raw?.compatibleModels && typeof raw.compatibleModels === "object" ? raw.compatibleModels : {};
   const fields = { battery: "compatibleBatteryModels", display: "compatibleDisplayModels", parts: "compatiblePartModels", cover: "compatibleCoverModels", glass: "compatibleGlassModels" };
-  return Object.fromEntries(Object.entries(fields).map(([key, field]) => {
+  const result = Object.fromEntries(Object.entries(fields).map(([key, field]) => {
     const values = Array.isArray(source[key]) ? source[key] : [];
     return [field, values.slice(0, 80).map(value => clean(value, 100)).filter(Boolean)];
   }));
+  let target = "";
+  let specValue = "";
+  if (family === "battery") { target = fields.battery; specValue = specifications["Compatible Models"]; }
+  else if (family === "display") { target = fields.display; specValue = specifications["Compatible Phone Models"]; }
+  else if (family === "parts") { target = fields.parts; specValue = specifications["Compatible Phone Models"]; }
+  else if (family === "accessory" && /tempered glass|screen protector/i.test(name + " " + type)) { target = fields.glass; specValue = specifications["Compatible Models"]; }
+  else if (family === "accessory") { target = fields.cover; specValue = specifications["Compatible Models"]; }
+  if (target && !result[target].length && specValue && !isPlaceholder(specValue)) {
+    result[target] = String(specValue).split(/[,;\n]+/).map(value => clean(value, 100)).filter(Boolean).slice(0, 80);
+  }
+  return result;
 }
 
 function normalizeGroundedProduct(raw, index, categoryPrefix = "") {
@@ -129,7 +142,7 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "") {
     specifications,
     suggestedPriceBDT,
     ...(originalPriceBDT !== null ? { originalPriceBDT } : {}),
-    compatibility: normalizeCompatibility(raw),
+    compatibility: normalizeCompatibility(raw, family, name, type, specifications),
     priceBasis
   };
 }
