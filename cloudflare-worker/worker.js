@@ -192,7 +192,7 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin) {
     "\\nURL: " + clean(item.url, 1000) +
     "\\nPublished: " + clean(item.publishedDate || "not provided", 40) +
     "\\nContent: " + clean(item.text || (Array.isArray(item.highlights) ? item.highlights.join(" ") : ""), 1800)
-  ).join("\\n\\n").slice(0, 14000);
+  ).join("\\n\\n").slice(0, 8000);
 
   const systemPrompt = [
     "You are a careful live-web-research product catalog specialist for a Bangladesh mobile repair and accessories retailer.",
@@ -216,7 +216,7 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin) {
           { role: "user", content: prompt + "\\n\\nLIVE EXA SEARCH EVIDENCE (cite these URLs in the returned source list):\\n" + evidence }
         ],
         temperature: 0.1,
-        max_tokens: Math.min(maxOutputTokens, 6000),
+        max_tokens: Math.min(maxOutputTokens, 3500),
         response_format: { type: "json_object" }
       })
     });
