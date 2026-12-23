@@ -1342,7 +1342,7 @@ function edit(product) {
   $("pDescription").value = product.description || "";
   $("pSpecs").value = Object.entries(product.specifications || {}).map(([key, value]) => key + "=" + value).join("\n");
   COMPATIBILITY_FIELDS.forEach(([field, inputId]) => { $(inputId).value = parseModelList(product[field]).join(", "); });
-  $("pImageUrl").value = /^https?:\/\//i.test(product.imageUrl || "") ? product.imageUrl : "";
+  $("pImageUrl").value = /^https:\/\//i.test(product.imageUrl || "") ? product.imageUrl : "";
   state.productImages = Array.isArray(product.images) && product.images.length
     ? product.images.filter((value) => typeof value === "string" && value)
     : (product.imageUrl ? [product.imageUrl] : []);
@@ -1381,7 +1381,7 @@ async function saveProduct(event) {
       if (!manualImageUrl.startsWith("data:image/")) {
         let parsedImageUrl;
         try { parsedImageUrl = new URL(manualImageUrl); } catch { throw new Error("Enter a valid HTTP(S) product image URL."); }
-        if (!["http:", "https:"].includes(parsedImageUrl.protocol) || parsedImageUrl.username || parsedImageUrl.password) throw new Error("Product image URL must use public HTTP(S).");
+        if (parsedImageUrl.protocol !== "https:" || parsedImageUrl.username || parsedImageUrl.password) throw new Error("Product image URL must use public HTTPS so Android can load it safely.");
       }
       state.productImages.unshift(manualImageUrl);
     }
@@ -1733,7 +1733,7 @@ $("pImageUrlAddBtn").onclick = () => {
   if (!raw.startsWith("data:image/")) {
     let parsed;
     try { parsed = new URL(raw); } catch { msg("সঠিক HTTP(S) Image URL দিন।", true); return; }
-    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) { msg("Image URL অবশ্যই public HTTP(S) হতে হবে।", true); return; }
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) { msg("Image URL অবশ্যই public HTTPS হতে হবে, যাতে Android-এ ছবি লোড হয়।", true); return; }
   }
   if (state.productImages.includes(raw)) { msg("এই ছবিটি ইতিমধ্যে যুক্ত আছে।", true); return; }
   if (state.productImages.length + state.selectedProductFiles.length >= 4) { msg("সর্বোচ্চ ৪টি ছবি রাখা যাবে।", true); return; }
