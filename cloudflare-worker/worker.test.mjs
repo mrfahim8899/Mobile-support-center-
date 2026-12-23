@@ -234,3 +234,25 @@ test("bulk product AI rejects a product without a verified positive Bangladesh p
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("single-product AI rejects Gemini output without Google Search grounding metadata", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    candidates: [{ content: { parts: [{ text: JSON.stringify({ name: "Samsung AB463651BU Battery" }) }] } }]
+  }), { status: 200 });
+  try {
+    const request = new Request("https://worker.example/ai-product", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.35" },
+      body: JSON.stringify({ modelName: "Samsung AB463651BU" })
+    });
+    const response = await worker.fetch(request, { GEMINI_API_KEY: "test-key" });
+    assert.equal(response.status, 502);
+    const payload = await response.json();
+    assert.equal(payload.ok, false);
+    assert.match(payload.error, /Google Search grounding evidence/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
