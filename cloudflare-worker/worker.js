@@ -1,6 +1,6 @@
 /**
  * Mobile Support Centre — Telegram notification relay.
- * Configure BOT_TOKEN, CHAT_ID and GEMINI_API_KEY as Worker Secrets.
+ * Configure BOT_TOKEN, CHAT_ID, EXA_API_KEY and GROQ_API_KEY as Worker Secrets.
  */
 const ALLOWED_ORIGINS = new Set([
   "https://mobile-service-center-admin-panel.vercel.app",
@@ -135,7 +135,7 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "") {
   if (originalPriceBDT !== null && (!Number.isFinite(originalPriceBDT) || originalPriceBDT <= suggestedPriceBDT)) {
     throw new Error("AI product " + (index + 1) + " returned an invalid MRP price.");
   }
-  if (missing.length) throw new Error("Google Search could not verify complete details for product " + (index + 1) + " (" + (name || model || "unnamed") + "). Missing: " + missing.join(", ") + ". Refine the model name or verify supplier details; no placeholder data was saved.");
+  if (missing.length) throw new Error("Exa Live Search could not verify complete details for product " + (index + 1) + " (" + (name || model || "unnamed") + "). Missing: " + missing.join(", ") + ". Refine the model name or verify supplier details; no placeholder data was saved.");
   if (/[\u0980-\u09FF]/.test(description) || Object.entries(specifications).some(([key, value]) => /[\u0980-\u09FF]/.test(key + value))) {
     throw new Error("AI product " + (index + 1) + " returned non-English description/specifications. Retry the search.");
   }
@@ -152,108 +152,101 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "") {
   };
 }
 
-async function requestGroundedGemini(env, prompt, maxOutputTokens, origin) {
-  if (!env.GEMINI_API_KEY) return { error: json({ ok: false, error: "AI service is not configured. Add GEMINI_API_KEY as a Worker secret." }, 503, origin) };
+async function requestGroundedResearch(env, prompt, maxOutputTokens, origin) {
+  if (!env.EXA_API_KEY) return { error: json({ ok: false, error: "Live search is not configured. Add EXA_API_KEY as a Worker secret." }, 503, origin) };
+  if (!env.GROQ_API_KEY) return { error: json({ ok: false, error: "Free AI is not configured. Add GROQ_API_KEY as a Worker secret." }, 503, origin) };
 
-  let response;
+  const bulkMatch = prompt.match(/Product list:\\n([\\s\\S]*)$/);
+  const singleMatch = prompt.match(/Product name\\/model supplied by admin:\\s*([\\s\\S]*)$/);
+  const subject = (bulkMatch?.[1] || singleMatch?.[1] || prompt).trim().slice(0, 20000);
+  const query = "Find current, real web sources for these exact mobile phone, battery, spare-part or accessory product models: " +
+    subject + ". Prioritize manufacturer specifications, official support pages, established repair-parts catalogues and current Bangladesh retailer listings. Return exact model compatibility, technical specifications and Bangladesh Taka prices where available.";
+
+  let searchResponse;
   try {
-    response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+    searchResponse = await fetch("https://api.exa.ai/search", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": env.GEMINI_API_KEY
-      },
+      headers: { "Content-Type": "application/json", "x-api-key": env.EXA_API_KEY },
       body: JSON.stringify({
-        model: "gemini-3.8-flash",
-        input: prompt,
-        store: false,
-        tools: [{ type: "google_search" }],
-        response_format: { type: "text", mime_type: "application/json" },
-        generation_config: {
-          temperature: 0.15,
-          max_output_tokens: maxOutputTokens
-        }
+        query,
+        type: "auto",
+        numResults: 8,
+        contents: { text: { maxCharacters: 1800 }, maxAgeHours: 0, livecrawlTimeout: 12000 }
       })
     });
   } catch (error) {
-    return { error: json({ ok: false, error: clean(error?.message, 300) || "Gemini Interactions API network request failed." }, 502, origin) };
+    return { error: json({ ok: false, error: clean(error?.message, 300) || "Exa live search network request failed." }, 502, origin) };
   }
-
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const message = clean(result?.error?.message || result?.message, 300);
-    return { error: json({ ok: false, error: message || "Gemini Interactions API Google Search request failed." }, 502, origin) };
+  const searchData = await searchResponse.json().catch(() => ({}));
+  if (!searchResponse.ok) {
+    const message = clean(searchData?.error || searchData?.message || searchData?.detail, 300);
+    return { error: json({ ok: false, error: message || "Exa live search failed. Check EXA_API_KEY and the free monthly quota." }, searchResponse.status === 429 ? 429 : 502, origin) };
   }
-  if (["failed", "in_progress", "incomplete", "requires_continuation"].includes(result?.status)) {
-    const detail = Array.isArray(result?.errors)
-      ? result.errors.map(item => clean(item?.message || item, 180)).filter(Boolean).join("; ")
-      : "";
-    return { error: json({ ok: false, error: detail || "Gemini interaction did not complete successfully." }, 502, origin) };
-  }
+  const results = Array.isArray(searchData?.results) ? searchData.results : [];
+  const sources = results.filter(item => typeof item?.url === "string" && /^https?:\\/\\//i.test(item.url))
+    .slice(0, 8).map(item => ({ title: clean(item.title || new URL(item.url).hostname, 180), url: item.url }));
+  if (!sources.length) return { error: json({ ok: false, error: "Exa live search returned no usable source URLs. No unverified product data was accepted." }, 502, origin) };
 
-  const steps = Array.isArray(result?.steps) ? result.steps : [];
-  const searchCalls = steps.filter(step => step?.type === "google_search_call");
-  const searchResults = steps.filter(step => step?.type === "google_search_result");
-  const outputSteps = steps.filter(step => step?.type === "model_output");
-  const sources = [];
-  const addSource = (title, url) => {
-    if (typeof url !== "string" || !/^https?:\/\//i.test(url)) return;
-    if (!sources.some(source => source.url === url)) {
-      sources.push({ title: clean(title || new URL(url).hostname, 180), url });
-    }
-  };
+  const evidence = results.slice(0, 8).map((item, index) =>
+    "SOURCE " + (index + 1) + "\\nTitle: " + clean(item.title, 180) +
+    "\\nURL: " + clean(item.url, 1000) +
+    "\\nPublished: " + clean(item.publishedDate || "not provided", 40) +
+    "\\nContent: " + clean(item.text || (Array.isArray(item.highlights) ? item.highlights.join(" ") : ""), 1800)
+  ).join("\\n\\n").slice(0, 14000);
 
-  for (const step of searchResults) {
-    const rows = Array.isArray(step.result) ? step.result : [];
-    for (const item of rows) addSource(item?.title, item?.url);
-  }
+  const systemPrompt = [
+    "You are a careful live-web-research product catalog specialist for a Bangladesh mobile repair and accessories retailer.",
+    "Use ONLY the supplied live web search evidence for factual product specifications, exact model compatibility, warranty claims and Bangladesh prices. Do not rely on model memory or invent missing details.",
+    "The source URLs are evidence references. Include factual claims only when supported by the evidence. If credible sources cannot establish a required field or current Bangladesh price, omit that field so downstream validation rejects the result.",
+    "Preserve exact supplied model/SKU codes. Distinguish phone models from battery/part codes. Do not claim Original, OEM or Service Pack without source evidence.",
+    "Use a positive numeric suggestedPriceBDT only when current Bangladesh retailer evidence supports it. priceBasis must state the source-based basis. Do not invent MRP.",
+    "For warranty, use a source-confirmed manufacturer warranty or 'Seller warranty (confirm with supplier)' without an invented duration. Colors must be sourced or [].",
+    "Return JSON only, matching the requested product object shape. Descriptions and specification keys/values must be professional English."
+  ].join(" ");
 
-  const output = outputSteps.flatMap(step => Array.isArray(step.content) ? step.content : [])
-    .filter(item => item?.type === "text" && typeof item.text === "string")
-    .map(item => {
-      for (const annotation of Array.isArray(item.annotations) ? item.annotations : []) {
-        if (annotation?.type === "url_citation") addSource(annotation.title, annotation.url);
-      }
-      return item.text;
-    })
-    .join("")
-    .trim();
-
-  const searchQueries = [...new Set(searchCalls.flatMap(step =>
-    Array.isArray(step?.arguments?.queries) ? step.arguments.queries : []
-  ).map(query => clean(query, 240)).filter(Boolean))];
-
-  const searchSuggestions = searchResults.flatMap(step =>
-    (Array.isArray(step.result) ? step.result : [])
-      .map(item => item?.search_suggestions)
-      .filter(value => typeof value === "string" && value.trim())
-  )[0] || "";
-
-  if (!sources.length || !searchQueries.length) {
-    return { error: json({ ok: false, error: "Gemini did not return Google Search grounding evidence. No unverified product data was accepted." }, 502, origin) };
-  }
-  if (!output) return { error: json({ ok: false, error: "Gemini returned an empty grounded product response." }, 502, origin) };
-
-  const fence = String.fromCharCode(96).repeat(3);
-  const normalizedOutput = output
-    .replace(new RegExp("^" + fence + "(?:json)?\\s*", "i"), "")
-    .replace(new RegExp("\\s*" + fence + "$"), "")
-    .trim();
+  let aiResponse;
   try {
+    aiResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + env.GROQ_API_KEY },
+      body: JSON.stringify({
+        model: "openai/gpt-oss-20b",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: prompt + "\\n\\nLIVE EXA SEARCH EVIDENCE (cite these URLs in the returned source list):\\n" + evidence }
+        ],
+        temperature: 0.1,
+        max_tokens: Math.min(maxOutputTokens, 6000),
+        response_format: { type: "json_object" }
+      })
+    });
+  } catch (error) {
+    return { error: json({ ok: false, error: clean(error?.message, 300) || "Groq Free AI network request failed." }, 502, origin) };
+  }
+  const aiData = await aiResponse.json().catch(() => ({}));
+  if (!aiResponse.ok) {
+    const message = clean(aiData?.error?.message || aiData?.message, 300);
+    const status = aiResponse.status === 429 ? 429 : 502;
+    return { error: json({ ok: false, error: message || "Groq Free AI request failed. Check its free quota and model availability; no paid fallback is configured." }, status, origin) };
+  }
+  const output = aiData?.choices?.[0]?.message?.content;
+  if (typeof output !== "string" || !output.trim()) return { error: json({ ok: false, error: "Groq returned an empty response based on live search evidence." }, 502, origin) };
+  try {
+    const data = JSON.parse(output);
     return {
-      data: JSON.parse(normalizedOutput),
-      sources: sources.slice(0, 12),
-      searchQueries: searchQueries.slice(0, 20),
-      searchSuggestions: clean(searchSuggestions, 12000)
+      data,
+      sources,
+      searchQueries: [query.slice(0, 240)],
+      searchSuggestions: ""
     };
   } catch {
-    return { error: json({ ok: false, error: "Gemini returned invalid JSON for grounded product data." }, 502, origin) };
+    return { error: json({ ok: false, error: "Groq returned invalid JSON for the live-searched product data." }, 502, origin) };
   }
 }
 async function generateProductDetails(env, modelName, origin) {
   const prompt = [
     "You are a live web-research product catalog specialist for a Bangladesh mobile repair and accessories retailer.",
-    "MANDATORY: use Google Search for this exact product before answering. Search the exact model/part code, manufacturer documents, trusted repair-part catalogs, and current Bangladesh retailer/marketplace listings. Do not answer from memory alone.",
+    "MANDATORY: use Exa Live Search for this exact product before answering. Search the exact model/part code, manufacturer documents, trusted repair-part catalogs, and current Bangladesh retailer/marketplace listings. Do not answer from memory alone.",
     "Return exactly one JSON object with keys: name, brand, model, warranty, category, type, badge, colors, description, specifications, suggestedPriceBDT, originalPriceBDT, priceBasis, compatibleModels.",
     "Identify the precise product family automatically. Preserve the supplied model/SKU exactly. Do not confuse a battery/part code with a phone model. Brand must be the verified maker or 'Unbranded' only when the item is genuinely generic.",
     "For warranty, use a manufacturer-published warranty only when a source confirms it; otherwise use 'Seller warranty (confirm with supplier)' without inventing a duration. Include documented/common colors only; use [] when the product has no color variants.",
@@ -272,7 +265,7 @@ async function generateProductDetails(env, modelName, origin) {
     "Product name/model supplied by admin: " + modelName
   ].join("\n");
   try {
-    const grounded = await requestGroundedGemini(env, prompt, 2400, origin);
+    const grounded = await requestGroundedResearch(env, prompt, 2400, origin);
     if (grounded.error) return grounded.error;
     const product = normalizeGroundedProduct(grounded.data, 1);
     return json({
@@ -343,7 +336,7 @@ async function generateBulkProductDetails(env, data, origin) {
   }
   const prompt = [
     "You are a live web-research product catalog specialist for a Bangladesh mobile repair and accessories retailer.",
-    "MANDATORY: use Google Search to research the exact model/part code for every distinct product in the input. Search manufacturer documents, trusted repair-part catalogs and current Bangladesh retailer/marketplace listings. Do not rely on memory alone.",
+    "MANDATORY: use Exa Live Search to research the exact model/part code for every distinct product in the input. Search manufacturer documents, trusted repair-part catalogs and current Bangladesh retailer/marketplace listings. Do not rely on memory alone.",
     "Parse every distinct model from prose, comma-separated codes, bullets, numbered lines and mixed-language headings. Do not merge codes or invent variants. Return exactly one JSON object {products:[...]} with one product object per distinct input model, up to 25.",
     "Every product object must contain name, brand, model, warranty, category, type, colors, description, specifications, badge, suggestedPriceBDT, originalPriceBDT, priceBasis and compatibleModels.",
     "Auto-detect each product family independently. Smartphone/Feature Phone fields: Display, Processor, RAM & Storage, Rear Camera, Front Camera, Battery & Charging, OS / Network, SIM.",
@@ -363,10 +356,10 @@ async function generateBulkProductDetails(env, data, origin) {
     "Product list:\n" + source
   ].join("\n");
   try {
-    const grounded = await requestGroundedGemini(env, prompt, 8500, origin);
+    const grounded = await requestGroundedResearch(env, prompt, 8500, origin);
     if (grounded.error) return grounded.error;
     if (!Array.isArray(grounded.data?.products) || !grounded.data.products.length) {
-      return json({ ok: false, error: "Google Search could not identify any products in the supplied list." }, 502, origin);
+      return json({ ok: false, error: "Exa Live Search could not identify any products in the supplied list." }, 502, origin);
     }
     if (grounded.data.products.length > 25) return json({ ok: false, error: "The AI returned more than 25 products. Split the list and retry." }, 502, origin);
     const products = grounded.data.products.map((raw, index) => normalizeGroundedProduct(raw, index + 1, categoryPrefix));
