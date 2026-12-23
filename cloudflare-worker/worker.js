@@ -59,7 +59,10 @@ function productFamily(product) {
 }
 
 function isPlaceholder(value) {
-  return /^(?:n\/?a|not reliably available|not available|unknown|unspecified|0(?:\.0+)?)$/i.test(String(value ?? "").trim());
+  const text = String(value ?? "").trim();
+  return !text ||
+    /not reliably available|not available|\bn\/?a\b|\bunknown\b|\bunspecified\b|no compatible models/i.test(text) ||
+    /^0(?:\.0+)?(?:\s*[a-z%]+)?$/i.test(text);
 }
 
 function normalizeCompatibility(raw) {
@@ -97,7 +100,14 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "") {
   if (!description || (description.match(/[.!?](?:\s|$)/g) || []).length < 3) missing.push("3–4 sentence English description");
   for (const key of required) {
     const value = specifications[key];
-    if (!value || isPlaceholder(value)) missing.push("Specification: " + key);
+    if (!value || isPlaceholder(value)) {
+      missing.push("Specification: " + key);
+      continue;
+    }
+    if (family === "battery" && ["Capacity (mAh)", "Voltage"].includes(key)) {
+      const numeric = Number(String(value).match(/\d+(?:\.\d+)?/)?.[0]);
+      if (!Number.isFinite(numeric) || numeric <= 0) missing.push("Positive numeric " + key);
+    }
   }
   for (const [key, value] of Object.entries(specifications)) {
     if (isPlaceholder(value)) missing.push("Verified value for " + key);
