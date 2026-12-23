@@ -120,6 +120,20 @@ function renderGroundingEvidence(targetId, result) {
   const heading = document.createElement("strong");
   heading.textContent = "Google Search evidence";
   host.append(heading);
+  const priceItems = result?.product
+    ? [result.product]
+    : (Array.isArray(result?.products) ? result.products : []);
+  if (priceItems.some(item => item?.priceBasis)) {
+    const priceList = document.createElement("ul");
+    priceItems.filter(item => item?.priceBasis).slice(0, 25).forEach(item => {
+      const line = document.createElement("li");
+      line.textContent = (item.name || item.model || "Product") + " — " + String(item.priceBasis);
+      priceList.append(line);
+    });
+    const priceHeading = document.createElement("strong");
+    priceHeading.textContent = "Bangladesh price basis";
+    host.append(priceHeading, priceList);
+  }
   if (result?.searchSuggestions) {
     const details = document.createElement("details");
     const summary = document.createElement("summary");
