@@ -349,8 +349,7 @@ async function generateBulkProductDetails(env, data, origin) {
     "Default price (BDT) supplied by admin: "+defaultPrice,
     "Default stock supplied by admin: "+defaultStock,
     "Product list:\n"+source
-  ].join("
-");
+  ].join("\n");
   try {
     const requestBody = JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.15,maxOutputTokens:7000}});
     const models = ["gemini-3.5-flash-lite","gemini-2.5-flash-lite"];
