@@ -352,7 +352,7 @@ async function generateBulkProductDetails(env, data, origin) {
     "Category / Prefix hint: "+categoryPrefix,
     "Default price (BDT) supplied by admin: "+defaultPrice,
     "Default stock supplied by admin: "+defaultStock,
-    "Product list:\\n"+source
+    "Product list:\n"+source
   ].join("\n");
   try {
     const requestBody = JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.15,maxOutputTokens:7000}});
