@@ -53,14 +53,34 @@ test("continues to reject unapproved browser Origins", async () => {
 
 function groundedGeminiResponse(product) {
   return {
-    candidates: [{
-      content: { parts: [{ text: JSON.stringify(product) }] },
-      groundingMetadata: {
-        webSearchQueries: ["Samsung AB463651BU battery capacity Bangladesh price"],
-        searchEntryPoint: { renderedContent: "<div>Google Search suggestions</div>" },
-        groundingChunks: [{ web: { uri: "https://example.com/source", title: "Verified product source", domain: "example.com" } }]
+    id: "test-interaction",
+    status: "completed",
+    steps: [
+      {
+        type: "google_search_call",
+        arguments: { queries: ["Samsung AB463651BU battery capacity Bangladesh price"] }
+      },
+      {
+        type: "google_search_result",
+        result: [{
+          title: "Verified product source",
+          url: "https://example.com/source",
+          search_suggestions: "<div>Google Search suggestions</div>"
+        }]
+      },
+      {
+        type: "model_output",
+        content: [{
+          type: "text",
+          text: JSON.stringify(product),
+          annotations: [{
+            type: "url_citation",
+            title: "Verified product source",
+            url: "https://example.com/source"
+          }]
+        }]
       }
-    }]
+    ]
   };
 }
 
@@ -98,7 +118,12 @@ test("single-product AI requests Google Search grounding and rejects ungrounded 
       body: JSON.stringify({ modelName: "Samsung AB463651BU" })
     });
     const response = await worker.fetch(request, { GEMINI_API_KEY: "test-key" });
-    assert.deepEqual(requestBody.tools, [{ googleSearch: {} }]);
+    assert.equal(requestBody.model, "gemini-3.8-flash");
+    assert.equal(requestBody.store, false);
+    assert.deepEqual(requestBody.tools, [{ type: "google_search" }]);
+    assert.deepEqual(requestBody.response_format, { type: "text", mime_type: "application/json" });
+    assert.equal(requestBody.generation_config.max_output_tokens, 2400);
+    assert.ok(requestBody.input.includes("MANDATORY: use Google Search"));
     assert.equal(response.status, 200);
     const payload = await response.json();
     assert.equal(payload.ok, true);
@@ -144,7 +169,12 @@ test("bulk product AI requests Google Search grounding and refuses zero-price or
       body: JSON.stringify({ text: "Samsung AB463651BU", defaultPrice: 0, defaultStock: 0 })
     });
     const response = await worker.fetch(request, { GEMINI_API_KEY: "test-key" });
-    assert.deepEqual(requestBody.tools, [{ googleSearch: {} }]);
+    assert.equal(requestBody.model, "gemini-3.8-flash");
+    assert.equal(requestBody.store, false);
+    assert.deepEqual(requestBody.tools, [{ type: "google_search" }]);
+    assert.deepEqual(requestBody.response_format, { type: "text", mime_type: "application/json" });
+    assert.equal(requestBody.generation_config.max_output_tokens, 8500);
+    assert.ok(requestBody.input.includes("MANDATORY: use Google Search"));
     assert.equal(response.status, 200);
     const payload = await response.json();
     assert.equal(payload.ok, true);
@@ -239,7 +269,12 @@ test("bulk product AI rejects a product without a verified positive Bangladesh p
 test("single-product AI rejects Gemini output without Google Search grounding metadata", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({
-    candidates: [{ content: { parts: [{ text: JSON.stringify({ name: "Samsung AB463651BU Battery" }) }] } }]
+    id: "test-interaction-no-grounding",
+    status: "completed",
+    steps: [{
+      type: "model_output",
+      content: [{ type: "text", text: JSON.stringify({ name: "Samsung AB463651BU Battery" }) }]
+    }]
   }), { status: 200 });
   try {
     const request = new Request("https://worker.example/ai-product", {
