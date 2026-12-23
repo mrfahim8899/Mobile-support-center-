@@ -200,9 +200,9 @@ const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
 
 const dict = {
   en: {
-    name: "Product Name", brand: "Brand", sku: "Model / SKU", warranty: "Warranty", price: "Price",
-    originalPrice: "Original price", category: "Category", type: "Type", badge: "Badge",
-    colors: "Colors", description: "Description", specifications: "Specifications", image: "Product image",
+    name: "Product Name", brand: "Brand", sku: "Model / SKU", warranty: "Warranty", price: "Price (৳)",
+    originalPrice: "Regular / MRP Price (৳)", category: "Category", type: "Type / Sub-category", badge: "Badge",
+    colors: "Colors", description: "Description (English)", specifications: "Specifications", image: "Product image",
     save: "Save product", cancel: "Cancel", newProduct: "Add product", paymentWarning: "Verify the bKash/Nagad/Rocket Transaction ID in the merchant account before marking it Verified.",
     recentOrders: "Recent orders", dashboard: "Dashboard", products: "Products", orders: "Orders & Payments",
     repairs: "Repair bookings", customers: "Customers", feedback: "Reviews & Questions", settings: "Settings",
@@ -210,9 +210,9 @@ const dict = {
     theme: "Light / Dark", refresh: "Refresh", logout: "Sign out", forgotPassword: "Forgot password?", resetSent: "Password reset email sent. Check your inbox and spam folder.", enterEmail: "Enter your admin email address first.", invalidCredential: "Email or password is incorrect. Use Forgot password? to reset it.", resetFailed: "Could not send password reset email: ",
   },
   bn: {
-    name: "প্রোডাক্টের নাম", brand: "ব্র্যান্ড", sku: "মডেল / SKU", warranty: "ওয়ারেন্টি", price: "দাম",
-    originalPrice: "আগের দাম", category: "ক্যাটাগরি", type: "টাইপ", badge: "ব্যাজ",
-    colors: "রং", description: "বিবরণ", specifications: "স্পেসিফিকেশন", image: "প্রোডাক্টের ছবি",
+    name: "প্রোডাক্টের নাম", brand: "ব্র্যান্ড", sku: "মডেল / SKU", warranty: "ওয়ারেন্টি", price: "দাম (৳)",
+    originalPrice: "নিয়মিত / MRP মূল্য (৳)", category: "ক্যাটাগরি", type: "টাইপ / সাব-ক্যাটাগরি", badge: "ব্যাজ",
+    colors: "রং", description: "বিবরণ (English)", specifications: "স্পেসিফিকেশন", image: "প্রোডাক্টের ছবি",
     save: "প্রোডাক্ট সংরক্ষণ", cancel: "বাতিল", newProduct: "প্রোডাক্ট যোগ করুন",
     paymentWarning: "Verified করার আগে Merchant Account-এ Transaction ID যাচাই করুন।",
     recentOrders: "সাম্প্রতিক অর্ডার", dashboard: "ড্যাশবোর্ড", products: "প্রোডাক্ট",
