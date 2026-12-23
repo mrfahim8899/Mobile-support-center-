@@ -168,7 +168,7 @@ async function requestGroundedGemini(env, prompt, maxOutputTokens, origin) {
         input: prompt,
         store: false,
         tools: [{ type: "google_search" }],
-        response_format: { type: "text", mime_type: "application/json" },
+        response_format: [{ type: "text", mime_type: "application/json" }],
         generation_config: {
           temperature: 0.15,
           max_output_tokens: maxOutputTokens
@@ -184,7 +184,7 @@ async function requestGroundedGemini(env, prompt, maxOutputTokens, origin) {
     const message = clean(result?.error?.message || result?.message, 300);
     return { error: json({ ok: false, error: message || "Gemini Interactions API Google Search request failed." }, 502, origin) };
   }
-  if (result?.status === "failed" || result?.status === "in_progress") {
+  if (["failed", "in_progress", "incomplete", "requires_continuation"].includes(result?.status)) {
     const detail = Array.isArray(result?.errors)
       ? result.errors.map(item => clean(item?.message || item, 180)).filter(Boolean).join("; ")
       : "";
