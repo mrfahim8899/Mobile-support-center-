@@ -94,6 +94,8 @@ test("Grounded AI uses Gemini 3.8 Flash Interactions API with Google Search evid
   assert.ok(worker.includes('{ type: "google_search" }'));
   assert.ok(worker.includes("google_search_result"));
   assert.ok(worker.includes("search_suggestions"));
+  assert.ok(worker.includes('response_format: [{ type: "text", mime_type: "application/json" }]'));
+  assert.ok(worker.includes('"incomplete"'));
   assert.ok(!worker.includes("gemini-2.5-pro"));
   assert.ok(!worker.includes("gemini-2.5-flash"));
 });
