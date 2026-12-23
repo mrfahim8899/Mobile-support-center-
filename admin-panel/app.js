@@ -140,7 +140,7 @@ function renderGroundingEvidence(targetId, result) {
     summary.textContent = "Google Search suggestions";
     const frame = document.createElement("iframe");
     frame.title = "Google Search suggestions";
-    frame.setAttribute("sandbox", "allow-same-origin");
+    frame.setAttribute("sandbox", "");
     frame.referrerPolicy = "no-referrer";
     frame.srcdoc = String(result.searchSuggestions);
     frame.style.width = "100%";
