@@ -160,7 +160,7 @@ async function requestGroundedGemini(env, prompt, maxOutputTokens, origin) {
     tools: [{ googleSearch: {} }],
     generationConfig: { responseMimeType: "application/json", temperature: 0.15, maxOutputTokens }
   });
-  const models = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"];
+  const models = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
   let response;
   for (const model of models) {
     response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(env.GEMINI_API_KEY), {
@@ -168,7 +168,7 @@ async function requestGroundedGemini(env, prompt, maxOutputTokens, origin) {
       headers: { "Content-Type": "application/json" },
       body: requestBody
     });
-    if (response.status !== 404) break;
+    if (![404, 429, 503].includes(response.status)) break;
   }
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
