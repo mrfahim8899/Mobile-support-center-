@@ -97,7 +97,7 @@ test("Product research uses Exa live web search and Groq Free AI with source evi
   assert.ok(worker.includes('response_format: { type: "json_object" }'));
   assert.ok(worker.includes("EXA_API_KEY"));
   assert.ok(worker.includes("GROQ_API_KEY"));
-  assert.ok(worker.includes("No paid fallback is configured"));
+  assert.match(worker, /no paid fallback is configured/i);
   assert.ok(!worker.includes("generativelanguage.googleapis.com"));
   assert.ok(!worker.includes("GEMINI_API_KEY"));
 });
