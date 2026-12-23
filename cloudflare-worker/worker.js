@@ -1,13 +1,12 @@
 /**
  * Mobile Support Centre — Telegram notification relay.
- * Configure BOT_TOKEN, CHAT_ID, GEMINI_API_KEY and optional HF_API_KEY / POLLINATIONS_API_KEY as Worker Secrets.
+ * Configure BOT_TOKEN, CHAT_ID and GEMINI_API_KEY as Worker Secrets.
  */
 const ALLOWED_ORIGINS = new Set([
   "https://mobile-service-center-admin-panel.vercel.app",
   "https://mrfahim8899.github.io",
 ]);
 const MAX_BODY_BYTES = 50000;
-const MAX_ENHANCE_BODY_BYTES = 6500000;
 const recentRequests = new Map();
 
 function json(data, status = 200, origin = "") {
@@ -160,7 +159,7 @@ async function requestGroundedGemini(env, prompt, maxOutputTokens, origin) {
     tools: [{ googleSearch: {} }],
     generationConfig: { responseMimeType: "application/json", temperature: 0.15, maxOutputTokens }
   });
-  const models = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+  const models = ["gemini-2.5-flash", "gemini-2.5-pro"];
   let response;
   for (const model of models) {
     response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(env.GEMINI_API_KEY), {
@@ -283,186 +282,6 @@ async function fetchPublicImageUrl(inputUrl) {
   }
   throw new Error("Unable to resolve image URL");
 }
-async function searchPublicProductImage(productName, angle, offset, origin) {
-  const query = clean(productName, 120) + " official product photo " + clean(angle, 80);
-  const searchUrl = new URL("https://www.bing.com/images/search");
-  searchUrl.search = new URLSearchParams({ q: query, form: "HDRSC2", first: "1" }).toString();
-  const response = await fetch(searchUrl.href, { headers: { "Accept": "text/html,application/xhtml+xml", "User-Agent": "Mozilla/5.0 (compatible; MSCProductImageSearch/1.0)" } });
-  if (!response.ok) throw new Error("Bing image search HTTP " + response.status);
-  const html = await response.text();
-  const matches = [...html.matchAll(/"murl"\s*:\s*"((?:\\.|[^"\\])+)"/g)];
-  const candidates = [], seen = new Set();
-  for (const match of matches) {
-    let imageUrl = "";
-    try { imageUrl = JSON.parse('"'+match[1]+'"'); } catch { continue; }
-    imageUrl = imageUrl.replace(/\\u0026/gi, "&").replace(/&amp;/g, "&");
-    if (!isPublicHttpUrl(imageUrl) || seen.has(imageUrl)) continue;
-    seen.add(imageUrl); candidates.push(imageUrl);
-    if (candidates.length >= 36) break;
-  }
-  if (!candidates.length) throw new Error("Bing returned no direct product image results");
-  const start = Math.max(0, Number(offset) || 0) % candidates.length;
-  const ordered = candidates.slice(start).concat(candidates.slice(0, start));
-  for (const imageUrl of ordered) {
-    try {
-      const image = await fetchPublicImageUrl(imageUrl);
-      if (image.mimeType.startsWith("image/") && image.bytes.length >= 4000)
-        return providerImage(image.bytes, image.mimeType, "Bing Public Image Search", origin);
-    } catch {}
-  }
-  throw new Error("Bing results did not contain a fetchable image");
-}
-
-function providerJson(data, status, origin, provider) {
-  const response = json(data, status, origin);
-  const headers = new Headers(response.headers);
-  headers.set("X-AI-Provider", provider);
-  headers.set("Access-Control-Expose-Headers", "X-AI-Provider");
-  return new Response(response.body, { status: response.status, headers });
-}
-function providerImage(bytes, mimeType, provider, origin) {
-  const headers = new Headers({
-    "Content-Type": mimeType || "image/png",
-    "Cache-Control": "no-store",
-    "X-Content-Type-Options": "nosniff",
-    "X-AI-Provider": provider,
-    "Access-Control-Expose-Headers": "X-AI-Provider",
-    "Vary": "Origin"
-  });
-  if (ALLOWED_ORIGINS.has(origin)) {
-    headers.set("Access-Control-Allow-Origin", origin);
-    headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    headers.set("Access-Control-Allow-Headers", "Content-Type");
-  }
-  return new Response(bytes, { status: 200, headers });
-}
-function bytesToBase64(bytes) { let binary = ""; for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(binary); }
-function base64ToBytes(value) {
-  const binary = atob(value);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-}
-async function geminiImage(env, prompt, imageBase64 = "", mimeType = "image/jpeg") {
-  if (!env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
-  const models = ["gemini-2.5-flash-image", "gemini-2.0-flash-exp-image-generation"];
-  let lastError = "Gemini image generation failed.";
-  for (const model of models) {
-    try {
-      const parts = imageBase64
-        ? [{ text: prompt }, { inlineData: { mimeType, data: imageBase64 } }]
-        : [{ text: prompt }];
-      const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(env.GEMINI_API_KEY), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts }],
-          generationConfig: { responseModalities: ["IMAGE", "TEXT"], temperature: imageBase64 ? 0.25 : 0.65 }
-        })
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        lastError = clean(result?.error?.message, 240) || "Gemini returned HTTP " + response.status;
-        continue;
-      }
-      const imagePart = (result?.candidates?.[0]?.content?.parts || []).find(part => part?.inlineData?.data && /^image\//.test(part.inlineData.mimeType || ""));
-      if (imagePart) return { bytes: base64ToBytes(imagePart.inlineData.data), mimeType: imagePart.inlineData.mimeType || "image/png", model };
-      lastError = clean((result?.candidates?.[0]?.content?.parts || []).find(part => part?.text)?.text, 240) || "Gemini did not return an image.";
-    } catch (error) { lastError = clean(error?.message, 240) || "Gemini image service unavailable."; }
-  }
-  throw new Error(lastError);
-}
-async function huggingFaceImage(env, prompt, options = {}) {
-  if (!env.HF_API_KEY) throw new Error("HF_API_KEY is not configured");
-  const models = options.imageBase64
-    ? ["Qwen/Qwen-Image-Edit", "black-forest-labs/FLUX.2-dev"]
-    : ["black-forest-labs/FLUX.1-schnell", "stabilityai/stable-diffusion-xl-base-1.0"];
-  let lastError = "Hugging Face image inference failed.";
-  for (const model of models) {
-    try {
-      const body = options.imageBase64
-        ? { inputs: options.imageBase64, parameters: { prompt, negative_prompt: "changed product, altered logo, extra products, text, watermark, blurry, distorted geometry", guidance_scale: 5, num_inference_steps: 8 } }
-        : { inputs: prompt, parameters: { negative_prompt: "text, watermark, blurry, low resolution, extra products", width: 1024, height: 1024, num_inference_steps: 4 } };
-      const response = await fetch("https://router.huggingface.co/hf-inference/models/" + model, {
-        method: "POST",
-        headers: { "Authorization": "Bearer " + env.HF_API_KEY, "Content-Type": "application/json", "Accept": "image/png" },
-        body: JSON.stringify(body)
-      });
-      const contentType = response.headers.get("Content-Type") || "";
-      if (!response.ok || !contentType.startsWith("image/")) {
-        const errorText = await response.text();
-        lastError = clean(errorText, 220) || "Hugging Face " + model + " returned HTTP " + response.status;
-        continue;
-      }
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      if (bytes.length) return { bytes, mimeType: contentType.split(";")[0], model };
-      lastError = "Hugging Face returned an empty image.";
-    } catch (error) { lastError = clean(error?.message, 220) || "Hugging Face inference unavailable."; }
-  }
-  throw new Error(lastError);
-}
-
-async function pollinationsEditedImage(env, prompt, imageBytes, mimeType) {
-  const form = new FormData();
-  form.append("image", new Blob([imageBytes], { type: mimeType }), "product-source." + (mimeType.split("/")[1] || "jpg"));
-  form.append("prompt", prompt);
-  form.append("model", "google/gemini-2.5-flash-image");
-  form.append("response_format", "b64_json");
-  const headers = {};
-  if (env.POLLINATIONS_API_KEY) headers.Authorization = "Bearer " + env.POLLINATIONS_API_KEY;
-  const response = await fetch("https://gen.pollinations.ai/v1/images/edits", { method: "POST", headers, body: form });
-  if (!response.ok) throw new Error("Pollinations image-edit returned HTTP " + response.status);
-  const type = response.headers.get("Content-Type") || "";
-  if (type.startsWith("image/")) return { bytes: new Uint8Array(await response.arrayBuffer()), mimeType: type.split(";")[0] };
-  const result = await response.json();
-  const encoded = result?.data?.[0]?.b64_json || result?.imageBase64;
-  if (encoded) return { bytes: base64ToBytes(encoded), mimeType: "image/png" };
-  const url = result?.data?.[0]?.url || result?.url;
-  if (url) {
-    const imageResponse = await fetch(url);
-    const imageType = (imageResponse.headers.get("Content-Type") || "").split(";")[0];
-    if (imageResponse.ok && imageType.startsWith("image/")) return { bytes: new Uint8Array(await imageResponse.arrayBuffer()), mimeType: imageType };
-  }
-  throw new Error("Pollinations did not return an edited image.");
-}
-async function generateProductImage(productName, angle, offset, origin) {
-  try { return await searchPublicProductImage(productName, angle, offset, origin); }
-  catch (error) { return json({ ok:false, error:"Bing Public Image Search থেকে প্রাসঙ্গিক ছবি পাওয়া যায়নি। " + clean(error?.message,180) },404,origin); }
-}
-
-async function enhanceProductPhoto(env, data, origin) {
-  const imageBase64 = String(data?.imageBase64 || "");
-  const mimeType = clean(data?.mimeType, 40).toLowerCase();
-  if (!/^image\/(jpeg|png|webp)$/.test(mimeType) || imageBase64.length < 1000 || imageBase64.length > 5800000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) {
-    return json({ ok: false, error: "একটি বৈধ JPEG, PNG বা WebP ছবি দিন (সর্বোচ্চ ৫ MB)।" }, 400, origin);
-  }
-  const imageBytes = base64ToBytes(imageBase64);
-  const productName = clean(data?.productName, 140) || "the exact product shown in the input photo";
-  const prompt = [
-    "Edit the supplied product photograph into premium commercial studio product photography.",
-    "CRITICAL PRODUCT PRESERVATION: preserve the exact same physical product from the input image. Do not redesign, replace, add, remove, reshape, recolor, relabel, or alter any product feature, logo, brand mark, ports, buttons, camera lenses, texture, proportions, packaging, text, or accessories. Keep product identity faithful to the source photo.",
-    "Remove only the cluttered background and replace it with the requested premium studio setting. Entire product visible, sharp, photorealistic, centered. No text, watermark, props, or extra products.",
-    "Studio preset: " + ({ cleanWhite:"Clean White Studio, pure white seamless background, balanced softbox lighting", darkLuxury:"Dark Luxury Studio, deep charcoal background, refined warm rim lighting", softShadow:"Soft Shadow Studio, pale neutral background and realistic soft grounded shadow", cinematicGlow:"Cinematic Glow, subtle dramatic gradient background and controlled cinematic edge glow" }[clean(data?.preset,40)] || "Clean White Studio"),
-    "User style instruction (apply only to lighting/background; never override product preservation): " + clean(data?.customPrompt,500),
-    "Product context only: " + productName
-  ].join(" ");
-  const failures = [];
-  try {
-    const image = await geminiImage(env, prompt, imageBase64, mimeType);
-    return providerJson({ ok: true, imageBase64: bytesToBase64(image.bytes), mimeType: image.mimeType, provider: "Google Gemini (" + image.model + ")" , sourceImageUsed: true }, 200, origin, "Google Gemini");
-  } catch (error) { failures.push("Gemini: " + clean(error.message, 140)); }
-  try {
-    const image = await huggingFaceImage(env, prompt, { imageBase64, mimeType });
-    return providerJson({ ok: true, imageBase64: bytesToBase64(image.bytes), mimeType: image.mimeType, provider: "Hugging Face (" + image.model + ")" , sourceImageUsed: true }, 200, origin, "Hugging Face");
-  } catch (error) { failures.push("Hugging Face: " + clean(error.message, 140)); }
-  try {
-    const image = await pollinationsEditedImage(env, prompt, imageBytes, mimeType);
-    return providerJson({ ok: true, imageBase64: bytesToBase64(image.bytes), mimeType: image.mimeType, provider: "Pollinations Image Edit" , sourceImageUsed: true }, 200, origin, "Pollinations");
-  } catch (error) { failures.push("Pollinations: " + clean(error.message, 140)); }
-  return json({ ok: false, error: "আসল ছবি সম্পাদনার সব AI provider ব্যর্থ হয়েছে। " + failures.join(" | ") + (env.POLLINATIONS_API_KEY ? "" : " Pollinations image-edit API-এর জন্য ঐচ্ছিক POLLINATIONS_API_KEY প্রয়োজন হতে পারে।") }, 502, origin);
-}
-
-
 async function generateBulkProductDetails(env, data, origin) {
   const source = String(data?.text || "").trim().slice(0, 20000);
   if (source.length < 3) return json({ ok: false, error: "Paste a product/model list first." }, 400, origin);
@@ -567,20 +386,12 @@ export default {
       try { const image = await fetchPublicImageUrl(sourceUrl); const headers = corsHeaders(origin); headers.set("Content-Type", image.mimeType); headers.set("Cache-Control", "public, max-age=300"); headers.set("X-Content-Type-Options", "nosniff"); return new Response(image.bytes, { status:200, headers }); }
       catch (error) { return json({ ok:false, error:clean(error.message, 180) || "Image proxy failed." }, 502, origin); }
     }
-    if (request.method === "GET" && routePath.endsWith("/ai-product-image")) {
-      const productName = clean(requestUrl.searchParams.get("name"), 120);
-      const angle = clean(requestUrl.searchParams.get("angle"), 80);
-      const allowedAngles = new Set(["front three-quarter hero angle","rear three-quarter angle","clean side profile angle","premium top-down detail angle"]);
-      if (productName.length < 2 || !allowedAngles.has(angle)) return new Response("Invalid image request", { status: 400 });
-      return generateProductImage(productName, angle, [...allowedAngles].indexOf(angle) * 4, origin);
-    }
     if (request.method !== "POST") return json({ ok: false, error: "Method not allowed" }, 405, origin);
     // Browser requests must use an approved Origin. Native Android requests normally
     // omit Origin entirely, so allow that case without adding permissive CORS headers.
     if (origin && !ALLOWED_ORIGINS.has(origin)) return json({ ok: false, error: "Origin not allowed" }, 403, origin);
     const pathname = new URL(request.url).pathname.replace(/\/+$/, "");
-    const isEnhanceRoute = pathname.endsWith("/ai-enhance-photo");
-    const maxBodyBytes = isEnhanceRoute ? MAX_ENHANCE_BODY_BYTES : MAX_BODY_BYTES;
+    const maxBodyBytes = MAX_BODY_BYTES;
     const size = Number(request.headers.get("Content-Length") || 0);
     if (size > maxBodyBytes) return json({ ok: false, error: "Request too large" }, 413, origin);
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
@@ -600,7 +411,6 @@ export default {
     } catch {
       return json({ ok: false, error: "Invalid JSON" }, 400, origin);
     }
-    if (pathname.endsWith("/ai-enhance-photo")) return enhanceProductPhoto(env, data, origin);
     if (pathname.endsWith("/ai-bulk-products")) return generateBulkProductDetails(env, data, origin);
     if (pathname.endsWith("/ai-product")) {
       const modelName = clean(data?.modelName, 120);
