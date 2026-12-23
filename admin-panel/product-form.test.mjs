@@ -46,13 +46,28 @@ test("Bulk preview and Firestore save include MRP and separate compatibility lis
   assert.ok(app.includes('originalPrice:p.originalPrice===""||p.originalPrice==null?undefined:Number(p.originalPrice)'));
 });
 
-test("Product images support URL input, Bing auto-fetch and local file preview", () => {
+test("Product images use camera/gallery upload and direct Image URL without AI or Bing image search", () => {
   assert.match(html, /id="pImageUrl"/);
-  assert.match(html, /id="pImage" type="file" accept="image\/\*" multiple/);
-  assert.match(app, /\$\("pImageUrlAddBtn"\)\.onclick/);
-  assert.match(app, /parsedImageUrl\.protocol !== "https:"/);
-  assert.match(app, /function renderProductImagePreviews\(\)/);
-  assert.match(app, /bulkWorkerEndpoint\("ai-product-image"\)/);
+  assert.match(html, /id="pCameraBtn"/);
+  assert.match(html, /id="pGalleryBtn"/);
+  assert.match(html, /id="pCamera" type="file" accept="image\\/\\*" capture="environment"/);
+  assert.match(html, /id="pImage" type="file" accept="image\\/\\*" multiple hidden/);
+  assert.match(app, /\\$\\("pImageUrlAddBtn"\\)\\.onclick/);
+  assert.match(app, /\\$\\("pCamera"\\)\\.addEventListener\\("change", addSelectedProductFiles\\)/);
+  assert.match(app, /\\$\\("pImage"\\)\\.addEventListener\\("change", addSelectedProductFiles\\)/);
+  assert.match(app, /function renderProductImagePreviews\\(\\)/);
+  assert.match(app, /async function uploadProductImage\\(file, onFallback\\)/);
+  assert.match(app, /return compressImageToFirestoreDataUrl\\(file\\)/);
+  assert.doesNotMatch(app, /bulkWorkerEndpoint\\("ai-product-image"\\)|fetchBulkImage|generateAIProductImages/);
+  assert.doesNotMatch(html, /AI Studio Gallery|Google-এ ছবি খুঁজুন|aiProductImageGenerateBtn/);
+});
+
+test("Mobile Back closes modals first, returns subpages to Dashboard and confirms exit", () => {
+  assert.match(app, /history\\.pushState/);
+  assert.match(app, /window\\.addEventListener\\("popstate", handleAdminPopState\\)/);
+  assert.match(app, /closeVisibleAdminModal\\(\\)/);
+  assert.match(app, /page\\("dashboard", \\{ fromPopState: true \\}\\)/);
+  assert.match(app, /window\\.confirm\\("Admin Panel থেকে বের হতে চান\\?"\\)/);
 });
 
 test("Grounding sources and Google Search suggestions are shown safely", () => {
