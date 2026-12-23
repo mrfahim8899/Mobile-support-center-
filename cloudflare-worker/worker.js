@@ -348,8 +348,7 @@ async function generateBulkProductDetails(env, data, origin) {
     "Category / Prefix: "+categoryPrefix,
     "Default price (BDT) supplied by admin: "+defaultPrice,
     "Default stock supplied by admin: "+defaultStock,
-    "Product list:
-"+source
+    "Product list:\n"+source
   ].join("
 ");
   try {
