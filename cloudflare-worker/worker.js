@@ -49,13 +49,16 @@ const PRODUCT_SPEC_FIELDS = {
 };
 
 function productFamily(product) {
-  const label = [product?.name, product?.model, product?.category, product?.type].join(" ").toLowerCase();
+  const categoryType = [product?.category, product?.type].join(" ").toLowerCase();
+  const name = [product?.name, product?.model].join(" ").toLowerCase();
+  const label = categoryType + " " + name;
   if (/power bank|battery pack|portable charger/.test(label)) return "charger";
-  if (/battery|batt(?:ery)?\b|ab\d{4,}/.test(label)) return "battery";
-  if (/smartphone|feature phone|button phone|mobile phone|handset/.test(label)) return "phone";
+  if (/battery|batt(?:ery)?\b/.test(categoryType)) return "battery";
+  if (/smartphone|feature phone|button phone|mobile phone|handset/.test(categoryType)) return "phone";
+  if (/battery|batt(?:ery)?\b|ab\d{4,}/.test(name)) return "battery";
   if (/display|lcd|oled|amoled/.test(label)) return "display";
   if (/touch|ribbon|flex|charging port|speaker|microphone|mic\b|camera module|\bic\b|board part|earpiece/.test(label)) return "parts";
-  if (/charger|charging adapter|cable|power bank/.test(label)) return "charger";
+  if (/charger|charging adapter|cable/.test(label)) return "charger";
   if (/earbud|tws|headphone|neckband|headset/.test(label)) return "audio";
   if (/cover|case|tempered glass|screen protector|accessor/.test(label)) return "accessory";
   return "other";
