@@ -46,13 +46,29 @@ test("Bulk preview and Firestore save include MRP and separate compatibility lis
   assert.ok(app.includes('originalPrice:p.originalPrice===""||p.originalPrice==null?undefined:Number(p.originalPrice)'));
 });
 
-test("Product images support URL input, Bing auto-fetch and local file preview", () => {
-  assert.match(html, /id="pImageUrl"/);
-  assert.match(html, /id="pImage" type="file" accept="image\/\*" multiple/);
-  assert.match(app, /\$\("pImageUrlAddBtn"\)\.onclick/);
-  assert.match(app, /parsedImageUrl\.protocol !== "https:"/);
-  assert.match(app, /function renderProductImagePreviews\(\)/);
-  assert.match(app, /bulkWorkerEndpoint\("ai-product-image"\)/);
+test("Product images use camera/gallery upload and direct Image URL without AI or Bing image search", () => {
+  assert.ok(html.includes('id="pImageUrl"'));
+  assert.ok(html.includes('id="pCameraBtn"'));
+  assert.ok(html.includes('id="pGalleryBtn"'));
+  assert.ok(html.includes('id="pCamera" type="file" accept="image/*" capture="environment"'));
+  assert.ok(html.includes('id="pImage" type="file" accept="image/*" multiple hidden'));
+  assert.ok(app.includes('$("pImageUrlAddBtn").onclick'));
+  assert.ok(app.includes('$("pCamera").addEventListener("change", addSelectedProductFiles)'));
+  assert.ok(app.includes('$("pImage").addEventListener("change", addSelectedProductFiles)'));
+  assert.ok(app.includes("function renderProductImagePreviews()"));
+  assert.ok(app.includes("async function uploadProductImage(file, onFallback)"));
+  assert.ok(app.includes("return compressImageToFirestoreDataUrl(file)"));
+  assert.ok(!app.includes('bulkWorkerEndpoint("ai-product-image")'));
+  assert.ok(!app.includes("fetchBulkImage") && !app.includes("generateAIProductImages"));
+  assert.ok(!html.includes("AI Studio Gallery") && !html.includes("Google-এ ছবি খুঁজুন") && !html.includes("aiProductImageGenerateBtn"));
+});
+
+test("Mobile Back closes modals first, returns subpages to Dashboard and confirms exit", () => {
+  assert.ok(app.includes("history.pushState"));
+  assert.ok(app.includes('window.addEventListener("popstate", handleAdminPopState)'));
+  assert.ok(app.includes("closeVisibleAdminModal()"));
+  assert.ok(app.includes('page("dashboard", { fromPopState: true })'));
+  assert.ok(app.includes('window.confirm("Admin Panel থেকে বের হতে চান?")'));
 });
 
 test("Grounding sources and Google Search suggestions are shown safely", () => {
