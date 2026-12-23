@@ -56,7 +56,7 @@ test("Product images support URL input, Bing auto-fetch and local file preview",
 test("Grounding sources and Google Search suggestions are shown safely", () => {
   assert.match(html, /id="aiGroundingEvidence"/);
   assert.match(html, /id="bulkGroundingEvidence"/);
-  assert.match(app, /frame\.setAttribute\("sandbox", "allow-same-origin"\)/);
+  assert.match(app, /frame\.setAttribute\("sandbox", ""\)/);
   assert.match(app, /source\.url/);
   assert.match(app, /item\.priceBasis/);
 });
