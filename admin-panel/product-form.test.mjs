@@ -42,9 +42,7 @@ test("Bulk preview and Firestore save include MRP and separate compatibility lis
     assert.ok(app.includes('["' + field + '"'), "Missing Firestore compatibility mapping: " + field);
   }
   assert.match(app, /p\.compatibility\?\.\[field\]/);
-  /* bulk preview reads each field through the dynamic key map */
-  }
-  assert.match(app, /originalPrice:p\.originalPrice===\"\\"\|\|p\.originalPrice==null\?undefined:Number\(p\.originalPrice\)/);
+  assert.ok(app.includes('originalPrice:p.originalPrice===""||p.originalPrice==null?undefined:Number(p.originalPrice)'));
 });
 
 test("Product images support URL input, Bing auto-fetch and local file preview", () => {
