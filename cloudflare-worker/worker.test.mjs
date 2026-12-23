@@ -155,3 +155,82 @@ test("bulk product AI requests Google Search grounding and refuses zero-price or
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("single-product AI refuses zero prices and placeholder specifications", async () => {
+  const invalidProduct = {
+    name: "Samsung AB463651BU Battery",
+    brand: "Samsung",
+    model: "AB463651BU",
+    warranty: "Seller warranty (confirm with supplier)",
+    category: "Battery",
+    type: "Replacement battery",
+    colors: [],
+    description: "A replacement battery for compatible Samsung devices. Check the connector and fit before installation. Verify the exact device variant with the supplier.",
+    specifications: {
+      "Capacity (mAh)": "Not reliably available",
+      "Voltage": "3.7 V",
+      "Battery Type": "Li-Ion",
+      "Connector Type": "3-pin",
+      "Compatible Models": "Samsung SGH-D900"
+    },
+    suggestedPriceBDT: 0,
+    priceBasis: ""
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify(groundedGeminiResponse(invalidProduct)), { status: 200 });
+  try {
+    const request = new Request("https://worker.example/ai-product", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.33" },
+      body: JSON.stringify({ modelName: "Samsung AB463651BU" })
+    });
+    const response = await worker.fetch(request, { GEMINI_API_KEY: "test-key" });
+    assert.equal(response.status, 502);
+    const payload = await response.json();
+    assert.equal(payload.ok, false);
+    assert.match(payload.error, /Missing:/);
+    assert.equal("product" in payload, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("bulk product AI rejects a product without a verified positive Bangladesh price", async () => {
+  const invalidProduct = {
+    name: "Samsung AB463651BU Battery",
+    brand: "Samsung",
+    model: "AB463651BU",
+    warranty: "Seller warranty (confirm with supplier)",
+    category: "Battery",
+    type: "Replacement battery",
+    colors: [],
+    description: "A replacement battery for compatible Samsung devices. Check the connector and fit before installation. Verify the exact device variant with the supplier.",
+    specifications: {
+      "Capacity (mAh)": "1200 mAh",
+      "Voltage": "3.7 V",
+      "Battery Type": "Li-Ion",
+      "Connector Type": "3-pin",
+      "Compatible Models": "Samsung SGH-D900"
+    },
+    suggestedPriceBDT: 0,
+    priceBasis: ""
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify(groundedGeminiResponse({ products: [invalidProduct] })), { status: 200 });
+  try {
+    const request = new Request("https://worker.example/ai-bulk-products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.34" },
+      body: JSON.stringify({ text: "Samsung AB463651BU", defaultPrice: 0, defaultStock: 0 })
+    });
+    const response = await worker.fetch(request, { GEMINI_API_KEY: "test-key" });
+    assert.equal(response.status, 502);
+    const payload = await response.json();
+    assert.equal(payload.ok, false);
+    assert.match(payload.error, /Bangladesh market price/);
+    assert.equal("products" in payload, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
