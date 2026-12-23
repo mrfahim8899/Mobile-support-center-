@@ -76,7 +76,7 @@ function normalizeCompatibility(raw, family, name, type, specifications) {
   const fields = { battery: "compatibleBatteryModels", display: "compatibleDisplayModels", parts: "compatiblePartModels", cover: "compatibleCoverModels", glass: "compatibleGlassModels" };
   const result = Object.fromEntries(Object.entries(fields).map(([key, field]) => {
     const values = Array.isArray(source[key]) ? source[key] : [];
-    return [field, values.slice(0, 80).map(value => clean(value, 100)).filter(Boolean)];
+    return [field, values.slice(0, 80).map(value => clean(value, 100)).filter(value => value && !isPlaceholder(value))];
   }));
   let target = "";
   let specValue = "";
@@ -105,7 +105,7 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "") {
   const suggestedPriceBDT = Number(raw?.suggestedPriceBDT);
   const originalPriceBDT = raw?.originalPriceBDT == null ? null : Number(raw.originalPriceBDT);
   const priceBasis = clean(raw?.priceBasis, 500);
-  const colors = Array.isArray(raw?.colors) ? raw.colors.slice(0, 12).map(value => clean(value, 40)).filter(Boolean) : [];
+  const colors = Array.isArray(raw?.colors) ? raw.colors.slice(0, 12).map(value => clean(value, 40)).filter(value => value && !isPlaceholder(value)) : [];
   const family = productFamily({ name, model, category, type });
   const required = PRODUCT_SPEC_FIELDS[family] || PRODUCT_SPEC_FIELDS.other;
   const missing = [];
@@ -116,7 +116,7 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "") {
   if (!type || isPlaceholder(type)) missing.push("Type / Sub-category");
   if (isPlaceholder(warranty)) missing.push("Warranty terms");
   const sentenceCount = (description.match(/[.!?](?:\s|$)/g) || []).length;
-  if (!description || sentenceCount < 3 || sentenceCount > 4) missing.push("3–4 sentence English description");
+  if (!description || isPlaceholder(description) || sentenceCount < 3 || sentenceCount > 4) missing.push("3–4 sentence English description");
   for (const key of required) {
     const value = specifications[key];
     if (!value || isPlaceholder(value)) {
@@ -142,7 +142,7 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "") {
   }
   return {
     name, brand, model, warranty, category, type,
-    badge: clean(raw?.badge, 40),
+    badge: isPlaceholder(raw?.badge) ? "" : clean(raw?.badge, 40),
     colors,
     description,
     specifications,
