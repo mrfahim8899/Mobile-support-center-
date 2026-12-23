@@ -16,7 +16,8 @@ The Android customer app reads product documents from `products/{productId}`. Th
 | `category` | string | yes | Category |
 | `badge` | string | no | Optional badge |
 | `colors` | array<string> | no | Available colors |
-| `type` | string | no | Existing product type |
+| `type` | string | no | Existing Android-compatible product type code (bud, chg, cas, pb, cab, wat, std, spk); keep this compact value stable for existing customer UI behavior. |
+| `productSubcategory` | string | no | Descriptive category-specific product type/sub-category shown in the Admin Panel; ignored safely by older Android clients. |
 | `imageUrl` | string | no | First product image; retained for compatibility with older Android cards |
 | `images` | array<string> | no | Up to 4 HTTPS image URLs or compressed JPEG Base64 Data URLs; first item must match `imageUrl`. Each Base64 Data URL should be no larger than 170 KiB so the product document stays below Firestore's 1 MiB document limit. |
 | `stockQuantity` / `stock` | number | no | Admin stock count; retained for existing Admin Panel stock workflows. |
