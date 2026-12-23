@@ -23,6 +23,7 @@ test("Single AI Auto-Fill maps grounded price, MRP and compatibility into the fo
   assert.match(app, /const suggestedPrice = Number\(product\.suggestedPriceBDT\)/);
   assert.match(app, /const originalPrice = Number\(product\.originalPriceBDT\)/);
   assert.match(app, /product\.compatibility\?\.\[field\]/);
+  assert.match(app, /originalPrice <= price/);
   assert.match(app, /renderGroundingEvidence\("aiGroundingEvidence", result\)/);
 });
 
@@ -49,6 +50,7 @@ test("Product images support URL input, Bing auto-fetch and local file preview",
   assert.match(html, /id="pImageUrl"/);
   assert.match(html, /id="pImage" type="file" accept="image\/\*" multiple/);
   assert.match(app, /\$\("pImageUrlAddBtn"\)\.onclick/);
+  assert.match(app, /parsedImageUrl\.protocol !== "https:"/);
   assert.match(app, /function renderProductImagePreviews\(\)/);
   assert.match(app, /bulkWorkerEndpoint\("ai-product-image"\)/);
 });
