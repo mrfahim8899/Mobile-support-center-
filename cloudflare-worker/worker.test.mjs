@@ -82,7 +82,8 @@ test("single-product AI requests Google Search grounding and rejects ungrounded 
       "Connector Type": "3-pin",
       "Compatible Models": "Samsung SGH-D900, Samsung E900"
     },
-    suggestedPriceBDT: 350
+    suggestedPriceBDT: 350,
+    priceBasis: "Current Bangladesh retailer listings around ৳350"
   };
   const originalFetch = globalThis.fetch;
   let requestBody;
@@ -127,7 +128,8 @@ test("bulk product AI requests Google Search grounding and refuses zero-price or
       "Compatible Models": "Samsung SGH-D900, Samsung E900"
     },
     badge: "",
-    suggestedPriceBDT: 350
+    suggestedPriceBDT: 350,
+    priceBasis: "Current Bangladesh retailer listings around ৳350"
   };
   const originalFetch = globalThis.fetch;
   let requestBody;
