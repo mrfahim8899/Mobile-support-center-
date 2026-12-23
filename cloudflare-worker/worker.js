@@ -156,8 +156,8 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin) {
   if (!env.EXA_API_KEY) return { error: json({ ok: false, error: "Live search is not configured. Add EXA_API_KEY as a Worker secret." }, 503, origin) };
   if (!env.GROQ_API_KEY) return { error: json({ ok: false, error: "Free AI is not configured. Add GROQ_API_KEY as a Worker secret." }, 503, origin) };
 
-  const bulkMatch = prompt.match(/Product list:\\n([\\s\\S]*)$/);
-  const singleMatch = prompt.match(/Product name\\/model supplied by admin:\\s*([\\s\\S]*)$/);
+  const bulkMatch = prompt.match(/Product list:\n([\s\S]*)$/);
+  const singleMatch = prompt.match(/Product name\/model supplied by admin:\s*([\s\S]*)$/);
   const subject = (bulkMatch?.[1] || singleMatch?.[1] || prompt).trim().slice(0, 20000);
   const query = "Find current, real web sources for these exact mobile phone, battery, spare-part or accessory product models: " +
     subject + ". Prioritize manufacturer specifications, official support pages, established repair-parts catalogues and current Bangladesh retailer listings. Return exact model compatibility, technical specifications and Bangladesh Taka prices where available.";
@@ -183,16 +183,16 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin) {
     return { error: json({ ok: false, error: message || "Exa live search failed. Check EXA_API_KEY and the free monthly quota." }, searchResponse.status === 429 ? 429 : 502, origin) };
   }
   const results = Array.isArray(searchData?.results) ? searchData.results : [];
-  const sources = results.filter(item => typeof item?.url === "string" && /^https?:\\/\\//i.test(item.url))
+  const sources = results.filter(item => typeof item?.url === "string" && /^https?:\/\//i.test(item.url))
     .slice(0, 8).map(item => ({ title: clean(item.title || new URL(item.url).hostname, 180), url: item.url }));
   if (!sources.length) return { error: json({ ok: false, error: "Exa live search returned no usable source URLs. No unverified product data was accepted." }, 502, origin) };
 
   const evidence = results.slice(0, 8).map((item, index) =>
-    "SOURCE " + (index + 1) + "\\nTitle: " + clean(item.title, 180) +
-    "\\nURL: " + clean(item.url, 1000) +
-    "\\nPublished: " + clean(item.publishedDate || "not provided", 40) +
-    "\\nContent: " + clean(item.text || (Array.isArray(item.highlights) ? item.highlights.join(" ") : ""), 1800)
-  ).join("\\n\\n").slice(0, 8000);
+    "SOURCE " + (index + 1) + "\nTitle: " + clean(item.title, 180) +
+    "\nURL: " + clean(item.url, 1000) +
+    "\nPublished: " + clean(item.publishedDate || "not provided", 40) +
+    "\nContent: " + clean(item.text || (Array.isArray(item.highlights) ? item.highlights.join(" ") : ""), 1800)
+  ).join("\n\n").slice(0, 8000);
 
   const systemPrompt = [
     "You are a careful live-web-research product catalog specialist for a Bangladesh mobile repair and accessories retailer.",
@@ -213,7 +213,7 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin) {
         model: "openai/gpt-oss-20b",
         messages: [
           { role: "system", content: systemPrompt },
-          { role: "user", content: prompt + "\\n\\nLIVE EXA SEARCH EVIDENCE (cite these URLs in the returned source list):\\n" + evidence }
+          { role: "user", content: prompt + "\n\nLIVE EXA SEARCH EVIDENCE:\n" + evidence }
         ],
         temperature: 0.1,
         max_tokens: Math.min(maxOutputTokens, 3500),
@@ -232,9 +232,8 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin) {
   const output = aiData?.choices?.[0]?.message?.content;
   if (typeof output !== "string" || !output.trim()) return { error: json({ ok: false, error: "Groq returned an empty response based on live search evidence." }, 502, origin) };
   try {
-    const data = JSON.parse(output);
     return {
-      data,
+      data: JSON.parse(output),
       sources,
       searchQueries: [query.slice(0, 240)],
       searchSuggestions: ""
