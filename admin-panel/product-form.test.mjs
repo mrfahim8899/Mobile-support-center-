@@ -88,16 +88,18 @@ test("Shared schema documents the added compatibility fields and Android-safe su
 });
 
 
-test("Grounded AI uses Gemini 3.8 Flash Interactions API with Google Search evidence", () => {
-  assert.ok(worker.includes("https://generativelanguage.googleapis.com/v1beta/interactions"));
-  assert.ok(worker.includes('model: "gemini-3.8-flash"'));
-  assert.ok(worker.includes('{ type: "google_search" }'));
-  assert.ok(worker.includes("google_search_result"));
-  assert.ok(worker.includes("search_suggestions"));
-  assert.ok(worker.includes('response_format: { type: "text", mime_type: "application/json" }'));
-  assert.ok(worker.includes('"incomplete"'));
-  assert.ok(!worker.includes("gemini-2.5-pro"));
-  assert.ok(!worker.includes("gemini-2.5-flash"));
+test("Product research uses Exa live web search and Groq Free AI with source evidence", () => {
+  assert.ok(worker.includes("https://api.exa.ai/search"));
+  assert.ok(worker.includes('type: "auto"'));
+  assert.ok(worker.includes("maxAgeHours: 0"));
+  assert.ok(worker.includes("https://api.groq.com/openai/v1/chat/completions"));
+  assert.ok(worker.includes('model: "openai/gpt-oss-20b"'));
+  assert.ok(worker.includes('response_format: { type: "json_object" }'));
+  assert.ok(worker.includes("EXA_API_KEY"));
+  assert.ok(worker.includes("GROQ_API_KEY"));
+  assert.ok(worker.includes("No paid fallback is configured"));
+  assert.ok(!worker.includes("generativelanguage.googleapis.com"));
+  assert.ok(!worker.includes("GEMINI_API_KEY"));
 });
 
 test("Product image selection uses Cloudinary first and compressed Firestore fallback", () => {
