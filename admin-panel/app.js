@@ -84,6 +84,80 @@ function msg(message, error = false) {
   }
 }
 
+const COMPATIBILITY_FIELDS = [
+  ["compatibleBatteryModels", "pCompatibleBattery"],
+  ["compatibleDisplayModels", "pCompatibleDisplay"],
+  ["compatiblePartModels", "pCompatibleParts"],
+  ["compatibleCoverModels", "pCompatibleCover"],
+  ["compatibleGlassModels", "pCompatibleGlass"],
+];
+
+function parseModelList(value) {
+  return (Array.isArray(value) ? value : String(value || "").split(","))
+    .map(item => String(item || "").trim())
+    .filter(Boolean)
+    .slice(0, 80);
+}
+
+function renderGroundingEvidence(targetId, result) {
+  const host = $(targetId);
+  if (!host) return;
+  host.replaceChildren();
+  const sources = Array.isArray(result?.sources) ? result.sources : [];
+  const queries = Array.isArray(result?.searchQueries) ? result.searchQueries : [];
+  if (!sources.length && !queries.length && !result?.searchSuggestions) return;
+  const heading = document.createElement("strong");
+  heading.textContent = "Google Search evidence";
+  host.append(heading);
+  if (result?.searchSuggestions) {
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Google Search suggestions";
+    const frame = document.createElement("iframe");
+    frame.title = "Google Search suggestions";
+    frame.setAttribute("sandbox", "allow-same-origin");
+    frame.referrerPolicy = "no-referrer";
+    frame.srcdoc = String(result.searchSuggestions);
+    frame.style.width = "100%";
+    frame.style.minHeight = "54px";
+    frame.style.border = "0";
+    frame.style.background = "#fff";
+    details.append(summary, frame);
+    host.append(details);
+  }
+  if (queries.length) {
+    const queryDetails = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Search queries (" + queries.length + ")";
+    const list = document.createElement("ul");
+    queries.slice(0, 12).forEach(query => {
+      const item = document.createElement("li");
+      item.textContent = String(query);
+      list.append(item);
+    });
+    queryDetails.append(summary, list);
+    host.append(queryDetails);
+  }
+  if (sources.length) {
+    const list = document.createElement("ul");
+    sources.slice(0, 12).forEach(source => {
+      try {
+        const url = new URL(source.url);
+        if (!["http:", "https:"].includes(url.protocol)) return;
+        const item = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = url.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = String(source.title || url.hostname);
+        item.append(link);
+        list.append(item);
+      } catch {}
+    });
+    host.append(list);
+  }
+}
+
 const state = {
   user: null,
   products: [],
@@ -1065,8 +1139,15 @@ async function autoFillProductFromAI() {
     $("pColors").value = Array.isArray(product.colors) ? product.colors.join(", ") : String(product.colors || "");
     $("pDescription").value = product.description || "";
     $("pSpecs").value = Object.entries(product.specifications || {}).map(([key, value]) => key + "=" + value).join("\n");
-    // Price and stock are admin-controlled and intentionally remain unchanged.
-    window.showAdminToast?.("AI তথ্য পূরণ হয়েছে। স্পেসিফিকেশন ও আনুমানিক দাম যাচাই করে নিন।", "success");
+    const suggestedPrice = Number(product.suggestedPriceBDT);
+    if (Number.isFinite(suggestedPrice) && suggestedPrice > 0) $("pPrice").value = suggestedPrice;
+    const originalPrice = Number(product.originalPriceBDT);
+    if (Number.isFinite(originalPrice) && originalPrice > suggestedPrice) $("pOriginal").value = originalPrice;
+    COMPATIBILITY_FIELDS.forEach(([field, inputId]) => {
+      $(inputId).value = parseModelList(product.compatibility?.[field]).join(", ");
+    });
+    renderGroundingEvidence("aiGroundingEvidence", result);
+    window.showAdminToast?.("Google Search-ভিত্তিক তথ্য ও আনুমানিক দাম ফর্মে পূরণ হয়েছে। প্রকাশের আগে উৎস ও পণ্যের মিল যাচাই করুন।", "success");
   } catch (error) {
     msg("AI Auto-Fill ব্যর্থ: " + (error.message || "অজানা সমস্যা"), true);
   } finally {
@@ -1096,9 +1177,12 @@ function renderBulkPreview() {
     ${p.imageUrl ? `<img class="bulk-preview-image" src="${esc(p.imageUrl)}" alt="Product image">` : '<div class="bulk-preview-image" style="display:grid;place-items:center;color:var(--muted)">ছবি পাওয়া যায়নি — পরে যোগ করুন</div>'}
     <label>Product Name</label><input data-bulk-field="name" value="${esc(p.name)}">
     <div class="bulk-two"><div><label>Brand</label><input data-bulk-field="brand" value="${esc(p.brand)}"></div><div><label>Model / SKU</label><input data-bulk-field="model" value="${esc(p.model)}"></div></div>
-    <div class="bulk-two"><div><label>Price (৳)</label><input data-bulk-field="price" type="number" min="0" step=".01" value="${esc(p.price)}"></div><div><label>Stock</label><input data-bulk-field="stock" type="number" min="0" step="1" value="${esc(p.stock)}"></div></div>
-    <div class="bulk-two"><div><label>Warranty</label><input data-bulk-field="warranty" value="${esc(p.warranty)}"></div><div><label>Category</label><input data-bulk-field="category" value="${esc(p.category)}"></div></div>
-    <div class="bulk-two"><div><label>Type</label><input data-bulk-field="type" value="${esc(p.type)}"></div><div><label>Colors (comma separated)</label><input data-bulk-field="colors" value="${esc((p.colors || []).join(", "))}"></div></div>
+    <div class="bulk-two"><div><label>Price (৳)</label><input data-bulk-field="price" type="number" min="0" step=".01" value="${esc(p.price)}"></div><div><label>Regular / MRP Price (৳)</label><input data-bulk-field="originalPrice" type="number" min="0" step=".01" value="${esc(p.originalPrice || "")}"></div></div>
+    <div class="bulk-two"><div><label>Stock</label><input data-bulk-field="stock" type="number" min="0" step="1" value="${esc(p.stock)}"></div><div><label>Warranty</label><input data-bulk-field="warranty" value="${esc(p.warranty)}"></div></div>
+    <div class="bulk-two"><div><label>Category</label><input data-bulk-field="category" value="${esc(p.category)}"></div><div><label>Type / Sub-category</label><input data-bulk-field="type" value="${esc(p.type)}"></div></div>
+    <div class="bulk-two"><div><label>Colors (comma separated)</label><input data-bulk-field="colors" value="${esc((p.colors || []).join(", "))}"></div><div><label>Compatible Battery Models</label><input data-bulk-field="compatibleBatteryModels" value="${esc(parseModelList(p.compatibility?.compatibleBatteryModels).join(", "))}"></div></div>
+    <div class="bulk-two"><div><label>Compatible Display Models</label><input data-bulk-field="compatibleDisplayModels" value="${esc(parseModelList(p.compatibility?.compatibleDisplayModels).join(", "))}"></div><div><label>Compatible Part Models</label><input data-bulk-field="compatiblePartModels" value="${esc(parseModelList(p.compatibility?.compatiblePartModels).join(", "))}"></div></div>
+    <div class="bulk-two"><div><label>Compatible Cover Models</label><input data-bulk-field="compatibleCoverModels" value="${esc(parseModelList(p.compatibility?.compatibleCoverModels).join(", "))}"></div><div><label>Compatible Tempered Glass Models</label><input data-bulk-field="compatibleGlassModels" value="${esc(parseModelList(p.compatibility?.compatibleGlassModels).join(", "))}"></div></div>
     <label>Description (English)</label><textarea data-bulk-field="description">${esc(p.description)}</textarea>
     <label>Specifications (one key=value per line)</label><textarea data-bulk-field="specifications">${esc(Object.entries(p.specifications || {}).map(([k,v]) => k+"="+v).join("\n"))}</textarea>
     <button type="button" data-bulk-remove="${i}" class="danger">এই আইটেম বাদ দিন</button>
@@ -1111,9 +1195,11 @@ $("bulkPreviewCards").addEventListener("input", event => {
   const p = bulkProductDrafts[Number(card.dataset.bulkCard)];
   if (!p) return;
   if (field === "specifications") p.specifications = specs(event.target.value);
-  else if (field === "colors") p.colors = event.target.value.split(",").map(v=>v.trim()).filter(Boolean);
-  else if (["price","stock"].includes(field)) p[field] = event.target.value;
-  else p[field] = event.target.value;
+  else if (field === "colors") p.colors = parseModelList(event.target.value);
+  else if (COMPATIBILITY_FIELDS.some(([key]) => key === field)) {
+    p.compatibility ||= {};
+    p.compatibility[field] = parseModelList(event.target.value);
+  } else p[field] = event.target.value;
   if (field === "name") card.querySelector("h4").textContent = (Number(card.dataset.bulkCard)+1)+". "+event.target.value;
 });
 $("bulkPreviewCards").addEventListener("click", event => {
@@ -1153,7 +1239,8 @@ async function generateBulkProducts() {
     const response = await fetch(bulkWorkerEndpoint("ai-bulk-products"), {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,categoryPrefix:prefix,defaultPrice:priceRaw ? Number(priceRaw) : 0,defaultStock:stockRaw ? Number(stockRaw) : 0})});
     const result = await response.json().catch(()=>({}));
     if (!response.ok || result?.ok !== true || !Array.isArray(result.products) || !result.products.length) throw new Error(result?.error || "AI কোনো প্রোডাক্ট তৈরি করতে পারেনি।");
-    bulkProductDrafts = result.products.slice(0,25).map(p=>({...p,price:priceRaw ? Number(priceRaw) : Number(p.suggestedPriceBDT)||0,stock:stockRaw ? Number(stockRaw) : 0,imageUrl:""}));
+    bulkProductDrafts = result.products.slice(0,25).map(p=>({...p,price:priceRaw ? Number(priceRaw) : Number(p.suggestedPriceBDT),originalPrice:p.originalPriceBDT ?? "",stock:stockRaw ? Number(stockRaw) : 0,imageUrl:"",compatibility:p.compatibility||{}}));
+    renderGroundingEvidence("bulkGroundingEvidence", result);
     renderBulkPreview();
     bulkStatus(bulkProductDrafts.length+"টি প্রোডাক্ট তৈরি হয়েছে। ছবি খোঁজা হচ্ছে…");
     for (let i=0;i<bulkProductDrafts.length;i++) {
@@ -1175,7 +1262,9 @@ async function saveBulkProducts() {
       const price = Number(p.price), stock = Number(p.stock);
       if (!String(p.name||"").trim()) throw new Error("প্রোডাক্ট "+(i+1)+"-এর নাম নেই।");
       if (!String(p.category||"").trim()) throw new Error("প্রোডাক্ট "+(i+1)+"-এর ক্যাটাগরি নেই।");
-      if (!Number.isFinite(price) || price <= 0) throw new Error("প্রোডাক্ট "+(i+1)+"-এর দাম ০-এর বেশি দিন।");
+      if (!Number.isFinite(price) || price <= 0) throw new Error("প্রোডাক্ট "+(i+1)+"-এর Google Search-যাচাইকৃত দাম ০-এর বেশি দিন।");
+      const originalPrice = p.originalPrice === "" || p.originalPrice == null ? null : Number(p.originalPrice);
+      if (originalPrice !== null && (!Number.isFinite(originalPrice) || originalPrice <= price)) throw new Error("প্রোডাক্ট "+(i+1)+"-এর MRP বর্তমান দামের চেয়ে বেশি হতে হবে।");
       if (!Number.isSafeInteger(stock) || stock < 0) throw new Error("প্রোডাক্ট "+(i+1)+"-এর Stock পূর্ণসংখ্যা হতে হবে।");
       return p;
     });
@@ -1183,7 +1272,7 @@ async function saveBulkProducts() {
     const entries = drafts.map((p,i)=> {
       const id = startId+i;
       const images = p.imageUrl ? [p.imageUrl] : [];
-      return {path:"products/"+id,data:{id,name:String(p.name).trim(),brand:String(p.brand||"").trim(),modelSku:String(p.model||"").trim(),warranty:String(p.warranty||"Warranty details to be confirmed").trim(),specifications:p.specifications&&typeof p.specifications==="object"?p.specifications:{},description:String(p.description||"").trim(),price:Number(p.price),stockQuantity:Number(p.stock),stock:Number(p.stock),inStock:Number(p.stock)>0,category:String(p.category).trim(),badge:String(p.badge||"").trim(),type:String(p.type||"").trim(),colors:Array.isArray(p.colors)?p.colors:[],imageUrl:images[0]||"",images,createdAt:new Date(),updatedAt:new Date()},createOnly:true};
+      return {path:"products/"+id,data:{id,name:String(p.name).trim(),brand:String(p.brand||"").trim(),modelSku:String(p.model||"").trim(),warranty:String(p.warranty||"Seller warranty (confirm with supplier)").trim(),specifications:p.specifications&&typeof p.specifications==="object"?p.specifications:{},description:String(p.description||"").trim(),price:Number(p.price),originalPrice:p.originalPrice===""||p.originalPrice==null?undefined:Number(p.originalPrice),stockQuantity:Number(p.stock),stock:Number(p.stock),inStock:Number(p.stock)>0,category:String(p.category).trim(),badge:String(p.badge||"").trim(),type:String(p.type||"").trim(),colors:Array.isArray(p.colors)?p.colors:[],...Object.fromEntries(COMPATIBILITY_FIELDS.map(([field])=>[field,parseModelList(p.compatibility?.[field])])),imageUrl:images[0]||"",images,createdAt:new Date(),updatedAt:new Date()},createOnly:true};
     });
     for (let offset=0;offset<entries.length;offset+=400) {
       $("bulkSaveStatus").textContent = "Firestore-এ "+Math.min(offset+400,entries.length)+"/"+entries.length+"টি সেভ হচ্ছে…";
@@ -1227,6 +1316,8 @@ function edit(product) {
   $("pColors").value = (product.colors || []).join(",");
   $("pDescription").value = product.description || "";
   $("pSpecs").value = Object.entries(product.specifications || {}).map(([key, value]) => key + "=" + value).join("\n");
+  COMPATIBILITY_FIELDS.forEach(([field, inputId]) => { $(inputId).value = parseModelList(product[field]).join(", "); });
+  $("pImageUrl").value = /^https?:\/\//i.test(product.imageUrl || "") ? product.imageUrl : "";
   state.productImages = Array.isArray(product.images) && product.images.length
     ? product.images.filter((value) => typeof value === "string" && value)
     : (product.imageUrl ? [product.imageUrl] : []);
@@ -1260,6 +1351,15 @@ async function saveProduct(event) {
       throw new Error("Original price must be a valid amount greater than zero.");
     }
 
+    const manualImageUrl = $("pImageUrl").value.trim();
+    if (manualImageUrl && !state.productImages.includes(manualImageUrl)) {
+      if (!manualImageUrl.startsWith("data:image/")) {
+        let parsedImageUrl;
+        try { parsedImageUrl = new URL(manualImageUrl); } catch { throw new Error("Enter a valid HTTP(S) product image URL."); }
+        if (!["http:", "https:"].includes(parsedImageUrl.protocol) || parsedImageUrl.username || parsedImageUrl.password) throw new Error("Product image URL must use public HTTP(S).");
+      }
+      state.productImages.unshift(manualImageUrl);
+    }
     if (state.productImages.length + state.selectedProductFiles.length > 4) {
       throw new Error("A product can have a maximum of 4 images.");
     }
@@ -1292,7 +1392,8 @@ async function saveProduct(event) {
       category,
       badge: $("pBadge").value.trim(),
       type: $("pType").value.trim(),
-      colors: $("pColors").value.split(",").map((value) => value.trim()).filter(Boolean),
+      colors: parseModelList($("pColors").value),
+      ...Object.fromEntries(COMPATIBILITY_FIELDS.map(([field, inputId]) => [field, parseModelList($(inputId).value)])),
       imageUrl,
       images,
       updatedAt: new Date(),
@@ -1598,6 +1699,23 @@ $("bulkSaveAllBtn").onclick = saveBulkProducts;
 $("newProductBtn").onclick = () => {
   clearForm();
   $("productForm").classList.remove("hidden");
+};
+$("pImageUrlAddBtn").onclick = () => {
+  const input = $("pImageUrl");
+  const raw = input.value.trim();
+  if (!raw) { msg("একটি Product Image URL দিন।", true); input.focus(); return; }
+  if (!raw.startsWith("data:image/")) {
+    let parsed;
+    try { parsed = new URL(raw); } catch { msg("সঠিক HTTP(S) Image URL দিন।", true); return; }
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) { msg("Image URL অবশ্যই public HTTP(S) হতে হবে।", true); return; }
+  }
+  if (state.productImages.includes(raw)) { msg("এই ছবিটি ইতিমধ্যে যুক্ত আছে।", true); return; }
+  if (state.productImages.length + state.selectedProductFiles.length >= 4) { msg("সর্বোচ্চ ৪টি ছবি রাখা যাবে।", true); return; }
+  state.productImages.unshift(raw);
+  state.imageUrl = raw;
+  input.value = "";
+  renderProductImagePreviews();
+  msg("Product Image URL প্রিভিউতে যুক্ত হয়েছে।");
 };
 $("pImage").addEventListener("change", (event) => {
   const incoming = Array.from(event.target.files || []);
