@@ -106,11 +106,12 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "") {
   const family = productFamily({ name, model, category, type });
   const required = PRODUCT_SPEC_FIELDS[family] || PRODUCT_SPEC_FIELDS.other;
   const missing = [];
-  if (!name) missing.push("Product Name");
-  if (!brand) missing.push("Brand");
-  if (!model) missing.push("Model / SKU");
-  if (!category) missing.push("Category");
-  if (!type) missing.push("Type / Sub-category");
+  if (!name || isPlaceholder(name)) missing.push("Product Name");
+  if (!brand || isPlaceholder(brand)) missing.push("Brand");
+  if (!model || isPlaceholder(model)) missing.push("Model / SKU");
+  if (!category || isPlaceholder(category)) missing.push("Category");
+  if (!type || isPlaceholder(type)) missing.push("Type / Sub-category");
+  if (isPlaceholder(warranty)) missing.push("Warranty terms");
   const sentenceCount = (description.match(/[.!?](?:\s|$)/g) || []).length;
   if (!description || sentenceCount < 3 || sentenceCount > 4) missing.push("3–4 sentence English description");
   for (const key of required) {
@@ -128,7 +129,7 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "") {
     if (isPlaceholder(value)) missing.push("Verified value for " + key);
   }
   if (!Number.isFinite(suggestedPriceBDT) || suggestedPriceBDT <= 0) missing.push("Bangladesh market price (BDT)");
-  if (!priceBasis) missing.push("Bangladesh market price source/basis");
+  if (!priceBasis || isPlaceholder(priceBasis)) missing.push("Bangladesh market price source/basis");
   if (originalPriceBDT !== null && (!Number.isFinite(originalPriceBDT) || originalPriceBDT <= suggestedPriceBDT)) {
     throw new Error("AI product " + (index + 1) + " returned an invalid MRP price.");
   }
