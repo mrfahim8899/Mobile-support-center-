@@ -84,6 +84,20 @@ function groundedGeminiResponse(product) {
   };
 }
 
+function mockResearchResponse(product, capture = () => {}) {
+  return async (url, options = {}) => {
+    if (String(url).includes("api.exa.ai/search")) {
+      return new Response(JSON.stringify({
+        results: [{ title: "Verified product source", url: "https://example.com/source", text: "Verified battery capacity 1200 mAh, voltage 3.7 V, compatible devices Samsung SGH-D900 and E900. Bangladesh retailer listing around BDT 350." }]
+      }), { status: 200 });
+    }
+    capture(JSON.parse(options.body || "{}"));
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: JSON.stringify(product) } }]
+    }), { status: 200 });
+  };
+}
+
 test("single-product AI requests Google Search grounding and rejects ungrounded placeholders", async () => {
   const product = {
     name: "Samsung AB463651BU Battery",
@@ -107,29 +121,23 @@ test("single-product AI requests Google Search grounding and rejects ungrounded 
   };
   const originalFetch = globalThis.fetch;
   let requestBody;
-  globalThis.fetch = async (_url, options) => {
-    requestBody = JSON.parse(options.body);
-    return new Response(JSON.stringify(groundedGeminiResponse(product)), { status: 200 });
-  };
+  globalThis.fetch = mockResearchResponse(product, body => { requestBody = body; });
   try {
     const request = new Request("https://worker.example/ai-product", {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.31" },
       body: JSON.stringify({ modelName: "Samsung AB463651BU" })
     });
-    const response = await worker.fetch(request, { GEMINI_API_KEY: "test-key" });
-    assert.equal(requestBody.model, "gemini-3.8-flash");
-    assert.equal(requestBody.store, false);
-    assert.deepEqual(requestBody.tools, [{ type: "google_search" }]);
-    assert.deepEqual(requestBody.response_format, { type: "text", mime_type: "application/json" });
-    assert.equal(requestBody.generation_config.max_output_tokens, 2400);
-    assert.ok(requestBody.input.includes("MANDATORY: use Google Search"));
+    const response = await worker.fetch(request, { EXA_API_KEY: "exa-test-key", GROQ_API_KEY: "groq-test-key" });
+    assert.equal(requestBody.model, "openai/gpt-oss-20b");
+    assert.deepEqual(requestBody.response_format, { type: "json_object" });
+    assert.match(requestBody.messages[1].content, /LIVE EXA SEARCH EVIDENCE/);
     assert.equal(response.status, 200);
     const payload = await response.json();
     assert.equal(payload.ok, true);
     assert.equal(payload.product.suggestedPriceBDT, 350);
     assert.ok(payload.sources?.length);
-    assert.ok(payload.searchSuggestions);
+    assert.ok(payload.sources.some(source => source.url === "https://example.com/source"));
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -158,29 +166,23 @@ test("bulk product AI requests Google Search grounding and refuses zero-price or
   };
   const originalFetch = globalThis.fetch;
   let requestBody;
-  globalThis.fetch = async (_url, options) => {
-    requestBody = JSON.parse(options.body);
-    return new Response(JSON.stringify(groundedGeminiResponse({ products: [item] })), { status: 200 });
-  };
+  globalThis.fetch = mockResearchResponse({ products: [item] }, body => { requestBody = body; });
   try {
     const request = new Request("https://worker.example/ai-bulk-products", {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.32" },
       body: JSON.stringify({ text: "Samsung AB463651BU", defaultPrice: 0, defaultStock: 0 })
     });
-    const response = await worker.fetch(request, { GEMINI_API_KEY: "test-key" });
-    assert.equal(requestBody.model, "gemini-3.8-flash");
-    assert.equal(requestBody.store, false);
-    assert.deepEqual(requestBody.tools, [{ type: "google_search" }]);
-    assert.deepEqual(requestBody.response_format, { type: "text", mime_type: "application/json" });
-    assert.equal(requestBody.generation_config.max_output_tokens, 8500);
-    assert.ok(requestBody.input.includes("MANDATORY: use Google Search"));
+    const response = await worker.fetch(request, { EXA_API_KEY: "exa-test-key", GROQ_API_KEY: "groq-test-key" });
+    assert.equal(requestBody.model, "openai/gpt-oss-20b");
+    assert.deepEqual(requestBody.response_format, { type: "json_object" });
+    assert.match(requestBody.messages[1].content, /LIVE EXA SEARCH EVIDENCE/);
     assert.equal(response.status, 200);
     const payload = await response.json();
     assert.equal(payload.ok, true);
     assert.equal(payload.products[0].suggestedPriceBDT, 350);
     assert.ok(payload.sources?.length);
-    assert.ok(payload.searchSuggestions);
+    assert.ok(payload.sources.some(source => source.url === "https://example.com/source"));
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -208,14 +210,14 @@ test("single-product AI refuses zero prices and placeholder specifications", asy
     priceBasis: ""
   };
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify(groundedGeminiResponse(invalidProduct)), { status: 200 });
+  globalThis.fetch = mockResearchResponse(invalidProduct);
   try {
     const request = new Request("https://worker.example/ai-product", {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.33" },
       body: JSON.stringify({ modelName: "Samsung AB463651BU" })
     });
-    const response = await worker.fetch(request, { GEMINI_API_KEY: "test-key" });
+    const response = await worker.fetch(request, { EXA_API_KEY: "exa-test-key", GROQ_API_KEY: "groq-test-key" });
     assert.equal(response.status, 502);
     const payload = await response.json();
     assert.equal(payload.ok, false);
@@ -247,14 +249,14 @@ test("bulk product AI rejects a product without a verified positive Bangladesh p
     priceBasis: ""
   };
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify(groundedGeminiResponse({ products: [invalidProduct] })), { status: 200 });
+  globalThis.fetch = mockResearchResponse({ products: [invalidProduct] });
   try {
     const request = new Request("https://worker.example/ai-bulk-products", {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.34" },
       body: JSON.stringify({ text: "Samsung AB463651BU", defaultPrice: 0, defaultStock: 0 })
     });
-    const response = await worker.fetch(request, { GEMINI_API_KEY: "test-key" });
+    const response = await worker.fetch(request, { EXA_API_KEY: "exa-test-key", GROQ_API_KEY: "groq-test-key" });
     assert.equal(response.status, 502);
     const payload = await response.json();
     assert.equal(payload.ok, false);
@@ -268,25 +270,18 @@ test("bulk product AI rejects a product without a verified positive Bangladesh p
 
 test("single-product AI rejects Gemini output without Google Search grounding metadata", async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify({
-    id: "test-interaction-no-grounding",
-    status: "completed",
-    steps: [{
-      type: "model_output",
-      content: [{ type: "text", text: JSON.stringify({ name: "Samsung AB463651BU Battery" }) }]
-    }]
-  }), { status: 200 });
+  globalThis.fetch = async () => new Response(JSON.stringify({ results: [] }), { status: 200 });
   try {
     const request = new Request("https://worker.example/ai-product", {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.35" },
       body: JSON.stringify({ modelName: "Samsung AB463651BU" })
     });
-    const response = await worker.fetch(request, { GEMINI_API_KEY: "test-key" });
+    const response = await worker.fetch(request, { EXA_API_KEY: "exa-test-key", GROQ_API_KEY: "groq-test-key" });
     assert.equal(response.status, 502);
     const payload = await response.json();
     assert.equal(payload.ok, false);
-    assert.match(payload.error, /Google Search grounding evidence/);
+    assert.match(payload.error, /Exa live search returned no usable source URLs/);
   } finally {
     globalThis.fetch = originalFetch;
   }
