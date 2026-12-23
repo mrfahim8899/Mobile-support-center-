@@ -59,7 +59,7 @@ function productFamily(product) {
 }
 
 function isPlaceholder(value) {
-  return /^(?:n\\/?a|not reliably available|not available|unknown|unspecified|0(?:\\.0+)?)$/i.test(String(value ?? "").trim());
+  return /^(?:n\/?a|not reliably available|not available|unknown|unspecified|0(?:\.0+)?)$/i.test(String(value ?? "").trim());
 }
 
 function normalizeCompatibility(raw) {
@@ -93,7 +93,7 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "") {
   if (!model) missing.push("Model / SKU");
   if (!category) missing.push("Category");
   if (!type) missing.push("Type / Sub-category");
-  if (!description || (description.match(/[.!?](?:\\s|$)/g) || []).length < 3) missing.push("3–4 sentence English description");
+  if (!description || (description.match(/[.!?](?:\s|$)/g) || []).length < 3) missing.push("3–4 sentence English description");
   for (const key of required) {
     const value = specifications[key];
     if (!value || isPlaceholder(value)) missing.push("Specification: " + key);
@@ -106,7 +106,7 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "") {
     throw new Error("AI product " + (index + 1) + " returned an invalid MRP price.");
   }
   if (missing.length) throw new Error("Google Search could not verify complete details for product " + (index + 1) + " (" + (name || model || "unnamed") + "). Missing: " + missing.join(", ") + ". Refine the model name or verify supplier details; no placeholder data was saved.");
-  if (/[\\u0980-\\u09FF]/.test(description) || Object.entries(specifications).some(([key, value]) => /[\\u0980-\\u09FF]/.test(key + value))) {
+  if (/[\u0980-\u09FF]/.test(description) || Object.entries(specifications).some(([key, value]) => /[\u0980-\u09FF]/.test(key + value))) {
     throw new Error("AI product " + (index + 1) + " returned non-English description/specifications. Retry the search.");
   }
   return {
@@ -148,7 +148,7 @@ async function requestGroundedGemini(env, prompt, maxOutputTokens, origin) {
   const grounding = candidate?.groundingMetadata || {};
   const sources = (grounding.groundingChunks || [])
     .map(chunk => chunk?.web)
-    .filter(web => web?.uri && /^https?:\\/\\//i.test(web.uri))
+    .filter(web => web?.uri && /^https?:\/\//i.test(web.uri))
     .map(web => ({ title: clean(web.title || web.domain || web.uri, 180), url: web.uri }))
     .filter((source, index, all) => all.findIndex(item => item.url === source.url) === index)
     .slice(0, 12);
