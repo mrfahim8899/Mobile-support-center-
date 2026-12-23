@@ -660,9 +660,9 @@ function whatsappButton(phone, message) {
 function customerUpdateMessage(kind, name, id, status) {
   const greeting = name ? "প্রিয় " + name + " / Dear " + name + "," : "প্রিয় গ্রাহক / Dear Customer,";
   const itemLabel = kind === "Repair" ? "Repair ID" : "Order ID";
-  return greeting + "\\n\\nআপনার " + (kind === "Repair" ? "রিপেয়ারের" : "অর্ডারের") + " আপডেট / Your " + kind.toLowerCase() + " update:\\n" +
-    itemLabel + ": " + id + "\\nবর্তমান স্ট্যাটাস / Current Status: " + status +
-    "\\n\\nMobile Support Centre";
+  return greeting + "\n\nআপনার " + (kind === "Repair" ? "রিপেয়ারের" : "অর্ডারের") + " আপডেট / Your " + kind.toLowerCase() + " update:\n" +
+    itemLabel + ": " + id + "\nবর্তমান স্ট্যাটাস / Current Status: " + status +
+    "\n\nMobile Support Centre";
 }
 function exportCsv(filename, headers, rows) {
   const quote = (value) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
@@ -1330,7 +1330,9 @@ async function saveProduct(event) {
         uploadStatus.textContent = "Compressing image " + (index + 1) + " of " + state.selectedProductFiles.length + "…";
         uploadStatus.dataset.loading = "true";
       }
-      newImages.push(await compressImageToFirestoreDataUrl(state.selectedProductFiles[index]));
+      newImages.push(await uploadProductImage(state.selectedProductFiles[index], (cloudinaryError) => {
+        if (uploadStatus) uploadStatus.textContent = "Cloudinary upload failed; using compressed Firestore fallback: " + (cloudinaryError?.message || "upload unavailable");
+      }));
     }
     const images = [...state.productImages, ...newImages].slice(0, 4);
     const imageUrl = images[0] || "";
