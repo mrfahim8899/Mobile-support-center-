@@ -58,6 +58,7 @@ test("Grounding sources and Google Search suggestions are shown safely", () => {
   assert.match(html, /id="bulkGroundingEvidence"/);
   assert.match(app, /frame\.setAttribute\("sandbox", "allow-same-origin"\)/);
   assert.match(app, /source\.url/);
+  assert.match(app, /item\.priceBasis/);
 });
 
 test("Shared schema documents the added compatibility fields and Android-safe subcategory", () => {
