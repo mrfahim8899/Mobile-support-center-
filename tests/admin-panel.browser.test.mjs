@@ -171,7 +171,7 @@ try {
   assert.equal(await productsPage.evaluate(()=>window.lastBulkEdit.productStatus),"archived");
 
   await productsPage.waitForFunction(()=>document.getElementById("mscSelectedCount")?.textContent==="0 selected");
-  await productsPage.locator("#mscProductGrid input[value="+"202"+"]").check();
+  await productsPage.locator('#mscProductGrid input[value="202"]').check();
   await productsPage.waitForFunction(()=>document.getElementById("mscSelectedCount")?.textContent==="1 selected"&&!document.getElementById("mscBulkBar")?.classList.contains("hidden"));
   const downloadPromise=productsPage.waitForEvent("download");
   await productsPage.locator("#mscBulkExport").click();
