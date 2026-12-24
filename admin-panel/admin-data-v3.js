@@ -119,23 +119,30 @@ function updateProductRevenue() {
   if(target.textContent!==formatted)target.textContent=formatted;
 }
 function stopProductRevenueSync() {
+  revenueLoadVersion++;
   revenueUnsubs.forEach((unsubscribe)=>unsubscribe());
   revenueUnsubs=[];
   if(revenueObserver){revenueObserver.disconnect();revenueObserver=null;}
 }
-function startProductRevenueSync() {
+let revenueLoadVersion = 0;
+async function startProductRevenueSync() {
   const target=$("totalRevenue");
   if(!target||revenueUnsubs.length)return;
-  revenueUnsubs.push(onSnapshot(collection(db,"orders"),(snapshot)=>{
-    revenueOrders=snapshot.docs.map((item)=>item.data());
-    updateProductRevenue();
-  },(error)=>console.error("Revenue orders listener failed:",error)));
-  revenueUnsubs.push(onSnapshot(collection(db,"posSales"),(snapshot)=>{
-    revenuePosSales=snapshot.docs.map((item)=>item.data());
-    updateProductRevenue();
-  },(error)=>console.error("Revenue POS listener failed:",error)));
+  const version = ++revenueLoadVersion;
   revenueObserver=new MutationObserver(updateProductRevenue);
   revenueObserver.observe(target,{childList:true,subtree:true,characterData:true});
+  try {
+    const [ordersSnapshot, posSnapshot] = await Promise.all([
+      getDocs(collection(db,"orders")),
+      getDocs(collection(db,"posSales"))
+    ]);
+    if (version !== revenueLoadVersion || !auth.currentUser) return;
+    revenueOrders=ordersSnapshot.docs.map((item)=>item.data());
+    revenuePosSales=posSnapshot.docs.map((item)=>item.data());
+    updateProductRevenue();
+  } catch (error) {
+    console.error("One-time revenue summary read failed:",error);
+  }
 }
 
 function renderPosCart(root) {
