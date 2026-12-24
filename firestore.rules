@@ -35,6 +35,28 @@ service cloud.firestore {
       allow create, update, delete: if admin();
     }
 
+    // Product importer: only trusted admins can inspect jobs and drafts.
+    // Clients cannot create jobs or publish; Cloud Functions/Cloud Run use Admin SDK.
+    match /productImportJobs/{jobId} {
+      allow read: if admin();
+      allow write: if false;
+    }
+
+    match /productImportDrafts/{draftId} {
+      allow read: if admin();
+      allow create, delete: if false;
+      allow update: if admin() &&
+        resource.data.productStatus == "draft" &&
+        request.resource.data.productStatus == "draft" &&
+        resource.data.jobStatus == "needs_review" &&
+        request.resource.data.jobStatus == "needs_review" &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "title_en", "title_bn", "brand", "sku", "category", "barcode",
+          "costPrice", "mrp", "sellingPrice", "stock", "warranty",
+          "compatibleModels", "shortDesc_en", "shortDesc_bn", "specs", "updatedAt"
+        ]);
+    }
+
     // Product feedback: public read, owner create, admin moderation.
     match /products/{productId}/reviews/{reviewId} {
       allow read: if true;
