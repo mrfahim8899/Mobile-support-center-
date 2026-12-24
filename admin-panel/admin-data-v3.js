@@ -196,7 +196,7 @@ async function renderPage(pageId) {
 
   if (pageId === "finances") {
     const [orders, repairs, posSales] = await Promise.all([readCollection("orders"), readCollection("repairOrders", true), readCollection("posSales")]);
-    const recognizedOrders = orders.rows.filter((item) => item.paymentStatus === "Verified" || (item.paymentMethod === "Cash on Delivery" && item.status === "Delivered"));
+    const recognizedOrders = orders.rows.filter((item) => { const status=String(item.status || item.trackingStatus || ""); return status !== "Cancelled" && (item.paymentStatus === "Verified" || (item.paymentMethod === "Cash on Delivery" && status === "Delivered")); });
     const orderRevenue = recognizedOrders.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
     const posRevenue = posSales.rows.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
     const pending = orders.rows.filter((item) => item.paymentStatus === "Pending verification").reduce((sum, item) => sum + (Number(item.total) || 0), 0);
@@ -210,7 +210,7 @@ async function renderPage(pageId) {
     const names = [["Products", "products"], ["Orders", "orders"], ["Customers", "users"], ["Repairs", "repairOrders"], ["Reviews", "reviews"], ["Questions", "questions"], ["POS Sales", "posSales"]];
     const results = await Promise.all(names.map(async ([label, name]) => [label, await readCollection(name, ["repairOrders", "reviews", "questions"].includes(name))]));
     const lookup = Object.fromEntries(results);
-    const verifiedRevenue = (lookup.Orders?.rows || []).filter((item) => item.paymentStatus === "Verified" || (item.paymentMethod === "Cash on Delivery" && item.status === "Delivered")).reduce((sum, item) => sum + (Number(item.total) || 0), 0) + (lookup["POS Sales"]?.rows || []).reduce((sum, item) => sum + (Number(item.total) || 0), 0);
+    const verifiedRevenue = (lookup.Orders?.rows || []).filter((item) => { const status=String(item.status || item.trackingStatus || ""); return status !== "Cancelled" && (item.paymentStatus === "Verified" || (item.paymentMethod === "Cash on Delivery" && status === "Delivered")); }).reduce((sum, item) => sum + (Number(item.total) || 0), 0) + (lookup["POS Sales"]?.rows || []).reduce((sum, item) => sum + (Number(item.total) || 0), 0);
     const cards = names.map(([label]) => [label, String(lookup[label]?.rows.length ?? "—")]);
     cards.push(["নিশ্চিত বিক্রয়", money(verifiedRevenue)]);
     const content = [statCards(cards), node("p", "এই পরিসংখ্যান সরাসরি Firestore collection থেকে গণনা করা। কোনো historical snapshot না থাকায় আগের সময়ের তুলনামূলক শতাংশ দেখানো হচ্ছে না।", "notice")];
