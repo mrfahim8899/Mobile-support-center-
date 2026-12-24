@@ -157,7 +157,7 @@
   let dynamicTableNumber = 0;
   const dynamicTableObservers = [];
   function registerDynamicTables() {
-    const content = document.querySelector("#appView .content");
+    const content = document.querySelector("#appView .content") || document.body;
     if (!content) return;
     content.querySelectorAll(".page .table-wrap table").forEach((table) => {
       if (tableIds.includes(table.id) || table.dataset.mscV4Enhanced === "true") return;
@@ -179,7 +179,7 @@
       renderPager(table);
     });
   }
-  const appContent = document.querySelector("#appView .content");
+  const appContent = document.querySelector("#appView .content") || document.body;
   if (appContent) {
     const dynamicTableObserver = new MutationObserver(registerDynamicTables);
     dynamicTableObserver.observe(appContent, { childList: true, subtree: true });
