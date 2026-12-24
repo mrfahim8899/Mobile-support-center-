@@ -91,8 +91,8 @@
     const exportBtn=make("button","msc-export-btn","↓ Export");exportBtn.type="button";exportBtn.id="mscExportProductsBtn";
     exportBtn.addEventListener("click",()=>{
       const rows=[...$("productsTable").querySelectorAll("tr")];
-      const header=["Image URL","Name","Product ID","Category","Price","Stock","Actions"];
-      const data=[header,...rows.map(tr=>[tr.querySelector("img")?.src||"",tr.cells[1]?.querySelector("b")?.textContent||tr.cells[1]?.innerText.replace(/\s+/g," ").trim()||"",tr.cells[1]?.querySelector("small")?.textContent||"",tr.cells[2]?.innerText||"",tr.cells[3]?.innerText||"",tr.cells[4]?.innerText||"",""])];
+      const header=["Image URL","Name","Category","Product ID","Created","Price","Selling price","Stock","Status"];
+      const data=[header,...rows.map(tr=>[tr.cells[1]?.querySelector("img")?.src||"",tr.cells[2]?.innerText.replace(/\s+/g," ").trim()||"",tr.cells[3]?.innerText||"",tr.cells[4]?.innerText||"",tr.cells[5]?.innerText||"",tr.cells[6]?.innerText||"",tr.cells[7]?.innerText||"",tr.cells[8]?.innerText||"",tr.cells[9]?.innerText||""])];
       if(rows.length===0){window.showAdminToast?.("Export করার মতো কোনো পণ্য নেই।","update");return;}
       const csv=data.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
       const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"});const url=URL.createObjectURL(blob);const a=make("a");a.href=url;a.download="mobile-service-center-products.csv";a.click();URL.revokeObjectURL(url);
