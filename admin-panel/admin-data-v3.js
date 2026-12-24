@@ -140,22 +140,27 @@ function renderPosCart(root) {
       if(!user)throw new Error("Admin session পাওয়া যায়নি।");
       const saleRef=doc(collection(db,"posSales"));
       const cartSnapshot=posCart.map(item=>({...item}));
-      const totalAmount=cartSnapshot.reduce((sum,item)=>sum+item.price*item.quantity,0);
       await runTransaction(db,async(transaction)=>{
         const productRefs=cartSnapshot.map(item=>doc(db,"products",item.productId));
         const snapshots=[];
         for(const productRef of productRefs)snapshots.push(await transaction.get(productRef));
         const items=[];
+        let totalAmount=0;
         snapshots.forEach((snapshot,index)=>{
           const cartItem=cartSnapshot[index];
           if(!snapshot.exists())throw new Error("পণ্য পাওয়া যায়নি: "+cartItem.name);
           const product=snapshot.data();
           const stock=Number(product.stockQuantity ?? product.stock ?? 0);
+          const currentPrice=Number(product.price);
+          if(!Number.isFinite(currentPrice)||currentPrice<=0)throw new Error("পণ্যের বিক্রয়মূল্য সঠিক নয়: "+cartItem.name);
+          if(currentPrice!==cartItem.price)throw new Error("পণ্যের দাম পরিবর্তিত হয়েছে। POS রিফ্রেশ করে পণ্যটি আবার যোগ করুন: "+cartItem.name);
           if(!Number.isSafeInteger(stock)||stock<cartItem.quantity)throw new Error("পর্যাপ্ত স্টক নেই: "+cartItem.name+" (বর্তমান স্টক "+stock+")");
           if(product.productStatus==="draft"||product.productStatus==="archived"||product.inStock===false)throw new Error("এই পণ্যটি বিক্রির জন্য সক্রিয় নয়: "+cartItem.name);
           const nextStock=stock-cartItem.quantity;
           transaction.update(productRefs[index],{stockQuantity:nextStock,stock:nextStock,inStock:nextStock>0,updatedAt:serverTimestamp()});
-          items.push({productId:cartItem.productId,name:product.name||cartItem.name,category:product.category||"",quantity:cartItem.quantity,unitPrice:cartItem.price,lineTotal:cartItem.price*cartItem.quantity});
+          const lineTotal=currentPrice*cartItem.quantity;
+          totalAmount+=lineTotal;
+          items.push({productId:cartItem.productId,name:product.name||cartItem.name,category:product.category||"",quantity:cartItem.quantity,unitPrice:currentPrice,lineTotal});
         });
         transaction.set(saleRef,{
           saleId:saleRef.id,source:"admin_pos",items,subtotal:totalAmount,total:totalAmount,
