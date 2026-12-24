@@ -210,7 +210,7 @@ export default {
       const publishMatch=path.match(/\/drafts\/([a-f0-9]{32})\/publish$/);
       if(publishMatch&&request.method==="POST")return await publishDraft(request,env,auth,publishMatch[1],origin);
       return json({ok:false,error:"Not found"},404,origin);
-    } catch(e) { return json({ok:false,error:clean(e?.message||"Request failed.",400)},e.message?.includes("admin")?403:400,origin); }
+    } catch(e) { const message=clean(e?.message||"Request failed.",400); const status=message.includes("admin == true")?403:(/Admin sign-in|Firebase ID token|signing key|signature invalid/i.test(message)?401:400); return json({ok:false,error:message},status,origin); }
   },
   async queue(batch,env) { for(const message of batch.messages) { await processJob(message,env); message.ack(); } }
 };
