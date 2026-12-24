@@ -261,7 +261,7 @@ test("bulk product research keeps valid products when another model fails valida
     specifications: { "Capacity (mAh)": "1200 mAh", "Voltage": "3.7 V", "Battery Type": "Li-Ion", "Connector Type": "3-pin", "Compatible Models": "Samsung SGH-D900, Samsung E900" },
     suggestedPriceBDT: 350, priceBasis: "Current Bangladesh retailer listing around BDT 350"
   };
-  const invalid = { ...valid, name: "Samsung Galaxy A05", model: "Galaxy A05", category: "Smartphone", type: "Android smartphone", specifications: {} };
+  const invalid = { ...valid, name: "", model: "", category: "Smartphone", type: "Android smartphone", specifications: {} };
   const original = globalThis.fetch;
   let groqCalls = 0;
   globalThis.fetch = async (url, options = {}) => {
@@ -287,7 +287,7 @@ test("bulk product research keeps valid products when another model fails valida
     assert.equal(payload.products.length, 1);
     assert.equal(payload.products[0].model, "AB463651BU");
     assert.equal(payload.failedProducts.length, 1);
-    assert.match(payload.failedProducts[0].error, /Specification: Display/);
+    assert.match(payload.failedProducts[0].error, /Model \/ SKU/);
     assert.equal(groqCalls, 2);
   } finally {
     globalThis.fetch = original;
