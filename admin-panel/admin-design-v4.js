@@ -205,6 +205,16 @@
     registerDynamicTables();
   }
 
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+    const search = $("mscGlobalSearch") || $("mscProductSearch");
+    if (!search) return;
+    event.preventDefault();
+    search.focus();
+  });
+
   document.addEventListener("input", (event) => {
     if (!event.target.matches("#mscGlobalSearch")) return;
     tableIds.forEach((id) => {
