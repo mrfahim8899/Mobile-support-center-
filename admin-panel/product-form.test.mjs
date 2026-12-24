@@ -148,3 +148,26 @@ test("Product Specifications JSON popup validates and previews a JSON file befor
   assert.ok(html.includes("Specifications-এ যোগ করুন"));
   assert.match(app, /join\("\\n"\)/);
 });
+
+
+test("Accessories Product Database provides curated accessory and repair-part templates", () => {
+  const database = JSON.parse(readFileSync(new URL("./accessories-product-database.json", import.meta.url), "utf8"));
+  assert.equal(database.version, 1);
+  assert.ok(database.categories.length >= 10);
+  assert.ok(database.items.length >= 40);
+  for (const item of database.items) {
+    assert.ok(item.id && item.name && item.category && item.subCategory && item.typeCode);
+    assert.ok(item.specifications && typeof item.specifications === "object");
+  }
+  for (const id of ["gan-65w","c-c-100","pb-20k","tws","tempered","battery","display","charging-flex"]) assert.ok(database.items.some(item => item.id === id), "Missing template: " + id);
+});
+
+test("Admin Product Form exposes the Accessories Database picker without removing existing import tools", () => {
+  assert.ok(html.includes('id="accessoriesDatabaseOpenBtn"'));
+  assert.ok(html.includes('id="accessoriesDatabaseModal"'));
+  assert.ok(html.includes('id="accessoriesDatabaseApplyBtn"'));
+  assert.ok(html.includes('href="./dummyjson-importer.html"'));
+  assert.ok(html.includes('id="pSpecsJsonOpenBtn"'));
+  assert.ok(app.includes('fetch("./accessories-product-database.json"'));
+  assert.ok(app.includes('accessoriesDatabaseApplyBtn'));
+});
