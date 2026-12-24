@@ -30,6 +30,6 @@ test("free Cloudflare Worker requires admin, cost price and verified hosted imag
  assert.match(worker, /res\\.cloudinary\\.com/);
  assert.match(worker, /currentDocument:\{exists:false\}/);
  assert.match(worker, /published_sources/);
- assert.match(ui, /api\("\/drafts\/"+selectedDraftId+"\/publish"/);
+ assert.ok(ui.includes("api(\"/drafts/\"+selectedDraftId+\"/publish\""));
  assert.match(ui, /msc-product-importer\.fahimpekua87\.workers\.dev/);
 });
