@@ -134,6 +134,67 @@ try {
   }
   await assertFails(getDocs(collectionGroup(alice, "repairOrders")));
 
+
+  // URL Product Importer: job/draft/private records are admin-only and clients cannot publish.
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const privileged = context.firestore();
+    await setDoc(doc(privileged, "productImportJobs/import-job-1"), {
+      sourceUrl: "https://oraimoshop.com/product/example",
+      createdBy: "admin",
+      jobStatus: "needs_review",
+      productStatus: "draft",
+      draftId: "import-job-1"
+    });
+    await setDoc(doc(privileged, "productImportDrafts/import-job-1"), {
+      sourceUrl: "https://oraimoshop.com/product/example",
+      jobStatus: "needs_review",
+      productStatus: "draft",
+      title_en: "Oraimo Charger",
+      title_bn: null,
+      brand: "Oraimo",
+      sku: "MSC-EXAMPLE",
+      category: "Charger",
+      barcode: null,
+      sourcePrice: 1000,
+      sourceCurrency: "BDT",
+      costPrice: null,
+      mrp: null,
+      sellingPrice: 1000,
+      stock: null,
+      warranty: null,
+      compatibleModels: null,
+      shortDesc_en: "20W charger",
+      shortDesc_bn: null,
+      specs: null,
+      variants: null,
+      images: [],
+      warnings: [],
+      imageStatus: "pending",
+      fieldSources: {}
+    });
+    await setDoc(doc(privileged, "productImportPrivate/imported-product-1"), {
+      sourceUrl: "https://oraimoshop.com/product/example",
+      costPrice: 700,
+      sourcePrice: 1000,
+      sourceCurrency: "BDT",
+      barcode: null,
+      fieldSources: {}
+    });
+  });
+
+  await assertFails(getDoc(doc(alice, "productImportJobs/import-job-1")));
+  await assertFails(getDoc(doc(alice, "productImportDrafts/import-job-1")));
+  await assertFails(getDoc(doc(alice, "productImportPrivate/imported-product-1")));
+  await assertSucceeds(getDoc(doc(admin, "productImportJobs/import-job-1")));
+  await assertSucceeds(getDoc(doc(admin, "productImportDrafts/import-job-1")));
+  await assertSucceeds(getDoc(doc(admin, "productImportPrivate/imported-product-1")));
+  await assertFails(setDoc(doc(admin, "productImportJobs/client-created"), { jobStatus: "queued" }));
+  await assertFails(setDoc(doc(admin, "productImportDrafts/client-created"), { productStatus: "draft" }));
+  await assertSucceeds(updateDoc(doc(admin, "productImportDrafts/import-job-1"), { title_bn: "ওরাইমো চার্জার" }));
+  await assertFails(updateDoc(doc(admin, "productImportDrafts/import-job-1"), { productStatus: "published" }));
+  await assertFails(updateDoc(doc(admin, "productImportDrafts/import-job-1"), { jobStatus: "imported" }));
+  await assertFails(deleteDoc(doc(admin, "productImportDrafts/import-job-1")));
+
   console.log("Firestore security rules tests: PASS");
 } finally {
   await testEnv.cleanup();

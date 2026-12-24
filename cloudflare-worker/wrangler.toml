@@ -9,3 +9,7 @@ workers_dev = true
 
 [observability]
 enabled = true
+
+# Enable isolated Cloudflare Workers Builds previews for feature branches.
+# This does not change the production Worker deployment configuration.
+[previews]

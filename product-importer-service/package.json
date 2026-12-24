@@ -1,0 +1,21 @@
+{
+  "name": "msc-product-importer-service",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "NODE_ENV=test node --test"
+  },
+  "dependencies": {
+    "google-auth-library": "^10.0.0",
+    "cheerio": "^1.0.0",
+    "express": "^4.21.2",
+    "playwright": "1.51.0",
+    "sharp": "^0.33.5",
+    "firebase-admin": "^13.0.0"
+  }
+}

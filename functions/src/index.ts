@@ -399,3 +399,6 @@ export const deleteCustomerAccount = onCall(
     return { deleted: true };
   }
 );
+
+import { startProductUrlImport, publishProductImportDraft } from "./product-importer.js";
+export { startProductUrlImport, publishProductImportDraft };
