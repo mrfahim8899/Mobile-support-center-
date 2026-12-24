@@ -119,6 +119,22 @@ function parsePage(html, sourceUrl) {
     const image = meta(html, "og:image");
     try { const u = new URL(image, sourceUrl); if (image && u.protocol === "https:") out.imageCandidate = u.toString(); } catch {}
   }
+  if (!out.brand) add("brand", clean(meta(html,"product:brand") || meta(html,"brand"),80), "meta brand");
+  if (!out.sku) add("sku", clean(meta(html,"product:retailer_item_id") || meta(html,"sku"),120), "meta sku");
+  if (!out.sourcePrice) add("sourcePrice", money(meta(html,"product:price:amount") || meta(html,"og:price:amount")), "OpenGraph product price");
+  if (!out.sourceCurrency) add("sourceCurrency", clean(meta(html,"product:price:currency") || meta(html,"og:price:currency"),8).toUpperCase(), "OpenGraph currency");
+  if (!out.imageCandidate) {
+    const candidate=meta(html,"og:image") || meta(html,"twitter:image");
+    try { const u=new URL(candidate,sourceUrl); if(candidate&&u.protocol==="https:") out.imageCandidate=u.toString(); } catch {}
+  }
+  if (!Object.keys(out.specs).length) {
+    const specs={};
+    for (const row of html.matchAll(/<(?:tr|li)[^>]*>[\\s\\S]*?<\\/(?:tr|li)>/gi)) {
+      const cells=[...row[0].matchAll(/<(?:th|td)[^>]*>([\\s\\S]*?)<\\/(?:th|td)>/gi)].map(x=>htmlText(x[1]));
+      if(cells.length===2&&cells[0]&&cells[1]&&cells[0].length<80&&cells[1].length<300) specs[cells[0]]=cells[1];
+    }
+    out.specs=specs;
+  }
   if (!out.title_en) out.warnings.push("Product title could not be extracted.");
   if (!out.brand) out.warnings.push("Brand needs manual verification.");
   if (!out.sourcePrice) out.warnings.push("Source price unavailable; left null.");
