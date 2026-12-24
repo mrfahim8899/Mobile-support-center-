@@ -129,8 +129,8 @@ function parsePage(html, sourceUrl) {
   }
   if (!Object.keys(out.specs).length) {
     const specs={};
-    for (const row of html.matchAll(/<(?:tr|li)[^>]*>[\\s\\S]*?<\\/(?:tr|li)>/gi)) {
-      const cells=[...row[0].matchAll(/<(?:th|td)[^>]*>([\\s\\S]*?)<\\/(?:th|td)>/gi)].map(x=>htmlText(x[1]));
+    for (const row of html.matchAll(/<(?:tr|li)[^>]*>[\s\S]*?<\/(?:tr|li)>/gi)) {
+      const cells=[...row[0].matchAll(/<(?:th|td)[^>]*>([\s\S]*?)<\/(?:th|td)>/gi)].map(x=>htmlText(x[1]));
       if(cells.length===2&&cells[0]&&cells[1]&&cells[0].length<80&&cells[1].length<300) specs[cells[0]]=cells[1];
     }
     out.specs=specs;
