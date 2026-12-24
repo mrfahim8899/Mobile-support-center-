@@ -1271,6 +1271,33 @@ function specs(text) {
   return result;
 }
 
+function flattenSpecificationJson(value, prefix = "", depth = 0, output = {}) {
+  if (depth > 6) throw new Error("JSON nesting সর্বোচ্চ ৬ স্তর হতে পারবে।");
+  if (value === null || value === undefined) return output;
+  if (Array.isArray(value)) {
+    const text = value.filter(item => item !== null && item !== undefined).map(item =>
+      typeof item === "object" ? JSON.stringify(item) : String(item)
+    ).join(", ").replace(/[\r\n]+/g, " ");
+    if (prefix && text) output[prefix] = text;
+    return output;
+  }
+  if (typeof value === "object") {
+    for (const [rawKey, child] of Object.entries(value)) {
+      const key = rawKey.trim().replace(/[=\r\n]+/g, " ").trim();
+      if (!key || ["__proto__", "prototype", "constructor"].includes(key)) continue;
+      const path = prefix ? prefix + " / " + key : key;
+      if (child && typeof child === "object" && !Array.isArray(child)) flattenSpecificationJson(child, path, depth + 1, output);
+      else if (child !== null && child !== undefined) output[path] = Array.isArray(child)
+        ? child.filter(item => item !== null && item !== undefined).map(item => typeof item === "object" ? JSON.stringify(item) : String(item)).join(", ").replace(/[\r\n]+/g, " ")
+        : String(child).replace(/[\r\n]+/g, " ");
+      if (Object.keys(output).length > 200) throw new Error("একটি JSON ফাইলে সর্বোচ্চ ২০০টি Specification entry রাখা যাবে।");
+    }
+    return output;
+  }
+  if (prefix) output[prefix] = String(value).replace(/[\r\n]+/g, " ");
+  return output;
+}
+
 function edit(product) {
   $("productDocId").value = product.id;
   $("pName").value = product.name || "";
@@ -1638,6 +1665,61 @@ $("productImagePreviews").addEventListener("click", (event) => {
   if (kind === "file") state.selectedProductFiles.splice(index, 1);
   state.imageUrl = state.productImages[0] || "";
   renderProductImagePreviews();
+});
+let pendingSpecificationJson = null;
+const specsJsonModal = $("pSpecsJsonModal");
+function closeSpecsJsonModal() {
+  specsJsonModal?.classList.add("hidden");
+  pendingSpecificationJson = null;
+  $("pSpecsJsonFile").value = "";
+  $("pSpecsJsonPreviewWrap").classList.add("hidden");
+  $("pSpecsJsonApplyBtn").disabled = true;
+  $("pSpecsJsonStatus").textContent = "";
+}
+$("pSpecsJsonOpenBtn").addEventListener("click", () => {
+  specsJsonModal.classList.remove("hidden");
+  $("pSpecsJsonFile").focus();
+});
+["pSpecsJsonCloseBtn","pSpecsJsonCancelBtn"].forEach(id => $(id).addEventListener("click", closeSpecsJsonModal));
+specsJsonModal.addEventListener("click", event => { if (event.target === specsJsonModal) closeSpecsJsonModal(); });
+document.addEventListener("keydown", event => { if (event.key === "Escape" && !specsJsonModal.classList.contains("hidden")) closeSpecsJsonModal(); });
+$("pSpecsJsonFile").addEventListener("change", async event => {
+  const file = event.target.files?.[0];
+  pendingSpecificationJson = null;
+  $("pSpecsJsonApplyBtn").disabled = true;
+  $("pSpecsJsonPreviewWrap").classList.add("hidden");
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith(".json") && file.type !== "application/json") {
+    $("pSpecsJsonStatus").textContent = "শুধু .json ফাইল নির্বাচন করুন।"; return;
+  }
+  if (file.size > 1024 * 1024) {
+    $("pSpecsJsonStatus").textContent = "JSON ফাইল সর্বোচ্চ ১ MB হতে পারবে।"; return;
+  }
+  try {
+    const parsed = JSON.parse(await file.text());
+    if (!parsed || Array.isArray(parsed) || typeof parsed !== "object") throw new Error("JSON-এর Root অবশ্যই Key-Value Object হতে হবে।");
+    const flattened = flattenSpecificationJson(parsed);
+    if (!Object.keys(flattened).length) throw new Error("JSON ফাইলে কোনো ব্যবহারযোগ্য Key-Value পাওয়া যায়নি।");
+    pendingSpecificationJson = flattened;
+    $("pSpecsJsonCount").textContent = Object.keys(flattened).length + "টি Specification পাওয়া গেছে";
+    $("pSpecsJsonPreview").textContent = JSON.stringify(flattened, null, 2);
+    $("pSpecsJsonPreviewWrap").classList.remove("hidden");
+    $("pSpecsJsonApplyBtn").disabled = false;
+    $("pSpecsJsonStatus").textContent = "JSON সফলভাবে পড়া হয়েছে। Preview যাচাই করে Import করুন।";
+  } catch (error) {
+    $("pSpecsJsonStatus").textContent = "JSON পড়া যায়নি: " + (error.message || "Invalid JSON");
+  }
+});
+$("pSpecsJsonApplyBtn").addEventListener("click", () => {
+  if (!pendingSpecificationJson) return;
+  const importedCount = Object.keys(pendingSpecificationJson).length;
+  const current = specs($("pSpecs").value);
+  const merged = $("pSpecsJsonMode").value === "replace" ? {} : { ...current };
+  Object.assign(merged, pendingSpecificationJson);
+  $("pSpecs").value = Object.entries(merged).map(([key, value]) => key + "=" + value).join("\n");
+  $("pSpecs").dispatchEvent(new Event("input", { bubbles: true }));
+  closeSpecsJsonModal();
+  window.showAdminToast?.("JSON থেকে " + importedCount + "টি Specification যোগ হয়েছে। Save product চাপলে সংরক্ষিত হবে।", "success");
 });
 $("cancelProduct").onclick = clearForm;
 $("productForm").onsubmit = saveProduct;

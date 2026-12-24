@@ -135,3 +135,16 @@ test("Bulk Import uses flexible evidence-based validation and keeps missing opti
   assert.match(app, /Number\(p\.suggestedPriceBDT\) > 0 \? Number\(p\.suggestedPriceBDT\) : ""/);
   assert.ok(app.includes('warranty:String(p.warranty||"").trim()'));
 });
+
+test("Product Specifications JSON popup validates and previews a JSON file before applying it", () => {
+  assert.ok(html.includes('id="pSpecsJsonOpenBtn"'));
+  assert.ok(html.includes('id="pSpecsJsonModal"'));
+  assert.ok(html.includes('id="pSpecsJsonFile" type="file"'));
+  assert.ok(html.includes('id="pSpecsJsonMode"'));
+  assert.match(app, /JSON\.parse\(await file\.text\(\)\)/);
+  assert.match(app, /file\.size > 1024 \* 1024/);
+  assert.match(app, /flattenSpecificationJson/);
+  assert.match(app, /pendingSpecificationJson/);
+  assert.ok(html.includes("Specifications-এ যোগ করুন"));
+  assert.match(app, /join\("\\n"\)/);
+});
