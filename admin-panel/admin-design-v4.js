@@ -22,8 +22,9 @@
 
   function renderPager(table) {
     const body = table.tBodies[0];
+    const wrap = table.closest(".table-wrap");
     const pager = makePager(table);
-    if (!body || !pager) return;
+    if (!body || !wrap || !pager) return;
     const state = pageState.get(table.id) || { page: 1 };
     pageState.set(table.id, state);
     const rows = [...body.rows].filter((row) => !emptyRow(row));
