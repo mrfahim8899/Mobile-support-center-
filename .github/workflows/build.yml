@@ -116,7 +116,7 @@ jobs:
           firebase --config firebase-emulator.json emulators:exec --only firestore,storage --project demo-mobile-service-center "npm --prefix tests test"
       - name: Run Admin Panel browser smoke tests
         run: |
-          npm exec --prefix tests -- playwright install chromium
+          npm exec --prefix tests -- playwright install --with-deps chromium
           npm --prefix tests run test:admin-browser
       - name: Switch to Android-compatible JDK
         uses: actions/setup-java@v4
