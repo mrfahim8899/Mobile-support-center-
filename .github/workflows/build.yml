@@ -79,6 +79,44 @@ jobs:
                   assert target.is_file(), f"{filename}: missing script {target}"
           print("Admin HTML parsing, unique IDs and local script references: PASS")
           PY
+      - name: Validate customer storefront integration
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          from html.parser import HTMLParser
+          html_path = Path("admin-panel/store.html")
+          html = html_path.read_text(encoding="utf-8")
+          class StoreParser(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.ids = []
+                  self.stylesheets = []
+              def handle_starttag(self, tag, attrs):
+                  values = dict(attrs)
+                  if values.get("id"):
+                      self.ids.append(values["id"])
+                  if tag == "link" and values.get("rel") == "stylesheet":
+                      self.stylesheets.append(values.get("href", ""))
+          parser = StoreParser()
+          parser.feed(html)
+          assert parser.ids.count("profileOpen") == 1, "profileOpen must exist exactly once"
+          assert "./store-olive-theme.css" in parser.stylesheets, "olive theme stylesheet is not linked"
+          match = re.search(r'<script\s+type="module">(.*?)</script>', html, re.S)
+          assert match, "customer storefront module script not found"
+          Path("/tmp/storefront.mjs").write_text(match.group(1), encoding="utf-8")
+          assert 'onSnapshot(collection(db,"products")' in html, "Firestore product listener missing"
+          assert 'batch.set(orderRef,data)' in html, "Firestore order write path missing"
+          assert "./store-enhancements.css" in parser.stylesheets, "storefront enhancement stylesheet is not linked"
+          assert "./store-enhancements.js" in html, "storefront enhancement module is not linked"
+          assert "msc:products-updated" in html, "product update event is not dispatched"
+          print("Customer storefront markup, enhancement assets and existing Firebase bindings: PASS")
+          PY
+          node --check /tmp/storefront.mjs
+      - name: Validate additive storefront enhancements
+        run: |
+          test -f admin-panel/store-enhancements.css
+          node --check admin-panel/store-enhancements.js
       - name: Validate Admin Product Form bindings
         run: node --test admin-panel/product-form.test.mjs
       - name: Check trusted Admin setup script syntax
