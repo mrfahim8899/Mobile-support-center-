@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.item
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,7 +36,10 @@ fun ShopScreen(
     brands: List<String> = emptyList(),
     onSetCategory: (String) -> Unit,
     onNavigate: (Screen) -> Unit,
-    onToggleWishlist: (Int) -> Unit
+    onToggleWishlist: (Int) -> Unit,
+    hasMoreProducts: Boolean = false,
+    isLoadingMoreProducts: Boolean = false,
+    onLoadMoreProducts: () -> Unit = {}
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var sortExpanded by remember { mutableStateOf(false) }
@@ -150,6 +155,21 @@ fun ShopScreen(
                     onProductClick = { onNavigate(Screen.ProductDetail(product)) },
                     onWishlistClick = { onToggleWishlist(product.id) }
                 )
+            }
+            if (hasMoreProducts) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Button(
+                        onClick = onLoadMoreProducts,
+                        enabled = !isLoadingMoreProducts,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+                    ) {
+                        Text(if (isLoadingMoreProducts) {
+                            if (isBangla) "লোড হচ্ছে…" else "Loading…"
+                        } else {
+                            if (isBangla) "আরও পণ্য দেখুন" else "Load more products"
+                        })
+                    }
+                }
             }
         }
     }
