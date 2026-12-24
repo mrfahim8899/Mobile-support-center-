@@ -38,7 +38,7 @@ function safeExternalHttpsUrl(raw, base) {
 function validateProductUrl(raw) {
   let u;
   try { u = new URL(raw); } catch { throw new Error("সঠিক Product URL দিন।"); }
-  if (u.protocol !== "https:" || u.username || u.password || u.port || isPrivateIp(u.hostname) || !u.hostname.includes(".") || /^\d+(?:\.\d+){3}$/.test(u.hostname) || !/^[a-z0-9.-]+$/i.test(u.hostname)) {
+  if (u.protocol !== "https:" || u.username || u.password || u.port || isPrivateIp(u.hostname) || !u.hostname.includes(".") || /^\d+(?:\.\d+){3}$/.test(u.hostname) || !/^[a-z0-9.-]+$/i.test(u.hostname) || (u.pathname === "/" && !u.search)) {
     throw new Error("যেকোনো Public HTTPS Product Page URL দিন। Local/private/IP URL গ্রহণযোগ্য নয়।");
   }
   u.hash = "";
