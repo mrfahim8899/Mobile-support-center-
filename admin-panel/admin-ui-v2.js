@@ -67,7 +67,7 @@
       const toggle=make("button","msc-icon-btn msc-mobile-menu-toggle","☰");toggle.type="button";toggle.setAttribute("aria-label","Toggle navigation");toggle.title="Toggle sidebar";
       toggle.addEventListener("click",()=>{if(innerWidth<=850)document.body.classList.toggle("msc-sidebar-open");else document.body.classList.toggle("msc-sidebar-collapsed");});
       const searchWrap=make("div","msc-global-search");const search=make("input");search.type="search";search.placeholder="Search products, orders, customers…";search.setAttribute("aria-label","Global search");search.id="mscGlobalSearch";searchWrap.append(search);tools.prepend(searchWrap);tools.prepend(toggle);
-      const notificationWrap=make("div","msc-notification-wrap");const notification=make("button","msc-icon-btn","♧");notification.type="button";notification.setAttribute("aria-label","Notifications");notification.title="Notifications";
+      const notificationWrap=make("div","msc-notification-wrap");const notification=make("button","msc-icon-btn","🔔");notification.type="button";notification.setAttribute("aria-label","Notifications");notification.title="Notifications";
       const panel=make("div","msc-notification-panel");panel.id="mscNotificationPanel";panel.append(make("b","","Notifications"),make("p","","Loading current order and repair alerts…"));
       notification.addEventListener("click",()=>{panel.classList.toggle("open");profilePanel.classList.remove("open");});
       notificationWrap.append(notification,panel);tools.append(notificationWrap);
