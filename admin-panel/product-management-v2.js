@@ -40,5 +40,14 @@ modal.addEventListener("click",e=>{if(e.target===modal)close();});
 $("mscBulkEditSave").onclick=()=>{const category=$("mscBulkCategory").value.trim(),productStatus=$("mscBulkStatus").value;if(!category&&!productStatus){alert("কমপক্ষে Category অথবা Status পরিবর্তন নির্বাচন করুন।");return;}document.dispatchEvent(new CustomEvent("msc:bulk-edit",{detail:{ids:[...selected],category,productStatus}}));close();selected.clear();};
 const observer=new MutationObserver(draw);observer.observe(table,{childList:true,subtree:true});
 document.addEventListener("msc:products-changed",draw);
+grid.addEventListener("click",e=>{
+  const b=e.target.closest("[data-edit],[data-stock],[data-del]");if(!b)return;
+  const attr=b.hasAttribute("data-edit")?"data-edit":b.hasAttribute("data-stock")?"data-stock":"data-del";
+  const id=b.getAttribute(attr);
+  const source=rows().find(r=>r.querySelector(".msc-product-select")?.value===id);
+  source?.querySelector("["+attr+'="'+CSS.escape(id)+'"]')?.click();
+  setTimeout(draw,80);
+});
+
 draw();
 })();
