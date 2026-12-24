@@ -43,3 +43,24 @@ Customer feedback paths:
 - `products/{productId}/questions/{autoId}`
 
 Each feedback document contains `productId`, `userId`, `userName`, `userEmail`, `message` and server-generated `createdAt`. The Android app displays feedback in real time. Customers may create feedback only for their own authenticated UID; only admins may edit or delete it.
+
+
+## URL Product Importer MVP (separate draft collections)
+
+The importer never writes directly to the customer catalogue until an Admin explicitly approves publication.
+
+### Import job document: \`productImportJobs/{jobId}\`
+
+- \`sourceUrl\`: HTTPS URL on the configured allowlist
+- \`createdBy\`: admin UID
+- \`jobStatus\`: \`queued | fetching | needs_review | imported | failed\`
+- \`productStatus\`: \`draft | published\`
+- \`draftId\`, \`error\`, \`manualEntryRequired\`, \`createdAt\`, \`updatedAt\`
+
+### Draft document: \`productImportDrafts/{jobId}\`
+
+\`sourceCurrency\`, \`costPrice\`, \`mrp\`, \`stock\`, \`barcode\`, \`compatibleModels\`, and \`fieldSources\` are stored separately from the customer-facing legacy fields. Unknown scalar values are \`null\`; they are never converted to zero or invented. Unknown list values are \`null\`; known but empty image lists remain \`[]\`.
+
+The draft schema also includes \`sourceUrl\`, \`jobStatus\`, \`productStatus\`, \`sku\`, \`brand\`, \`category\` (Charger/Cable/Cover/Glass/Audio/PowerBank/Other), \`title_en\`, \`title_bn\`, \`sourcePrice\`, \`sellingPrice\`, \`currency\`, \`warranty\`, \`shortDesc_en\`, \`shortDesc_bn\`, \`specs\`, \`variants\`, \`images\`, \`warnings\`, \`imageStatus\`, and \`sourceAvailability\`.
+
+Publish is server-only and requires a positive Admin-entered \`costPrice\`, a valid positive \`sellingPrice\`, at least one stored non-placeholder Cloudinary image, a reviewed draft, and no existing product with the same source URL, SKU, or barcode. Existing products are never overwritten by this MVP. Admin review edits are restricted to draft fields; Firestore Rules deny client-side publish and job mutation.
