@@ -204,6 +204,7 @@ try {
     throw error;
   }
   await designPage.locator("#mscLowStockList").getByText("Test Charger").waitFor({state:"visible"});
+  assert.equal(await designPage.locator("#mscLowStockThreshold").inputValue(),"5");
   const orderPager=designPage.locator('[data-msc-v4-pager="ordersTable"]');
   await orderPager.getByRole("button",{name:"Next"}).click();
   await orderPager.getByText("11–12 / 12").waitFor();
