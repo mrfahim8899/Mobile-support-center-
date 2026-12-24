@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { validateProductUrl, parsePage } from "./product-importer-worker.js";
+import worker, { validateProductUrl, parsePage, readHtmlLimited } from "./product-importer-worker.js";
 
 test("blocks importer requests without a Firebase admin token", async () => {
   const response = await worker.fetch(new Request("https://example.workers.dev/jobs", { method: "GET" }), {
@@ -64,4 +64,9 @@ test("extracts OpenGraph fallback metadata when JSON-LD is absent", () => {
   assert.equal(draft.title_en, "Oraimo FreePods");
   assert.equal(draft.shortDesc_en, "Bluetooth earbuds");
   assert.equal(draft.imageCandidate, "https://oraimoshop.com/images/freepods.jpg");
+});
+
+test("limits streamed product HTML before buffering oversized pages", async () => {
+  assert.equal(await readHtmlLimited(new Response("<html>ok</html>"), 32), "<html>ok</html>");
+  await assert.rejects(() => readHtmlLimited(new Response("x".repeat(33)), 32), /size limit/);
 });

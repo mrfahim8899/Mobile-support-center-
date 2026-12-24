@@ -52,7 +52,7 @@ async function requireAdmin(request) {
   const header = JSON.parse(new TextDecoder().decode(b64url(parts[0])));
   const claims = JSON.parse(new TextDecoder().decode(b64url(parts[1])));
   if (header.alg !== "RS256" || !header.kid || claims.aud !== PROJECT_ID || claims.iss !== "https://securetoken.google.com/" + PROJECT_ID ||
-      !claims.sub || claims.sub.length > 128 || claims.exp * 1000 <= Date.now() || claims.iat * 1000 > Date.now() + 60000 || claims.admin !== true) {
+      !claims.sub || claims.sub.length > 128 || !Number.isFinite(claims.exp) || !Number.isFinite(claims.iat) || claims.exp * 1000 <= Date.now() || claims.iat * 1000 > Date.now() + 60000 || claims.admin !== true) {
     throw new Error("এই অ্যাকাউন্টে admin == true অনুমতি নেই।");
   }
   const key = (await firebaseKeys()).keys.find(k => k.kid === header.kid);
@@ -70,6 +70,26 @@ function meta(html, key) {
     if (name?.toLowerCase() === key.toLowerCase() && value) return value;
   }
   return "";
+}
+async function readHtmlLimited(response, maxBytes = MAX_HTML) {
+  if (!response.body) throw new Error("Product page response body is empty.");
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      throw new Error("Product page size limit exceeded.");
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return new TextDecoder().decode(bytes);
 }
 function parsePage(html, sourceUrl) {
   const out = { jobStatus: "needs_review", productStatus: "draft", title_en: null, title_bn: null, brand: null, sku: null, category: "Other", barcode: null, sourcePrice: null, sourceCurrency: null, currency: "BDT", costPrice: null, mrp: null, sellingPrice: null, stock: null, warranty: null, compatibleModels: null, shortDesc_en: null, shortDesc_bn: null, specs: {}, variants: null, images: [], imageStatus: "missing", sourceAvailability: null, fieldSources: {}, sourceUrl, imageCandidate: null, warnings: [] };
@@ -119,8 +139,7 @@ async function processJob(message, env) {
     if (!response.ok) throw new Error("Product page returned HTTP " + response.status + ".");
     const type = response.headers.get("content-type") || "";
     if (!/text\/html|application\/xhtml\+xml/i.test(type)) throw new Error("URL HTML Product page নয়।");
-    const html = await response.text();
-    if (html.length > MAX_HTML) throw new Error("Product page size limit exceeded.");
+    const html = await readHtmlLimited(response, MAX_HTML);
     if (/captcha|verify you are human|access denied|cloudflare ray id/i.test(html.slice(0, 200000))) throw new Error("CAPTCHA/Challenge detected. No bypass; Manual Entry required.");
     const draft = parsePage(html, url);
     await env.DB.prepare("INSERT INTO import_drafts (id,source_url,created_by,data_json,created_at,updated_at) VALUES (?,?,?,?,?,?)")
@@ -263,4 +282,4 @@ export default {
   async queue(batch,env) { for(const message of batch.messages) { await processJob(message,env); message.ack(); } }
 };
 
-export { validateProductUrl, parsePage };
+export { validateProductUrl, parsePage, readHtmlLimited };
