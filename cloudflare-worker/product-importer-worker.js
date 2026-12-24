@@ -31,7 +31,7 @@ const isPrivateIp = host => /^(localhost|.*\.localhost|.*\.local|127\.|10\.|192\
 function safeExternalHttpsUrl(raw, base) {
   try {
     const u=new URL(raw,base);
-    if(u.protocol!=="https:"||u.username||u.password||u.port||isPrivateIp(u.hostname)||!u.hostname.includes(".")||/^\\d+(?:\\.\\d+){3}$/.test(u.hostname)||!/^([a-z0-9-]+\\.)+[a-z]{2,}$/i.test(u.hostname))return null;
+    if(u.protocol!=="https:"||u.username||u.password||u.port||isPrivateIp(u.hostname)||!u.hostname.includes(".")||/^\d+(?:\.\d+){3}$/.test(u.hostname)||!/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(u.hostname))return null;
     return u;
   } catch { return null; }
 }
@@ -144,9 +144,9 @@ function parsePage(html, sourceUrl) {
   if(!out.sku)add("sku",clean(meta(html,"product:retailer_item_id")||meta(html,"sku"),120),"meta sku");
   if(!out.sourcePrice)add("sourcePrice",money(meta(html,"product:price:amount")||meta(html,"og:price:amount")),"OpenGraph product price");
   if(!out.sourceCurrency)add("sourceCurrency",clean(meta(html,"product:price:currency")||meta(html,"og:price:currency"),8).toUpperCase(),"OpenGraph currency");
-  if(!out.category){
-    const category=meta(html,"product:category")||meta(html,"og:category")||meta(html,"article:section");
-    if(category)add("category",classifyCategory(category),"meta category");
+  if(out.category==="Other"){
+    const category=meta(html,"product:category")||meta(html,"og:category")||meta(html,"article:section")||out.title_en||"";
+    if(category)add("category",classifyCategory(category),"meta/title category heuristic");
   }
   if(!out.imageCandidate){
     const candidate=meta(html,"og:image")||meta(html,"twitter:image");
