@@ -27,15 +27,23 @@ const PLACEHOLDER_RE = /placeholder|no[-_ ]?image|default[-_ ]?image|blank\.|spa
 export function isPublicIp(ip) {
   if (net.isIPv4(ip)) {
     const p = ip.split(".").map(Number);
-    return !(p[0] === 10 || p[0] === 127 || p[0] === 0 ||
+    return !(p[0] === 0 || p[0] === 10 || p[0] === 127 ||
+      (p[0] === 100 && p[1] >= 64 && p[1] <= 127) ||
       (p[0] === 169 && p[1] === 254) || (p[0] === 172 && p[1] >= 16 && p[1] <= 31) ||
-      (p[0] === 192 && p[1] === 168) || p[0] >= 224);
+      (p[0] === 192 && (p[1] === 0 || p[1] === 168)) ||
+      (p[0] === 192 && p[1] === 0 && p[2] === 2) ||
+      (p[0] === 192 && p[1] === 88 && p[2] === 99) ||
+      (p[0] === 198 && (p[1] === 18 || p[1] === 19)) ||
+      (p[0] === 198 && p[1] === 51 && p[2] === 100) ||
+      (p[0] === 203 && p[1] === 0 && p[2] === 113) || p[0] >= 224);
   }
   if (net.isIPv6(ip)) {
     const v = ip.toLowerCase();
     return v === "::1" ? false : !(v === "::" || v.startsWith("fc") || v.startsWith("fd") ||
       v.startsWith("fe8") || v.startsWith("fe9") || v.startsWith("fea") || v.startsWith("feb") ||
-      v.startsWith("::ffff:127.") || v.startsWith("::ffff:10.") || v.startsWith("::ffff:192.168."));
+      v.startsWith("ff") || v.startsWith("::ffff:") || v.startsWith("2001:db8:") ||
+      v.startsWith("2001:10:") || v.startsWith("2001:20:") || v.startsWith("2001:0:") ||
+      v.startsWith("2002:") || v.startsWith("64:ff9b:1:"));
   }
   return false;
 }
