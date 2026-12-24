@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node firestore.rules.test.mjs && node storage.rules.test.mjs"
+    "test": "node firestore.rules.test.mjs && node storage.rules.test.mjs && node product-importer-security.test.mjs"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.1",
