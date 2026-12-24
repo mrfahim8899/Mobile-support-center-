@@ -326,6 +326,8 @@ onAuthStateChanged(auth, async (user) => {
     startProductRevenueSync();
   } catch (error) {
     activeLoad++;
+    stopProductRevenueSync();
+    adminReady=false;
     console.error("Admin data module access denied:", error);
   }
 });
