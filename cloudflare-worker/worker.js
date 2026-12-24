@@ -245,7 +245,7 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin, res
   if (result.response.status === 429) {
     const message = clean(result.data?.error?.message || result.data?.message, 500);
     const headerWait = Number(result.response.headers.get("Retry-After"));
-    const bodyWait = Number(message.match(/try again in\s+([0-9.]+)\\s*s/i)?.[1]);
+    const bodyWait = Number(message.match(/try again in\s+([0-9.]+)\s*s/i)?.[1]);
     const waitSeconds = Number.isFinite(headerWait) && headerWait > 0 ? headerWait : bodyWait;
     const errorResponse = json({ ok: false, error: message || "Groq free-tier rate limit reached." }, 429, origin);
     if (Number.isFinite(waitSeconds) && waitSeconds > 0) errorResponse.headers.set("Retry-After", String(Math.ceil(waitSeconds)));
