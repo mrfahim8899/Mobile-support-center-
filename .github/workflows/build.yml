@@ -42,7 +42,12 @@ jobs:
           node --check cloudflare-worker/product-importer-worker.js
           node --test cloudflare-worker/product-importer-worker.test.mjs
       - name: Check Admin Panel JavaScript syntax
-        run: node --input-type=module --check < admin-panel/app.js
+        run: |
+          node --input-type=module --check < admin-panel/app.js
+          node --input-type=module --check < admin-panel/admin-data-v3.js
+          node --input-type=module --check < admin-panel/app-control.js
+          node --check admin-panel/admin-ui-v2.js
+          node --check admin-panel/product-management-v2.js
       - name: Check URL Product Importer Admin JavaScript syntax
         run: node --input-type=module --check < admin-panel/product-importer.js
       - name: Validate Admin Panel HTML parsing
@@ -50,10 +55,28 @@ jobs:
           python - <<'PY'
           from html.parser import HTMLParser
           from pathlib import Path
-          parser = HTMLParser()
-          parser.feed(Path("admin-panel/index.html").read_text(encoding="utf-8"))
-          parser.feed(Path("admin-panel/product-importer.html").read_text(encoding="utf-8"))
-          print("Admin HTML parser: PASS")
+          class AuditParser(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.ids = []
+                  self.scripts = []
+              def handle_starttag(self, tag, attrs):
+                  values = dict(attrs)
+                  if "id" in values:
+                      self.ids.append(values["id"])
+                  if tag == "script" and values.get("src"):
+                      self.scripts.append(values["src"])
+          for filename in ("admin-panel/index.html", "admin-panel/product-importer.html"):
+              parser = AuditParser()
+              parser.feed(Path(filename).read_text(encoding="utf-8"))
+              duplicates = sorted({value for value in parser.ids if parser.ids.count(value) > 1})
+              assert not duplicates, f"{filename}: duplicate IDs: {duplicates}"
+              for script in parser.scripts:
+                  if script.startswith(("http://", "https://", "//")):
+                      continue
+                  target = Path("admin-panel") / script.split("?", 1)[0]
+                  assert target.is_file(), f"{filename}: missing script {target}"
+          print("Admin HTML parsing, unique IDs and local script references: PASS")
           PY
       - name: Validate Admin Product Form bindings
         run: node --test admin-panel/product-form.test.mjs
@@ -91,6 +114,10 @@ jobs:
         run: |
           npm install --global firebase-tools
           firebase --config firebase-emulator.json emulators:exec --only firestore,storage --project demo-mobile-service-center "npm --prefix tests test"
+      - name: Run Admin Panel browser smoke tests
+        run: |
+          npm exec --prefix tests -- playwright install --with-deps chromium
+          npm --prefix tests run test:admin-browser
       - name: Switch to Android-compatible JDK
         uses: actions/setup-java@v4
         with:

@@ -31,6 +31,16 @@ try {
   const bob = testEnv.authenticatedContext("bob").firestore();
   const admin = testEnv.authenticatedContext("admin", { admin: true }).firestore();
 
+  // Store configuration can be read by the customer app, but only admins may change it.
+  await assertSucceeds(setDoc(doc(admin, "app_config/store_settings"), {
+    store: { name: "Mobile Service Center" },
+    coupons: [],
+  }));
+  await assertSucceeds(getDoc(doc(alice, "app_config/store_settings")));
+  await assertFails(setDoc(doc(alice, "app_config/customer-write"), { value: true }));
+  await assertFails(updateDoc(doc(alice, "app_config/store_settings"), { "store.name": "Tampered" }));
+  await assertSucceeds(updateDoc(doc(admin, "app_config/store_settings"), { "store.name": "Mobile Service Center" }));
+
   const codOrder = {
     userId: "alice",
     paymentMethod: "Cash on Delivery",
@@ -68,13 +78,29 @@ try {
     trackingStatus: "Cancelled",
   }));
 
-  await assertFails(setDoc(doc(alice, "orders/rocket-order"), {
+  await assertSucceeds(setDoc(doc(alice, "orders/rocket-order"), {
     userId: "alice",
     paymentMethod: "Rocket",
     paymentStatus: "Pending verification",
     transactionId: "RK123456",
     total: 300,
   }));
+
+  await assertSucceeds(setDoc(doc(admin, "posSales/pos-sale-1"), {
+    saleId: "pos-sale-1",
+    source: "admin_pos",
+    total: 250,
+    paymentMethod: "Cash",
+    status: "Completed",
+    createdBy: "admin",
+  }));
+  await assertFails(setDoc(doc(alice, "posSales/customer-sale"), {
+    saleId: "customer-sale",
+    source: "admin_pos",
+    total: 250,
+  }));
+  await assertFails(getDoc(doc(alice, "posSales/pos-sale-1")));
+  await assertSucceeds(getDoc(doc(admin, "posSales/pos-sale-1")));
 
   await assertFails(setDoc(doc(alice, "orders/invalid-wallet-order"), {
     userId: "alice",

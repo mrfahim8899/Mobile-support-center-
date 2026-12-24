@@ -1,0 +1,10 @@
+.pos-product-picker,.pos-checkout-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(110px,.7fr) auto;gap:12px;align-items:center;margin:16px 0}
+.pos-checkout-fields{grid-template-columns:repeat(2,minmax(0,1fr));padding-top:12px;border-top:1px solid var(--line,rgba(255,255,255,.12))}
+.pos-checkout-fields button{grid-column:1/-1}
+.pos-product-picker select,.pos-product-picker input,.pos-checkout-fields input,.pos-checkout-fields select{width:100%;min-width:0;min-height:44px}
+.pos-total{font-size:1.15rem;font-weight:750;text-align:right;margin:14px 0}
+#pointOfSalePage .glass.card{margin:14px 0}
+#pointOfSalePage .table-wrap{overflow-x:auto}
+#pointOfSalePage table{min-width:620px}
+#pointOfSalePage button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:640px){.pos-product-picker{grid-template-columns:1fr 100px}.pos-product-picker button{grid-column:1/-1}.pos-checkout-fields{grid-template-columns:1fr}}

@@ -4,7 +4,7 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function owner(userId) { return signedIn() && request.auth.uid == userId; }
     function admin() {
-      return signedIn() && request.auth.token.admin == true;
+      return signedIn() && request.auth.token.get('admin', false) == true;
     }
 
     function validCustomerPaymentSubmission() {
@@ -15,7 +15,7 @@ service cloud.firestore {
           request.resource.data.transactionId == ''
         ) ||
         (
-          request.resource.data.paymentMethod in ['bKash', 'Nagad'] &&
+          request.resource.data.paymentMethod in ['bKash', 'Nagad', 'Rocket'] &&
           request.resource.data.paymentStatus == 'Pending verification' &&
           request.resource.data.transactionId is string &&
           request.resource.data.transactionId.size() > 0 &&
@@ -143,6 +143,11 @@ service cloud.firestore {
     match /{path=**}/questions/{questionId} {
       allow read: if admin();
       allow update, delete: if admin();
+    }
+
+    // Point of Sale records are private to trusted admins.
+    match /posSales/{saleId} {
+      allow read, create, update, delete: if admin();
     }
 
     match /orders/{orderId} {

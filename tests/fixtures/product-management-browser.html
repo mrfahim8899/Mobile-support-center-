@@ -1,0 +1,19 @@
+<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Product Management Browser Test</title></head><body>
+<div id="mscProductTabs" role="tablist"></div>
+<input id="mscProductSearch" type="search">
+<select id="mscProductCategoryFilter"></select>
+<button type="button" data-product-view="list">List</button><button type="button" data-product-view="grid">Grid</button>
+<div id="mscProductTableWrap"><table id="productsTable"><tbody>
+<tr><td><input class="msc-product-select" type="checkbox" value="101"></td><td><img src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt=""></td><td>Published Charger</td><td>Charging</td><td>101</td><td>2026-12-24</td><td>৳100</td><td>৳90</td><td>5</td><td>Published</td><td><button type="button" data-edit="101">Edit 101</button><button type="button" data-del="101">Delete 101</button></td></tr>
+<tr><td><input class="msc-product-select" type="checkbox" value="202"></td><td><img src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt=""></td><td>Draft Earbud</td><td>Audio</td><td>202</td><td>2026-12-23</td><td>৳500</td><td>৳450</td><td>3</td><td>Draft</td><td><button type="button" data-edit="202">Edit 202</button><button type="button" data-del="202">Delete 202</button></td></tr>
+</tbody></table></div>
+<div id="mscProductGrid"></div>
+<div id="mscBulkBar" class="hidden"><span id="mscSelectedCount"></span><button id="mscBulkExport" type="button">Export</button><button id="mscBulkEdit" type="button">Edit Info</button><button id="mscBulkDelete" type="button">Delete</button><button id="mscBulkClose" type="button">Close</button></div>
+<input id="mscSelectAllProducts" type="checkbox">
+<div id="mscBulkEditModal" class="hidden"><select id="mscBulkCategory"><option value="">No change</option><option value="Audio">Audio</option></select><select id="mscBulkStatus"><option value="">No change</option><option value="published">Published</option><option value="archived">Archived</option></select><button id="mscBulkEditSave" type="button">Save</button><button id="mscBulkEditCancel" type="button">Cancel</button><button id="mscBulkEditClose" type="button">X</button></div>
+<script>
+document.addEventListener("msc:bulk-edit",e=>{window.lastBulkEdit=e.detail;for(const id of e.detail.ids){const row=[...document.querySelectorAll("#productsTable tr")].find(r=>r.querySelector(".msc-product-select")?.value===id);if(row&&e.detail.productStatus)row.cells[9].textContent=e.detail.productStatus==="archived"?"Archived":e.detail.productStatus;}});
+document.addEventListener("msc:bulk-delete",e=>{window.lastBulkDelete=e.detail;for(const id of e.detail.ids){const row=[...document.querySelectorAll("#productsTable tr")].find(r=>r.querySelector(".msc-product-select")?.value===id);row?.remove();}});
+</script>
+<script src="/admin-panel/product-management-v2.js"></script>
+</body></html>
