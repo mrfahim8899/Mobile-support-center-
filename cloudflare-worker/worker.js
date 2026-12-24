@@ -216,18 +216,19 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin, res
     "Return JSON only, matching the requested product object shape. Descriptions and specification keys/values must be professional English."
   ].join(" ");
 
-  const callGroq = async (messages, tokenLimit) => {
+  const callGroq = async (messages, tokenLimit, useJsonMode = true) => {
     try {
+      const requestBody = {
+        model: "openai/gpt-oss-20b",
+        messages,
+        temperature: 0.1,
+        max_tokens: Math.min(tokenLimit, 900),
+        ...(useJsonMode ? { response_format: { type: "json_object" } } : {})
+      };
       const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + env.GROQ_API_KEY },
-        body: JSON.stringify({
-          model: "openai/gpt-oss-20b",
-          messages,
-          temperature: 0.1,
-          max_tokens: Math.min(tokenLimit, 900),
-          response_format: { type: "json_object" }
-        })
+        body: JSON.stringify(requestBody)
       });
       const data = await response.json().catch(() => ({}));
       return { response, data };
@@ -284,7 +285,7 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin, res
       result = await callGroqWithRetry([
         { role: "system", content: "You convert live research excerpts into compact JSON. Output JSON only." },
         { role: "user", content: compactPrompt + "\nLIVE SOURCES:\n" + evidence }
-      ], Math.min(maxOutputTokens, 450));
+      ], Math.min(maxOutputTokens, 450), false);
       if (result.networkError) return { error: json({ ok: false, error: clean(result.networkError?.message, 300) || "Groq Free AI network request failed." }, 502, origin) };
     }
   }
@@ -298,7 +299,13 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin, res
   try {
     return { data: JSON.parse(output), sources, searchQueries: [query.slice(0, 240)], searchSuggestions: "" };
   } catch {
-    return { error: json({ ok: false, error: "Groq returned invalid JSON after a compact retry. Retry this product; no unverified data was accepted." }, 502, origin) };
+    const match = output.match(/\{[\s\S]*\}/);
+    if (match) {
+      try {
+        return { data: JSON.parse(match[0]), sources, searchQueries: [query.slice(0, 240)], searchSuggestions: "" };
+      } catch { /* Reject malformed model output below. */ }
+    }
+    return { error: json({ ok: false, error: "Groq returned malformed JSON after a plain-JSON retry. Retry this product; no unverified data was accepted." }, 502, origin) };
   }
 }
 async function generateProductDetails(env, modelName, origin) {
