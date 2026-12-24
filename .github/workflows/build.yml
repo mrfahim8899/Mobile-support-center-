@@ -8,6 +8,7 @@ name: Build and Validate Mobile Service Center
     paths:
       - "app/**"
       - "functions/**"
+      - "product-importer-service/**"
       - "tests/**"
       - "gradle/**"
       - "*.gradle.kts"
@@ -38,6 +39,8 @@ jobs:
         run: node --test cloudflare-worker/worker.test.mjs
       - name: Check Admin Panel JavaScript syntax
         run: node --input-type=module --check < admin-panel/app.js
+      - name: Check URL Product Importer Admin JavaScript syntax
+        run: node --input-type=module --check < admin-panel/product-importer.js
       - name: Validate Admin Panel HTML parsing
         run: |
           python - <<'PY'
@@ -45,7 +48,8 @@ jobs:
           from pathlib import Path
           parser = HTMLParser()
           parser.feed(Path("admin-panel/index.html").read_text(encoding="utf-8"))
-          print("HTML parser: PASS")
+          parser.feed(Path("admin-panel/product-importer.html").read_text(encoding="utf-8"))
+          print("Admin HTML parser: PASS")
           PY
       - name: Validate Admin Product Form bindings
         run: node --test admin-panel/product-form.test.mjs
@@ -73,6 +77,10 @@ jobs:
         run: |
           npm install --prefix functions
           npm --prefix functions run build
+      - name: Test Product Importer Cloud Run service
+        run: |
+          npm install --prefix product-importer-service
+          npm --prefix product-importer-service test
       - name: Install Firestore rules test dependencies
         run: npm install --prefix tests
       - name: Run Firestore and Storage security rules tests in emulators
