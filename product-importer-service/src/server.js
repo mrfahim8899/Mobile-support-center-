@@ -146,10 +146,13 @@ export function parseHtml(html, sourceUrl) {
       if (key && value) specs[key.slice(0,80)] = value.slice(0,300);
     });
   });
+  const warrantyEntry = Object.entries(specs).find(([key]) => /warranty|guarantee/i.test(key));
+  const compatibilityEntry = Object.entries(specs).find(([key]) => /compatible models|compatibility/i.test(key));
+  const compatibleModels = compatibilityEntry ? String(compatibilityEntry[1]).split(/[,;\n]+/).map((v) => v.trim()).filter(Boolean).slice(0,80) : null;
   const title = firstString(product?.name, meta('meta[property="og:title"]'), $("h1").first().text(), $("title").text());
   return {
     sourceUrl, title, brand: firstString(brandValue), sku, barcode,
-    description, sourcePrice: numericPrice(priceRaw),
+    description, warranty: warrantyEntry ? warrantyEntry[1] : null, compatibleModels, sourcePrice: numericPrice(priceRaw),
     sourceCurrency: priceCurrency ? priceCurrency.toUpperCase() : null,
     stock: availability ? (/instock|in stock/i.test(availability) ? true : /outofstock|out of stock/i.test(availability) ? false : null) : null,
     specs, images: images.slice(0, 30),
@@ -162,7 +165,9 @@ export function parseHtml(html, sourceUrl) {
       description: product?.description ? "jsonld:description" : "meta:description",
       sku: product?.sku ? "jsonld:sku" : null,
       barcode: barcode ? "jsonld:gtin" : null,
-      specs: Object.keys(specs).length ? "html:specification-table" : null
+      specs: Object.keys(specs).length ? "html:specification-table" : null,
+      warranty: warrantyEntry ? "html:specification-table" : null,
+      compatibleModels: compatibilityEntry ? "html:compatibility-specification" : null
     }
   };
 }
@@ -205,14 +210,14 @@ export function draftFrom(product, jobId) {
   if (product.sourceCurrency && product.sourceCurrency !== "BDT") warnings.push("Source currency BDT নয়; Admin-এর যাচাই প্রয়োজন।");
   return {
     sourceUrl: product.sourceUrl, jobId, jobStatus: "needs_review", productStatus: "draft", currency: "BDT",
-    sku: model, brand: cleanText(product.brand,80), category,
+    sku: model, brand: cleanText(product.brand,80), category, warranty: cleanText(product.warranty,160),
     title_en: title, title_bn: null,
     sourcePrice: product.sourcePrice, sourceCurrency: product.sourceCurrency,
     costPrice: null, mrp: null, sellingPrice: product.sourceCurrency === "BDT" ? product.sourcePrice : null,
-    stock: null, barcode: cleanText(product.barcode,80), warranty: null,
+    stock: null, barcode: cleanText(product.barcode,80),
     shortDesc_en: cleanText(product.description,1200), shortDesc_bn: null,
     specs: product.specs || {}, variants: [],
-    compatibleModels: null, images: [], variants: null, warnings,
+    compatibleModels: product.compatibleModels || null, images: [], variants: null, warnings,
     fieldSources: product.fieldSources || {},
     sourceAvailability: product.stock, imageStatus: "pending",
     createdAt: new Date(), updatedAt: new Date()
