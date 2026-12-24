@@ -1,0 +1,49 @@
+/* My Orders readability and responsive layout fix; scoped only to the customer order dialog. */
+#myOrdersModal .sheet{
+ background:#fff!important;color:#172033!important;
+}
+#myOrdersModal .sheet h2,
+#myOrdersModal .sheet p,
+#myOrdersModal .sheet label,
+#myOrdersModal .sheet .muted,
+#myOrdersModal .sheet #myOrdersResult,
+#myOrdersModal .sheet #myOrdersResult *{
+ color:#172033!important;
+}
+#myOrdersModal .sheet .sheethead{
+ display:flex;align-items:center;justify-content:space-between;gap:12px;
+}
+#myOrdersModal #myOrdersTitle{
+ margin:0!important;font-size:clamp(19px,4vw,23px);line-height:1.3;
+}
+#myOrdersModal .orders-search{
+ display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;
+}
+#myOrdersModal .orders-search .field{
+ min-width:0;width:100%;background:#fff!important;color:#172033!important;
+ border:1px solid #cbd5e1!important;
+}
+#myOrdersModal .orders-search .field::placeholder{color:#64748b!important;opacity:1}
+#myOrdersModal .orders-search .btn.primary{
+ background:#405b36!important;color:#fff!important;border-color:#405b36!important;
+}
+#myOrdersModal #myOrdersResult{
+ background:#f8fafc!important;border:1px solid #d8e0e8!important;
+ color:#172033!important;border-radius:14px;padding:12px;min-height:48px;
+}
+#myOrdersModal .order-history-card{
+ background:#fff!important;color:#172033!important;border:1px solid #d8e0e8!important;
+ border-radius:14px;padding:13px;box-shadow:0 3px 12px #0f172a0b;
+}
+#myOrdersModal .order-history-card *{color:#172033!important}
+#myOrdersModal .order-history-status{
+ background:#e8f3e7!important;color:#285c2b!important;border-radius:99px;
+}
+#myOrdersModal .order-history-meta{color:#475569!important}
+#myOrdersModal .order-history-products{padding-left:20px}
+@media(max-width:480px){
+ #myOrdersModal{padding:8px!important}
+ #myOrdersModal .sheet{width:100%!important;max-height:88dvh!important;padding:16px!important}
+ #myOrdersModal .orders-search{grid-template-columns:minmax(0,1fr)}
+ #myOrdersModal .orders-search .btn{width:100%;min-height:44px}
+}
