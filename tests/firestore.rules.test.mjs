@@ -68,13 +68,29 @@ try {
     trackingStatus: "Cancelled",
   }));
 
-  await assertFails(setDoc(doc(alice, "orders/rocket-order"), {
+  await assertSucceeds(setDoc(doc(alice, "orders/rocket-order"), {
     userId: "alice",
     paymentMethod: "Rocket",
     paymentStatus: "Pending verification",
     transactionId: "RK123456",
     total: 300,
   }));
+
+  await assertSucceeds(setDoc(doc(admin, "posSales/pos-sale-1"), {
+    saleId: "pos-sale-1",
+    source: "admin_pos",
+    total: 250,
+    paymentMethod: "Cash",
+    status: "Completed",
+    createdBy: "admin",
+  }));
+  await assertFails(setDoc(doc(alice, "posSales/customer-sale"), {
+    saleId: "customer-sale",
+    source: "admin_pos",
+    total: 250,
+  }));
+  await assertFails(getDoc(doc(alice, "posSales/pos-sale-1")));
+  await assertSucceeds(getDoc(doc(admin, "posSales/pos-sale-1")));
 
   await assertFails(setDoc(doc(alice, "orders/invalid-wallet-order"), {
     userId: "alice",
