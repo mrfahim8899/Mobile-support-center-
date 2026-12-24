@@ -143,7 +143,7 @@ try {
   await productsPage.waitForTimeout(100);
   const productFixtureState=await productsPage.evaluate(()=>({table:!!document.getElementById("productsTable"),wrap:!!document.getElementById("mscProductTableWrap"),script:[...performance.getEntriesByType("resource")].some(x=>x.name.includes("product-management-v2.js")),tabs:document.getElementById("mscProductTabs")?.innerHTML||""}));
   console.log("Product fixture state:",JSON.stringify(productFixtureState));
-  await productsPage.locator("#mscProductTabs").getByRole("button",{name:/Drafts/}).click();
+  await productsPage.locator("#mscProductTabs").getByRole("tab",{name:/Drafts/}).click();
   assert.equal(await productsPage.locator('#productsTable tr input[value="101"]').isVisible(),false);
   assert.equal(await productsPage.locator('#productsTable tr input[value="202"]').isVisible(),true);
   await productsPage.locator("#mscProductSearch").fill("202");
@@ -160,7 +160,7 @@ try {
 
   await productsPage.locator("#mscProductSearch").fill("");
   await productsPage.locator("#mscProductCategoryFilter").selectOption("");
-  await productsPage.locator("#mscProductTabs").getByRole("button",{name:/All/}).click();
+  await productsPage.locator("#mscProductTabs").getByRole("tab",{name:/All/}).click();
   await productsPage.locator('#mscProductGrid input[value="101"]').check();
   assert.equal(await productsPage.locator("#mscSelectedCount").innerText(),"2 selected");
   await productsPage.locator("#mscBulkEdit").click();
