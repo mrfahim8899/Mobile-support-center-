@@ -54,6 +54,7 @@ const firestoreModule = [
   "export function collection(db,name){return {kind:'collection',name}}",
   "export function collectionGroup(db,name){return {kind:'group',name}}",
   "export function doc(db,...args){",
+  " if(args.length===0&&db?.kind==='collection')return {path:db.name+'/sale-test-1',id:'sale-test-1'};",
   " if(args.length===1&&args[0]?.kind==='collection')return {path:args[0].name+'/sale-test-1',id:'sale-test-1'};",
   " return {path:args.join('/'),id:args.at(-1)};",
   "}",
