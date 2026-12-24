@@ -1,0 +1,19 @@
+name = "msc-product-importer"
+main = "./product-importer-worker.js"
+compatibility_date = "2026-12-24"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "msc-product-importer"
+database_id = "124f9d3c-ef3a-40bc-9244-9898c90ce3f0"
+
+[[queues.producers]]
+binding = "IMPORT_QUEUE"
+queue = "msc-product-importer"
+
+[[queues.consumers]]
+queue = "msc-product-importer"
+max_batch_size = 5
+max_retries = 3
+max_wait_time_ms = 5000

@@ -37,6 +37,10 @@ jobs:
           node-version: "22"
       - name: Validate Cloudflare Telegram Worker
         run: node --test cloudflare-worker/worker.test.mjs
+      - name: Validate free Product Importer Worker
+        run: |
+          node --check cloudflare-worker/product-importer-worker.js
+          node --test cloudflare-worker/product-importer-worker.test.mjs
       - name: Check Admin Panel JavaScript syntax
         run: node --input-type=module --check < admin-panel/app.js
       - name: Check URL Product Importer Admin JavaScript syntax
