@@ -22,6 +22,7 @@ test("preflight only allows the configured GitHub Pages origin", async () => {
     method: "OPTIONS", headers: { Origin: "https://mrfahim8899.github.io" }
   }), {});
   assert.equal(allowed.status, 204);
+  assert.match(allowed.headers.get("Access-Control-Allow-Methods") || "", /DELETE/);
   const denied = await worker.fetch(new Request("https://example.workers.dev/jobs", {
     method: "OPTIONS", headers: { Origin: "https://attacker.example" }
   }), {});
@@ -36,6 +37,9 @@ test("accepts only allowlisted HTTPS Oraimo product URLs", () => {
     "https://oraimoshop.com.evil.example/product",
     "https://user:pass@oraimoshop.com/product",
     "https://oraimoshop.com:8443/product",
+    "https://oraimoshop.com/",
+    "https://oraimoshop.com/category/chargers",
+    "https://oraimoshop.com/search?q=charger",
     "https://127.0.0.1/private",
     "https://localhost/admin"
   ]) assert.throws(() => validateProductUrl(url));
