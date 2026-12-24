@@ -1,5 +1,5 @@
 import express from "express";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { OAuth2Client } from "google-auth-library";
 import { initializeApp, getApps } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
