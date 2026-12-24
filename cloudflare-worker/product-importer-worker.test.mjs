@@ -29,17 +29,17 @@ test("preflight only allows the configured GitHub Pages origin", async () => {
   assert.equal(denied.status, 403);
 });
 
-test("accepts only allowlisted HTTPS Oraimo product URLs", () => {
+test("accepts public HTTPS product URLs from arbitrary domains", () => {
   assert.equal(validateProductUrl("https://oraimoshop.com/product/example"), "https://oraimoshop.com/product/example");
   assert.equal(validateProductUrl("https://www.oraimoshop.com/product/example"), "https://www.oraimoshop.com/product/example");
+  assert.equal(validateProductUrl("https://shop.example.co.uk/products/item-123"), "https://shop.example.co.uk/products/item-123");
+  assert.equal(validateProductUrl("https://store.example/products?id=12"), "https://store.example/products?id=12");
   for (const url of [
     "http://oraimoshop.com/product/example",
     "https://oraimoshop.com.evil.example/product",
     "https://user:pass@oraimoshop.com/product",
     "https://oraimoshop.com:8443/product",
-    "https://oraimoshop.com/",
-    "https://oraimoshop.com/category/chargers",
-    "https://oraimoshop.com/search?q=charger",
+    "https://example.com/",
     "https://127.0.0.1/private",
     "https://localhost/admin"
   ]) assert.throws(() => validateProductUrl(url));
