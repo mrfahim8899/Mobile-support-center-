@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isPublicIp, validateAllowedUrl, numericPrice, parseHtml, draftFrom, categoryFor } from "../src/server.js";
+import { isPublicIp, validateAllowedUrl, numericPrice, parseHtml, draftFrom, categoryFor, isCaptchaHtml } from "../src/server.js";
 test("rejects insecure and non-allowlisted URLs", async () => {
  await assert.rejects(() => validateAllowedUrl("http://oraimoshop.com/p/1"));
  await assert.rejects(() => validateAllowedUrl("https://user:pass@oraimoshop.com/p/1"));
@@ -8,7 +8,7 @@ test("rejects insecure and non-allowlisted URLs", async () => {
  await assert.rejects(() => validateAllowedUrl("https://evil.example/p/1"));
 });
 test("public IP filter blocks private, loopback and link-local ranges", () => {
- for (const ip of ["127.0.0.1","10.0.0.2","172.16.0.1","192.168.1.1","169.254.1.2","::1","fc00::1"]) assert.equal(isPublicIp(ip),false);
+ for (const ip of ["127.0.0.1","10.0.0.2","172.16.0.1","192.168.1.1","169.254.1.2","::1","fc00::1","ff02::1","2001:db8::1"]) assert.equal(isPublicIp(ip),false);
  assert.equal(isPublicIp("8.8.8.8"),true); assert.equal(isPublicIp("2606:4700:4700::1111"),true);
 });
 test("parses JSON-LD and OpenGraph without inventing unknown values", () => {
@@ -16,6 +16,8 @@ test("parses JSON-LD and OpenGraph without inventing unknown values", () => {
  const result = parseHtml(html,"https://oraimoshop.com/product/powercube");
  assert.equal(result.title,"Oraimo PowerCube 20"); assert.equal(result.brand,"Oraimo"); assert.equal(result.sku,"OCW-E106S");
  assert.equal(result.sourcePrice,1299); assert.equal(result.sourceCurrency,"BDT"); assert.equal(result.stock,true); assert.equal(result.barcode,null);
+  assert.equal(isCaptchaHtml("<html>verify you are human</html>"),true);
+  assert.equal(isCaptchaHtml("<html><h1>Product</h1></html>"),false);
  assert.equal(numericPrice("৳ 1,299"),1299); assert.equal(numericPrice("unknown"),null);
 });
 test("draft keeps unknowns null and supports Other category", () => {
