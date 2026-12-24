@@ -12,7 +12,7 @@
 <input id="mscSelectAllProducts" type="checkbox">
 <div id="mscBulkEditModal" class="hidden"><select id="mscBulkCategory"><option value="">No change</option><option value="Audio">Audio</option></select><select id="mscBulkStatus"><option value="">No change</option><option value="published">Published</option><option value="archived">Archived</option></select><button id="mscBulkEditSave" type="button">Save</button><button id="mscBulkEditCancel" type="button">Cancel</button><button id="mscBulkEditClose" type="button">X</button></div>
 <script>
-document.addEventListener("msc:bulk-edit",e=>{window.lastBulkEdit=e.detail;});
+document.addEventListener("msc:bulk-edit",e=>{window.lastBulkEdit=e.detail;for(const id of e.detail.ids){const row=[...document.querySelectorAll("#productsTable tr")].find(r=>r.querySelector(".msc-product-select")?.value===id);if(row&&e.detail.productStatus)row.cells[9].textContent=e.detail.productStatus==="archived"?"Archived":e.detail.productStatus;}});
 document.addEventListener("msc:bulk-delete",e=>{window.lastBulkDelete=e.detail;for(const id of e.detail.ids){const row=[...document.querySelectorAll("#productsTable tr")].find(r=>r.querySelector(".msc-product-select")?.value===id);row?.remove();}});
 </script>
 <script src="/admin-panel/product-management-v2.js"></script>
