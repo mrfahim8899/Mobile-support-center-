@@ -19,7 +19,7 @@ The Android customer app reads product documents from `products/{productId}`. Th
 | `type` | string | no | Existing Android-compatible product type code (bud, chg, cas, pb, cab, wat, std, spk); keep this compact value stable for existing customer UI behavior. |
 | `productSubcategory` | string | no | Descriptive category-specific product type/sub-category shown in the Admin Panel; ignored safely by older Android clients. |
 | `imageUrl` | string | no | First product image; retained for compatibility with older Android cards |
-| `images` | array<string> | no | Up to 4 HTTPS image URLs or compressed JPEG Base64 Data URLs; first item must match `imageUrl`. Each Base64 Data URL should be no larger than 170 KiB so the product document stays below Firestore's 1 MiB document limit. |
+| `images` | array<string> | no | Up to 4 HTTPS hosted image URLs; first item must match `imageUrl`. The free URL importer requires a verified Cloudinary HTTPS URL before publishing and never hotlinks the source product image. |
 | `stockQuantity` / `stock` | number | no | Admin stock count; retained for existing Admin Panel stock workflows. |
 | `compatibleBatteryModels` | array<string> | no | Verified phone models compatible with this battery. |
 | `compatibleDisplayModels` | array<string> | no | Verified phone models compatible with this display/LCD. |
