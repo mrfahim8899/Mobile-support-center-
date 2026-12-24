@@ -366,7 +366,7 @@
               const label = document.createElement("span"); label.className = "msc-sales-label"; label.textContent = day.date.toLocaleDateString("bn-BD", { weekday: "short" });
               column.append(value, track, label); host.append(column);
             });
-            if (chartStatus) chartStatus.textContent = "লাইভ Firestore ডেটা · " + new Date().toLocaleTimeString("bn-BD");
+            if (chartStatus) chartStatus.textContent = "Firestore Snapshot · " + new Date().toLocaleTimeString("bn-BD");
           };
           const drawLowStock = () => {
             const host = $("mscLowStockList");
@@ -395,18 +395,27 @@
               const more = document.createElement("small"); more.className = "muted"; more.textContent = "আরও " + (low.length - 30) + "টি পণ্য কম স্টকে আছে। Products পেজে সব দেখুন।"; host.append(more);
             }
           };
-          // Dashboard summaries are snapshots, not a second set of live listeners.
-          // The main Admin module already refreshes operational data on demand.
-          const [ordersSnapshot, posSnapshot, productsSnapshot] = await Promise.all([
-            getDocs(collection(db, "orders")),
-            getDocs(collection(db, "posSales")),
-            getDocs(collection(db, "products"))
-          ]);
-          orderRows = ordersSnapshot.docs.map((doc) => doc.data());
-          posRows = posSnapshot.docs.map((doc) => doc.data());
-          products = productsSnapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-          drawChart();
-          drawLowStock();
+          // Read dashboard summaries once at sign-in and again only on explicit refresh.
+          const refreshDashboardSnapshot = async () => {
+            const [ordersSnapshot, posSnapshot, productsSnapshot] = await Promise.all([
+              getDocs(collection(db, "orders")),
+              getDocs(collection(db, "posSales")),
+              getDocs(collection(db, "products"))
+            ]);
+            orderRows = ordersSnapshot.docs.map((doc) => doc.data());
+            posRows = posSnapshot.docs.map((doc) => doc.data());
+            products = productsSnapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+            drawChart();
+            drawLowStock();
+          };
+          await refreshDashboardSnapshot();
+          const handleAdminRefresh = () => {
+            refreshDashboardSnapshot().catch((error) => {
+              if (chartStatus) chartStatus.textContent = "ড্যাশবোর্ড রিফ্রেশ হয়নি: " + error.message;
+            });
+          };
+          window.addEventListener("msc:admin-refresh", handleAdminRefresh);
+          liveUnsubs.push(() => window.removeEventListener("msc:admin-refresh", handleAdminRefresh));
           if (!thresholdListenerAdded) {
             window.addEventListener("msc:v4-stock-threshold", drawLowStock);
             thresholdListenerAdded = true;

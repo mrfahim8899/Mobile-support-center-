@@ -1577,6 +1577,7 @@ onAuthStateChanged(auth, async (user) => {
 $("logoutBtn").onclick = () => signOut(auth);
 $("refreshBtn").onclick = () => {
   start();
+  window.dispatchEvent(new CustomEvent("msc:admin-refresh"));
   msg("Data refresh requested.");
 };
 $("nav").onclick = (event) => {
