@@ -86,7 +86,7 @@ const firestoreModule = [
 const browser = await chromium.launch({headless:true,args:["--no-sandbox"]});
 try {
   const page = await browser.newPage();
-  page.on("dialog",dialog=>dialog.accept());
+  page.on("dialog",dialog=>{console.log("Admin browser dialog:",dialog.message());return dialog.accept();});
   page.on("pageerror",error=>console.error("Admin browser page error:",error.message));
   await page.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js",route=>route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Type":"text/javascript"},body:appModule}));
   await page.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js",route=>route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Type":"text/javascript"},body:authModule}));
