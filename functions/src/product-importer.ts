@@ -141,6 +141,7 @@ export const publishProductImportDraft = onCall(
     }
     const productId = String(Date.now());
     const productRef = firestore.collection("products").doc(productId);
+    const privateRef = firestore.collection("productImportPrivate").doc(productId);
     await firestore.runTransaction(async (tx) => {
       const latest = await tx.get(draftRef);
       if (!latest.exists || latest.data()?.productStatus !== "draft" || latest.data()?.jobStatus !== "needs_review") {
@@ -150,7 +151,8 @@ export const publishProductImportDraft = onCall(
       if (!sourceDuplicate.empty) throw new HttpsError("already-exists", "এই Source URL-এর Product আগে থেকেই আছে; কোনো Overwrite করা হয়নি।");
       if (draft.sku) {
         const skuDuplicate = await tx.get(firestore.collection("products").where("modelSku", "==", draft.sku).limit(1));
-        if (!skuDuplicate.empty) throw new HttpsError("already-exists", "এই SKU আগে থেকেই আছে; কোনো Overwrite করা হয়নি।");
+        const legacySkuDuplicate = await tx.get(firestore.collection("products").where("sku", "==", draft.sku).limit(1));
+        if (!skuDuplicate.empty || !legacySkuDuplicate.empty) throw new HttpsError("already-exists", "এই SKU আগে থেকেই আছে; কোনো Overwrite করা হয়নি।");
       }
       if (draft.barcode) {
         const barcodeDuplicate = await tx.get(firestore.collection("products").where("barcode", "==", draft.barcode).limit(1));
@@ -166,12 +168,15 @@ export const publishProductImportDraft = onCall(
         productSubcategory: draft.category, imageUrl: images[0], images: images.slice(0,4),
         stockQuantity: Number.isInteger(draft.stock) && draft.stock >= 0 ? draft.stock : null,
         stock: Number.isInteger(draft.stock) && draft.stock >= 0 ? draft.stock : null,
-        barcode: draft.barcode || null, compatiblePartModels: draft.compatibleModels || [],
-        sourceUrl: draft.sourceUrl, sourcePrice: draft.sourcePrice ?? null,
-        sourceCurrency: draft.sourceCurrency ?? null, costPrice: draft.costPrice,
-        fieldSources: draft.fieldSources || {}, productStatus: "published",
+        compatiblePartModels: draft.compatibleModels || [], productStatus: "published",
         createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
         createdBy: uid
+      });
+      tx.create(privateRef, {
+        sourceUrl: draft.sourceUrl, sourcePrice: draft.sourcePrice ?? null,
+        sourceCurrency: draft.sourceCurrency ?? null, costPrice: draft.costPrice,
+        barcode: draft.barcode || null, fieldSources: draft.fieldSources || {},
+        createdAt: FieldValue.serverTimestamp(), approvedBy: uid
       });
       tx.update(draftRef, {
         productStatus: "published", publishedProductId: productId,
