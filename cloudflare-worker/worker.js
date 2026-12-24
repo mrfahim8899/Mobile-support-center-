@@ -90,7 +90,7 @@ function normalizeCompatibility(raw, family, name, type, specifications) {
   return result;
 }
 
-function normalizeGroundedProduct(raw, index, categoryPrefix = "") {
+function normalizeGroundedProduct(raw, index, categoryPrefix = "", defaultPrice = 0) {
   const name = clean(raw?.name, 180);
   const brand = clean(raw?.brand, 80);
   const model = clean(raw?.model, 120);
@@ -101,9 +101,11 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "") {
   const specifications = raw?.specifications && typeof raw.specifications === "object" && !Array.isArray(raw.specifications)
     ? Object.fromEntries(Object.entries(raw.specifications).slice(0, 35).map(([key, value]) => [clean(key, 80), clean(value, 500)]).filter(([key, value]) => key && value))
     : {};
-  const suggestedPriceBDT = Number(raw?.suggestedPriceBDT);
+  const rawSuggestedPrice = Number(raw?.suggestedPriceBDT);
+  const useDefaultPrice = (!Number.isFinite(rawSuggestedPrice) || rawSuggestedPrice <= 0) && Number(defaultPrice) > 0;
+  const suggestedPriceBDT = useDefaultPrice ? Number(defaultPrice) : rawSuggestedPrice;
   const originalPriceBDT = raw?.originalPriceBDT == null ? null : Number(raw.originalPriceBDT);
-  const priceBasis = clean(raw?.priceBasis, 500);
+  const priceBasis = clean(raw?.priceBasis, 500) || (useDefaultPrice ? "Admin-provided default price; not independently verified by live search." : "");
   const colors = Array.isArray(raw?.colors) ? raw.colors.slice(0, 12).map(value => clean(value, 40)).filter(value => value && !isPlaceholder(value)) : [];
   const family = productFamily({ name, model, category, type });
   const required = PRODUCT_SPEC_FIELDS[family] || PRODUCT_SPEC_FIELDS.other;
@@ -333,51 +335,71 @@ async function generateBulkProductDetails(env, data, origin) {
   if (!Number.isFinite(defaultPrice) || defaultPrice < 0 || !Number.isSafeInteger(defaultStock) || defaultStock < 0) {
     return json({ ok: false, error: "Default price or stock is invalid." }, 400, origin);
   }
-  const prompt = [
-    "You are a live web-research product catalog specialist for a Bangladesh mobile repair and accessories retailer.",
-    "MANDATORY: use Exa Live Search to research the exact model/part code for every distinct product in the input. Search manufacturer documents, trusted repair-part catalogs and current Bangladesh retailer/marketplace listings. Do not rely on memory alone.",
-    "Parse every distinct model from prose, comma-separated codes, bullets, numbered lines and mixed-language headings. Do not merge codes or invent variants. Return exactly one JSON object {products:[...]} with one product object per distinct input model, up to 25.",
-    "Every product object must contain name, brand, model, warranty, category, type, colors, description, specifications, badge, suggestedPriceBDT, originalPriceBDT, priceBasis and compatibleModels.",
-    "Auto-detect each product family independently. Smartphone/Feature Phone fields: Display, Processor, RAM & Storage, Rear Camera, Front Camera, Battery & Charging, OS / Network, SIM.",
-    "Battery fields: Capacity (mAh), Voltage, Battery Type, Connector Type, Compatible Models. Verify compatibility for the exact battery code.",
-    "Display/LCD/Touch/Parts fields: Display Technology where applicable, Part Type, Quality Grade, Frame Included, Compatible Phone Models. Only assert Original / Service Pack / OEM if sourced.",
-    "Charger/Cable/Power Bank fields: Output Power, Output Voltage/Current, Fast Charging Protocol, Connector Type, Cable Length / Capacity, Safety Protection.",
-    "Audio fields: Driver Size, Bluetooth Version, Battery Backup / Playtime, Charging Port, Noise Cancellation / Microphone, Water Resistance.",
-    "Cover/Tempered Glass/Accessories fields: Material, Protection Level, Finish / Transparency, Compatible Models. Other categories require meaningful family-specific technical attributes.",
-    "All specifications must be English Key: Value pairs in a JSON object. Each required field must be researched. If credible sources cannot establish a required field or Bangladesh market price, leave it absent so validation rejects the batch; never invent data or use placeholders.",
-    "suggestedPriceBDT must be a positive numeric approximate current Bangladesh retail price. originalPriceBDT is optional and only for a sourced MRP higher than suggestedPriceBDT. priceBasis must explain the Bangladesh listing evidence.",
-    "compatibleModels must be an object with arrays battery, display, parts, cover, glass. Fill only verified exact-model compatibility.",
-    "Warranty must be manufacturer-confirmed or 'Seller warranty (confirm with supplier)' without invented duration. Colors must be documented/common for that exact item, otherwise [].",
-    "Write a unique 3–4 sentence professional commercial English description for each item, with verified differentiators and practical benefits. Do not reuse generic boilerplate. Description and specification keys/values must be English only.",
-    "Never output 'Not reliably available', 'N/A', 'Not available', 'Unknown' or zero for missing technical data or price. Reject incomplete data rather than fabricate. Return valid JSON only, no markdown, citations or commentary.",
-    "Category / Prefix is only a hint, not an override of auto-detected family: " + categoryPrefix,
-    "Admin default price (if positive, admin may override the AI suggestion in the editable preview): " + defaultPrice,
-    "Product list:\n" + source
-  ].join("\n");
-  try {
-    const grounded = await requestGroundedResearch(env, prompt, 8500, origin);
-    if (grounded.error) return grounded.error;
-    if (!Array.isArray(grounded.data?.products) || !grounded.data.products.length) {
-      return json({ ok: false, error: "Exa Live Search could not identify any products in the supplied list." }, 502, origin);
+
+  // Research each model independently so one incomplete product cannot discard the others.
+  const names = [...new Set(source.split(/[\\r\\n,;]+/)
+    .map(value => value.replace(/^\\s*(?:[-*•]+|\\d+[.)、])\\s*/, "").trim())
+    .filter(value => value.length >= 2))].slice(0, 25);
+  if (!names.length) return json({ ok: false, error: "No product names could be read from the supplied list." }, 400, origin);
+
+  const products = [];
+  const failedProducts = [];
+  const sources = [];
+  const searchQueries = [];
+  for (let index = 0; index < names.length; index++) {
+    const modelName = names[index];
+    const prompt = [
+      "You are a live web-research product catalog specialist for a Bangladesh mobile repair and accessories retailer.",
+      "MANDATORY: use Exa Live Search for this exact product before answering. Search manufacturer documents, trusted repair-part catalogues and current Bangladesh retailer listings. Do not rely on memory alone.",
+      "Return exactly one JSON object with keys name, brand, model, warranty, category, type, badge, colors, description, specifications, suggestedPriceBDT, originalPriceBDT, priceBasis and compatibleModels.",
+      "For a smartphone/feature phone include Display, Processor, RAM & Storage, Rear Camera, Front Camera, Battery & Charging, OS / Network and SIM. For other product families include all meaningful family-specific technical fields.",
+      "Use only details supported by the supplied live search evidence. Never invent missing specifications, compatibility, warranty, colors or prices. If a fact is not verified, omit it.",
+      "A positive suggestedPriceBDT and priceBasis are required only when Bangladesh retail price evidence is found. The admin may supply a default price separately.",
+      "Warranty must be source-confirmed or 'Seller warranty (confirm with supplier)' without an invented duration. Do not claim Original, OEM or Service Pack without evidence.",
+      "compatibleModels must contain arrays battery, display, parts, cover and glass; populate only verified compatibility.",
+      "Write a unique 3–4 sentence professional commercial English description. Description and specification keys/values must be English only.",
+      "Return valid JSON only, no markdown or commentary.",
+      "Product name/model supplied by admin: " + modelName
+    ].join("\\n");
+    try {
+      let grounded = await requestGroundedResearch(env, prompt, 1500, origin);
+      if (grounded.error && grounded.error.status === 429) {
+        const retryAfter = Number(grounded.error.headers.get("Retry-After"));
+        const delay = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, 5000) : 1200;
+        await new Promise(resolve => setTimeout(resolve, delay));
+        grounded = await requestGroundedResearch(env, prompt, 1500, origin);
+      }
+      if (grounded.error) {
+        const details = await grounded.error.json().catch(() => ({}));
+        failedProducts.push({ name: modelName, error: clean(details.error, 500) || "Live research failed for this product." });
+        continue;
+      }
+      const product = normalizeGroundedProduct(grounded.data, index + 1, categoryPrefix, defaultPrice);
+      products.push(product);
+      for (const item of grounded.sources || []) sources.push({ ...item, productName: modelName });
+      searchQueries.push(...(grounded.searchQueries || []));
+    } catch (error) {
+      failedProducts.push({ name: modelName, error: clean(error?.message, 500) || "Product research or validation failed." });
     }
-    if (grounded.data.products.length > 25) return json({ ok: false, error: "The AI returned more than 25 products. Split the list and retry." }, 502, origin);
-    const products = grounded.data.products.map((raw, index) => normalizeGroundedProduct(raw, index + 1, categoryPrefix));
-    const descriptions = new Set();
-    for (const product of products) {
-      const key = product.description.toLowerCase().replace(/\s+/g, " ").trim();
-      if (descriptions.has(key)) throw new Error("Bulk AI reused an identical description. Retry to generate unique product descriptions.");
-      descriptions.add(key);
-    }
-    return json({
-      ok: true,
-      products,
-      sources: grounded.sources,
-      searchQueries: grounded.searchQueries,
-      searchSuggestions: grounded.searchSuggestions
-    }, 200, origin);
-  } catch (error) {
-    return json({ ok: false, error: clean(error?.message, 600) || "Grounded bulk AI product research failed." }, 502, origin);
   }
+
+  if (!products.length) {
+    return json({
+      ok: false,
+      error: "No products passed live-evidence validation. Review the per-product errors and retry.",
+      failedProducts,
+      sources,
+      searchQueries
+    }, 502, origin);
+  }
+  return json({
+    ok: true,
+    products,
+    failedProducts,
+    sources,
+    searchQueries,
+    searchSuggestions: ""
+  }, 200, origin);
 }
 
 function formatMessage(data) {
