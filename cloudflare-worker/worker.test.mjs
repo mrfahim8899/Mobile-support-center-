@@ -133,7 +133,7 @@ test("bulk product AI uses Exa live sources and Groq Free AI", async () => {
   };
   const originalFetch = globalThis.fetch;
   let requestBody;
-  globalThis.fetch = mockResearchResponse({ products: [item] }, body => { requestBody = body; });
+  globalThis.fetch = mockResearchResponse(item, body => { requestBody = body; });
   try {
     const request = new Request("https://worker.example/ai-bulk-products", {
       method: "POST",
@@ -227,7 +227,7 @@ test("bulk product AI rejects a product without a verified positive Bangladesh p
     assert.equal(response.status, 502);
     const payload = await response.json();
     assert.equal(payload.ok, false);
-    assert.match(payload.error, /Bangladesh market price/);
+    assert.match(payload.failedProducts?.[0]?.error || "", /Bangladesh market price/);
     assert.equal("products" in payload, false);
   } finally {
     globalThis.fetch = originalFetch;
