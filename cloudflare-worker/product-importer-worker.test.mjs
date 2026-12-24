@@ -62,6 +62,18 @@ test("extracts verified JSON-LD fields and leaves unknown commercial values null
   assert.equal(draft.imageStatus, "missing");
 });
 
+test("extracts nested JSON-LD graph, category, availability, multiple images and specifications", () => {
+  const html = '<script type="application/ld+json">{"@graph":[{"@type":"Product","name":"Fast Charger","category":"Mobile Charger","brand":{"name":"Example"},"image":["https://shop.example/a.webp","https://shop.example/b.webp"],"additionalProperty":[{"name":"Output","value":"20W"}],"offers":{"price":"20.50","priceCurrency":"USD","availability":"https://schema.org/InStock"}}]}</script>';
+  const draft = parsePage(html, "https://shop.example/products/fast-charger");
+  assert.equal(draft.title_en, "Fast Charger");
+  assert.equal(draft.category, "Charger");
+  assert.equal(draft.sourceAvailability, "InStock");
+  assert.equal(draft.images.length, 2);
+  assert.equal(draft.specs.Output, "20W");
+  assert.equal(draft.sourcePrice, 20.5);
+  assert.equal(draft.sourceCurrency, "USD");
+});
+
 test("extracts OpenGraph fallback metadata when JSON-LD is absent", () => {
   const html = '<html><head><meta property="og:title" content="Oraimo FreePods"><meta property="og:description" content="Bluetooth earbuds"><meta property="og:image" content="https://oraimoshop.com/images/freepods.jpg"></head></html>';
   const draft = parsePage(html, "https://oraimoshop.com/product/freepods");
