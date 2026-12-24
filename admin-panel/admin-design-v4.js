@@ -315,8 +315,12 @@
             const host = $("mscLowStockList");
             if (!host) return;
             const limit = Number($("mscLowStockThreshold")?.value ?? 5);
-            const low = products.map((item) => ({ ...item, stockValue: Number(item.stockQuantity ?? item.stock ?? 0) }))
-              .filter((item) => item.productStatus !== "archived" && item.productStatus !== "draft" && item.stockValue <= limit)
+            const low = products.map((item) => ({
+              ...item,
+              stockValue: Number(item.stockQuantity ?? item.stock ?? 0),
+              normalizedStatus: String(item.productStatus || "").toLowerCase()
+            }))
+              .filter((item) => item.normalizedStatus !== "archived" && item.normalizedStatus !== "draft" && item.stockValue <= limit)
               .sort((a, b) => a.stockValue - b.stockValue);
             host.replaceChildren();
             if (!low.length) {
