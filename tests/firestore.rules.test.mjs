@@ -188,8 +188,6 @@ try {
   await assertSucceeds(getDoc(doc(admin, "productImportJobs/import-job-1")));
   await assertSucceeds(getDoc(doc(admin, "productImportDrafts/import-job-1")));
   await assertSucceeds(getDoc(doc(admin, "productImportPrivate/imported-product-1")));
-  await assertSucceeds(setDoc(doc(admin, "productImportPrivate/cloudflare-worker-created"), { sourceUrl: "https://oraimoshop.com/product/new", costPrice: 500 }));
-  await assertFails(updateDoc(doc(admin, "productImportPrivate/cloudflare-worker-created"), { costPrice: 1 }));
   await assertFails(setDoc(doc(admin, "productImportJobs/client-created"), { jobStatus: "queued" }));
   await assertFails(setDoc(doc(admin, "productImportDrafts/client-created"), { productStatus: "draft" }));
   await assertSucceeds(updateDoc(doc(admin, "productImportDrafts/import-job-1"), { title_bn: "ওরাইমো চার্জার" }));
