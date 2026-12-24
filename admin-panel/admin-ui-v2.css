@@ -13,8 +13,8 @@
 #nav>button[data-page]::before{content:attr(data-icon);width:22px;text-align:center;font-size:16px;opacity:.9}
 #nav>button.active{background:#c89b3c20;border-color:#c89b3c55;color:var(--msc-ui-gold)}
 .msc-nav-badge{margin-left:auto;min-width:21px;padding:2px 6px;border-radius:99px;background:#dc4545;color:#fff;text-align:center;font-size:10px;font-weight:900}
-.msc-nav-submenu{display:grid;gap:3px;margin:0 0 4px 30px;padding-left:9px;border-left:1px solid var(--msc-ui-border)}
-.msc-nav-submenu button{min-height:36px;padding:7px 9px;text-align:left;background:transparent;border:0;font-size:12px;color:var(--msc-ui-muted)}
+.msc-nav-submenu{display:none;gap:3px;margin:0 0 4px 30px;padding-left:9px;border-left:1px solid var(--msc-ui-border)}
+.msc-nav-submenu.open{display:grid}.msc-nav-submenu button{min-height:36px;padding:7px 9px;text-align:left;background:transparent;border:0;font-size:12px;color:var(--msc-ui-muted)}
 .msc-nav-submenu button.active{color:var(--msc-ui-gold);background:#c89b3c18}
 .msc-nav-spacer{flex:1;min-height:18px}
 .msc-nav-footer{padding-top:9px;border-top:1px solid var(--msc-ui-border);margin-top:8px}
