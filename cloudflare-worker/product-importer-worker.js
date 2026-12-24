@@ -64,7 +64,7 @@ function meta(html, key) {
   return "";
 }
 function parsePage(html, sourceUrl) {
-  const out = { title_en: null, title_bn: null, brand: null, sku: null, category: "Other", barcode: null, sourcePrice: null, sourceCurrency: null, costPrice: null, mrp: null, sellingPrice: null, stock: null, warranty: null, compatibleModels: null, shortDesc_en: null, shortDesc_bn: null, specs: {}, variants: null, images: [], fieldSources: {}, sourceUrl, imageCandidate: null, warnings: [] };
+  const out = { jobStatus: "needs_review", productStatus: "draft", title_en: null, title_bn: null, brand: null, sku: null, category: "Other", barcode: null, sourcePrice: null, sourceCurrency: null, currency: "BDT", costPrice: null, mrp: null, sellingPrice: null, stock: null, warranty: null, compatibleModels: null, shortDesc_en: null, shortDesc_bn: null, specs: {}, variants: null, images: [], imageStatus: "missing", sourceAvailability: null, fieldSources: {}, sourceUrl, imageCandidate: null, warnings: [] };
   const add = (field, value, source) => { if (value != null && value !== "") { out[field] = value; out.fieldSources[field] = source; } };
   const blocks = [...html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
   for (const match of blocks) {
@@ -100,7 +100,9 @@ function parsePage(html, sourceUrl) {
 async function processJob(message, env) {
   const { id, sourceUrl } = message.body;
   const now = Date.now();
-  await env.DB.prepare("UPDATE import_jobs SET job_status='fetching', updated_at=? WHERE id=?").bind(now, id).run();
+  const existingDraft = await env.DB.prepare("SELECT id FROM import_drafts WHERE id=?").bind(id).first();
+  if (existingDraft) return;
+  await env.DB.prepare("UPDATE import_jobs SET job_status='fetching', updated_at=? WHERE id=? AND job_status IN ('queued','fetching')").bind(now, id).run();
   try {
     const url = validateProductUrl(sourceUrl);
     const response = await fetch(url, { redirect: "manual", headers: { "User-Agent": "MobileServiceCenterProductImporter/1.0 (+admin catalog import)", "Accept": "text/html,application/xhtml+xml" }, signal: AbortSignal.timeout(15000) });
