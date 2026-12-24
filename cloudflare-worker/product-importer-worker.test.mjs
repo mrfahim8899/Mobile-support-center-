@@ -82,6 +82,13 @@ test("extracts OpenGraph fallback metadata when JSON-LD is absent", () => {
   assert.equal(draft.imageCandidate, "https://oraimoshop.com/images/freepods.jpg");
 });
 
+test("rejects private-network image URLs during extraction", () => {
+  const html = '<meta property="og:image" content="https://127.0.0.1/private.jpg">';
+  const draft = parsePage(html, "https://shop.example/products/item");
+  assert.equal(draft.imageCandidate, null);
+  assert.equal(draft.images.length, 0);
+});
+
 test("limits streamed product HTML before buffering oversized pages", async () => {
   assert.equal(await readHtmlLimited(new Response("<html>ok</html>"), 32), "<html>ok</html>");
   await assert.rejects(() => readHtmlLimited(new Response("x".repeat(33)), 32), /size limit/);
