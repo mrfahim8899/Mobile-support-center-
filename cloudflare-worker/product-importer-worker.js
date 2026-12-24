@@ -135,7 +135,11 @@ function parsePage(html, sourceUrl) {
     }
     out.specs=specs;
   }
-  if (!out.brand) add("brand", clean(meta(html,"product:brand") || meta(html,"brand"),80), "meta brand");\n  if (!out.sku) add("sku", clean(meta(html,"product:retailer_item_id") || meta(html,"sku"),120), "meta sku");\n  if (!out.sourcePrice) add("sourcePrice", money(meta(html,"product:price:amount") || meta(html,"og:price:amount")), "OpenGraph product price");\n  if (!out.sourceCurrency) add("sourceCurrency", clean(meta(html,"product:price:currency") || meta(html,"og:price:currency"),8).toUpperCase(), "OpenGraph currency");\n  if (!out.title_en) out.warnings.push("Product title could not be extracted.");
+  if (!out.brand) add("brand", clean(meta(html,"product:brand") || meta(html,"brand"),80), "meta brand");
+  if (!out.sku) add("sku", clean(meta(html,"product:retailer_item_id") || meta(html,"sku"),120), "meta sku");
+  if (!out.sourcePrice) add("sourcePrice", money(meta(html,"product:price:amount") || meta(html,"og:price:amount")), "OpenGraph product price");
+  if (!out.sourceCurrency) add("sourceCurrency", clean(meta(html,"product:price:currency") || meta(html,"og:price:currency"),8).toUpperCase(), "OpenGraph currency");
+  if (!out.title_en) out.warnings.push("Product title could not be extracted.");
   if (!out.brand) out.warnings.push("Brand needs manual verification.");
   if (!out.sourcePrice) out.warnings.push("Source price unavailable; left null.");
   if (!out.imageCandidate) out.warnings.push("Product image unavailable; source page did not expose an image.");
