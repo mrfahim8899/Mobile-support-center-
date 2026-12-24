@@ -950,15 +950,22 @@ function render() {
   $("productsTable").innerHTML = state.products.map((product) => {
     const stock = Math.max(0, Number(product.stockQuantity ?? product.stock ?? 0));
     const low = stock <= 2;
+    const productStatus = String(product.productStatus || product.status || "published").toLowerCase();
+    const statusLabel = productStatus === "draft" ? "Draft" : productStatus === "archived" ? "Archived" : stock <= 0 ? "Out of Stock" : isProductInStock(product) ? "Published" : "Inactive";
+    const createdDate = getDocumentDate(product);
+    const dateLabel = createdDate ? createdDate.toLocaleDateString("en-GB") : "—";
+    const regularPrice = Number(product.originalPrice) > 0 ? Number(product.originalPrice) : Number(product.price) || 0;
     return row([
+      '<input type="checkbox" class="msc-product-select" value="' + esc(product.id) + '" aria-label="Select ' + esc(product.name) + '">',
       ((product.images?.[0] || product.imageUrl) ? '<img class="preview" src="' + esc(product.images?.[0] || product.imageUrl) + '" alt="' + esc(product.name) + '">' : "—"),
-      "<b>" + esc(product.name) + "</b><br><small>#" + esc(product.id) + "</small>",
+      "<b>" + esc(product.name) + "</b>",
       esc(product.category),
+      "#" + esc(product.id),
+      esc(dateLabel),
+      "৳" + esc(regularPrice),
       "৳" + esc(product.price),
-      (stock > 0 && isProductInStock(product)
-        ? '<span class="stock-badge stock-quantity">স্টক: ' + stock.toLocaleString("bn-BD") + ' পিস</span>'
-        : '<span class="stock-badge stock-out">স্টক শেষ · ০ পিস</span>') +
-        (low ? ' <span class="stock-badge stock-alert">⚠ Low Stock</span>' : ''),
+      (stock > 0 ? '<span class="stock-badge stock-quantity">' + stock.toLocaleString("bn-BD") + '</span>' : '<span class="stock-badge stock-out">0</span>'),
+      '<span class="msc-product-status msc-status-' + esc(statusLabel.toLowerCase().replace(/\s+/g,"-")) + '">' + esc(statusLabel) + '</span>',
       '<button data-edit="' + esc(product.id) + '">Edit</button> <button type="button" data-stock="' + esc(product.id) + '">' + (isProductInStock(product) ? "Mark Out of Stock" : "Mark In Stock") + '</button> <button class="danger" data-del="' + esc(product.id) + '">Delete</button>',
     ]);
   }).join("");
@@ -1273,6 +1280,7 @@ function edit(product) {
   $("pPrice").value = product.price ?? "";
   $("pStock").value = Number(product.stockQuantity ?? 0);
   $("pInStock").checked = isProductInStock(product);
+  if ($("pProductStatus")) $("pProductStatus").value = ["draft","archived"].includes(String(product.productStatus || product.status || "").toLowerCase()) ? String(product.productStatus || product.status).toLowerCase() : "published";
   $("pOriginal").value = product.originalPrice ?? "";
   $("pCategory").value = product.category || "";
   $("pType").value = product.productSubcategory || product.type || "";
@@ -1355,6 +1363,7 @@ async function saveProduct(event) {
       stockQuantity,
       stock: stockQuantity,
       inStock: stockQuantity > 0 && $("pInStock").checked,
+      productStatus: $("pProductStatus")?.value || "published",
       category,
       badge: $("pBadge").value.trim(),
       type: productTypeCode(category, $("pType").value.trim()),
@@ -1631,6 +1640,32 @@ $("productImagePreviews").addEventListener("click", (event) => {
 });
 $("cancelProduct").onclick = clearForm;
 $("productForm").onsubmit = saveProduct;
+
+document.addEventListener("msc:bulk-delete", async (event) => {
+  const ids = [...new Set((event.detail?.ids || []).map(String))];
+  const targets = state.products.filter((product) => ids.includes(String(product.id)));
+  if (!targets.length) return;
+  try {
+    await deleteDocuments(targets.map((product) => "products/" + product.id));
+    state.products = state.products.filter((product) => !ids.includes(String(product.id)));
+    render(); msg(targets.length + " selected product(s) deleted from Firestore.");
+    document.dispatchEvent(new CustomEvent("msc:products-changed"));
+  } catch (error) { msg(error.message || "Selected products could not be deleted.", true); }
+});
+document.addEventListener("msc:bulk-edit", async (event) => {
+  const ids = [...new Set((event.detail?.ids || []).map(String))];
+  const targets = state.products.filter((product) => ids.includes(String(product.id)));
+  const patch = {};
+  if (typeof event.detail?.category === "string" && event.detail.category.trim()) patch.category = event.detail.category.trim();
+  if (["published","draft","archived"].includes(event.detail?.productStatus)) patch.productStatus = event.detail.productStatus;
+  if (!targets.length || !Object.keys(patch).length) return;
+  try {
+    await commitDocumentUpdates(targets.map((product) => ({ path: "products/" + product.id, data: { ...patch, updatedAt: new Date() } })));
+    targets.forEach((product) => Object.assign(product, patch));
+    render(); msg("Selected product information updated.");
+    document.dispatchEvent(new CustomEvent("msc:products-changed"));
+  } catch (error) { msg(error.message || "Selected products could not be updated.", true); }
+});
 
 $("productsTable").onclick = async (event) => {
   const editButton = event.target.closest("[data-edit]");
