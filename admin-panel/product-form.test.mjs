@@ -171,3 +171,10 @@ test("Admin Product Form exposes the Accessories Database picker without removin
   assert.ok(app.includes('fetch("./accessories-product-database.json"'));
   assert.ok(app.includes('accessoriesDatabaseApplyBtn'));
 });
+
+test("Accessories Database applies newline-separated specifications and closes through Android back navigation", () => {
+  assert.ok(app.includes('.join("\\n")'));
+  assert.ok(app.includes('"accessoriesDatabaseModal", "imagePreviewModal"'));
+  assert.ok(app.includes('if (modalId === "accessoriesDatabaseModal") closeAccessoriesDatabase()'));
+  assert.match(app, /replacement phone battery\|repair part\|display assembly/);
+});
