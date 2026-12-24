@@ -8,7 +8,7 @@ import { HttpsError, onCall } from "firebase-functions/v2/https";
 
 const region = "asia-south1";
 const databaseId = defineString("FIRESTORE_DATABASE_ID");
-const projectId = defineString("GCLOUD_PROJECT_ID");
+const projectId = defineString("GCLOUD_PROJECT_ID", { default: "gen-lang-client-0403862543" });
 const queueLocation = defineString("PRODUCT_IMPORT_QUEUE_LOCATION", { default: "asia-south1" });
 const queueId = defineString("PRODUCT_IMPORT_QUEUE_ID", { default: "msc-product-import" });
 const serviceUrl = defineString("PRODUCT_IMPORT_SERVICE_URL");
@@ -162,7 +162,7 @@ export const publishProductImportDraft = onCall(
         modelSku: draft.sku || null, warranty: draft.warranty || null,
         specifications: draft.specs || {}, description: draft.shortDesc_en || "",
         price: sellingPrice, originalPrice: validMoney(draft.mrp) ? draft.mrp : null,
-        category: draft.category, type: draft.category === "Other" ? "std" : "std",
+        category: draft.category, type: ({ Charger: "chg", Cable: "cab", Cover: "cas", Glass: "std", Audio: "bud", PowerBank: "pb", Other: "std" } as Record<string,string>)[draft.category],
         productSubcategory: draft.category, imageUrl: images[0], images: images.slice(0,4),
         stockQuantity: Number.isInteger(draft.stock) && draft.stock >= 0 ? draft.stock : null,
         stock: Number.isInteger(draft.stock) && draft.stock >= 0 ? draft.stock : null,
