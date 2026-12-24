@@ -6,7 +6,7 @@ test("blocks importer requests without a Firebase admin token", async () => {
   const response = await worker.fetch(new Request("https://example.workers.dev/jobs", { method: "GET" }), {
     DB: {}, IMPORT_QUEUE: {}
   });
-  assert.equal(response.status, 400);
+  assert.equal(response.status, 401);
   assert.match((await response.json()).error, /Admin sign-in required/);
 });
 
