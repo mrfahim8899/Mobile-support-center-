@@ -315,9 +315,13 @@
       const auth = getAuth(app);
       const db = getFirestore(app, config.firestoreDatabaseId);
       let liveUnsubs = [];
+      let thresholdListenerAdded = false;
       onAuthStateChanged(auth, async (user) => {
         liveUnsubs.forEach((unsubscribe) => { try { unsubscribe(); } catch {} });
         liveUnsubs = [];
+        $("mscSalesChart")?.replaceChildren();
+        if ($("mscLowStockList")) $("mscLowStockList").textContent = "Firestore থেকে ডেটা লোড হচ্ছে…";
+        if ($("mscSalesChartStatus")) $("mscSalesChartStatus").textContent = "Firestore থেকে ডেটা লোড হচ্ছে…";
         if (!user) {
           $("mscSalesChart")?.replaceChildren();
           if ($("mscLowStockList")) $("mscLowStockList").textContent = "অ্যাডমিন লগইন প্রয়োজন।";
@@ -394,7 +398,10 @@
           liveUnsubs.push(onSnapshot(collection(db, "orders"), (snapshot) => { orderRows = snapshot.docs.map((doc) => doc.data()); drawChart(); }, (error) => { if (chartStatus) chartStatus.textContent = "Orders পড়া যায়নি: " + error.message; }));
           liveUnsubs.push(onSnapshot(collection(db, "posSales"), (snapshot) => { posRows = snapshot.docs.map((doc) => doc.data()); drawChart(); }, (error) => { if (chartStatus) chartStatus.textContent = "POS Sales পড়া যায়নি: " + error.message; }));
           liveUnsubs.push(onSnapshot(collection(db, "products"), (snapshot) => { products = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })); drawLowStock(); }, (error) => { const host = $("mscLowStockList"); if (host) host.textContent = "Products পড়া যায়নি: " + error.message; }));
-          window.addEventListener("msc:v4-stock-threshold", drawLowStock);
+          if (!thresholdListenerAdded) {
+            window.addEventListener("msc:v4-stock-threshold", drawLowStock);
+            thresholdListenerAdded = true;
+          }
         } catch (error) {
           liveUnsubs.forEach((unsubscribe) => { try { unsubscribe(); } catch {} });
           liveUnsubs = [];
