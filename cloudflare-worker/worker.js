@@ -105,7 +105,7 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "", defaultPrice 
   const useDefaultPrice = (!Number.isFinite(rawSuggestedPrice) || rawSuggestedPrice <= 0) && Number(defaultPrice) > 0;
   const suggestedPriceBDT = useDefaultPrice ? Number(defaultPrice) : rawSuggestedPrice;
   const originalPriceBDT = raw?.originalPriceBDT == null ? null : Number(raw.originalPriceBDT);
-  const priceBasis = clean(raw?.priceBasis, 500) || (useDefaultPrice ? "Admin-provided default price; not independently verified by live search." : "");
+  const priceBasis = useDefaultPrice ? "Admin-provided default price; not independently verified by live search." : clean(raw?.priceBasis, 500);
   const colors = Array.isArray(raw?.colors) ? raw.colors.slice(0, 12).map(value => clean(value, 40)).filter(value => value && !isPlaceholder(value)) : [];
   const family = productFamily({ name, model, category, type });
   const required = PRODUCT_SPEC_FIELDS[family] || PRODUCT_SPEC_FIELDS.other;
