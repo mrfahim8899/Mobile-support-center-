@@ -4,8 +4,6 @@ import {getFirestore,collection,doc,getDocs,setDoc} from "https://www.gstatic.co
 
 const $=id=>document.getElementById(id);
 const API="https://dummyjson.com";
-const CLOUDINARY_UPLOAD_URL="https://api.cloudinary.com/v1_1/dxzz341hj/image/upload";
-const CLOUDINARY_UPLOAD_PRESET="msc_unsigned";
 const PAGE_SIZE=24;
 let db,auth,adminUser=null,allProducts=[],categories=[],page=0;
 const selected=new Set();
