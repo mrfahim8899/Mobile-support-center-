@@ -1721,6 +1721,68 @@ $("pSpecsJsonApplyBtn").addEventListener("click", () => {
   closeSpecsJsonModal();
   window.showAdminToast?.("JSON থেকে " + importedCount + "টি Specification যোগ হয়েছে। Save product চাপলে সংরক্ষিত হবে।", "success");
 });
+
+// Accessories Product Database: local JSON templates; no external API or Firestore writes.
+let accessoriesDatabase = null;
+const accessoriesModal = $("accessoriesDatabaseModal");
+const accessoriesSearch = $("accessoriesDatabaseSearch");
+const accessoriesCategory = $("accessoriesDatabaseCategory");
+const accessoriesItem = $("accessoriesDatabaseItem");
+const accessoriesPreview = $("accessoriesDatabasePreview");
+function closeAccessoriesDatabase() { accessoriesModal?.classList.add("hidden"); clearAdminModalState("accessoriesDatabaseModal"); }
+function renderAccessoriesDatabaseItems() {
+  if (!accessoriesDatabase) return;
+  const query = accessoriesSearch.value.trim().toLowerCase();
+  const category = accessoriesCategory.value;
+  const rows = accessoriesDatabase.items.filter(item => (!category || item.category === category) && (!query || [item.name,item.subCategory,item.category,item.id].join(" ").toLowerCase().includes(query)));
+  accessoriesItem.replaceChildren(new Option(rows.length ? "পণ্য নির্বাচন করুন" : "কোনো পণ্য পাওয়া যায়নি", ""));
+  rows.forEach(item => accessoriesItem.add(new Option(item.name + " — " + item.subCategory, item.id)));
+  $("accessoriesDatabaseCount").textContent = rows.length + "টি template পাওয়া গেছে · মোট " + accessoriesDatabase.items.length + "টি";
+  accessoriesPreview.textContent = "পণ্য নির্বাচন করুন।";
+  $("accessoriesDatabaseApplyBtn").disabled = true;
+}
+async function openAccessoriesDatabase() {
+  accessoriesModal.classList.remove("hidden"); pushAdminModalState("accessoriesDatabaseModal");
+  try {
+    if (!accessoriesDatabase) {
+      const response = await fetch("./accessories-product-database.json", { cache: "no-cache" });
+      if (!response.ok) throw new Error("Accessories JSON database load failed (" + response.status + ").");
+      const data = await response.json();
+      if (data.version !== 1 || !Array.isArray(data.categories) || !Array.isArray(data.items)) throw new Error("Database JSON schema is invalid.");
+      accessoriesDatabase = data;
+      accessoriesCategory.replaceChildren(new Option("সব ক্যাটাগরি", ""));
+      data.categories.forEach(category => accessoriesCategory.add(new Option(category.name, category.category)));
+    }
+    renderAccessoriesDatabaseItems();
+  } catch (error) {
+    accessoriesPreview.textContent = "ডেটাবেস লোড হয়নি: " + error.message;
+    $("accessoriesDatabaseCount").textContent = "Load failed";
+  }
+}
+$("accessoriesDatabaseOpenBtn").addEventListener("click", openAccessoriesDatabase);
+["accessoriesDatabaseCloseBtn","accessoriesDatabaseCancelBtn"].forEach(id => $(id).addEventListener("click", closeAccessoriesDatabase));
+accessoriesModal.addEventListener("click", event => { if (event.target === accessoriesModal) closeAccessoriesDatabase(); });
+accessoriesSearch.addEventListener("input", renderAccessoriesDatabaseItems);
+accessoriesCategory.addEventListener("change", renderAccessoriesDatabaseItems);
+accessoriesItem.addEventListener("change", () => {
+  const item = accessoriesDatabase?.items.find(row => row.id === accessoriesItem.value);
+  accessoriesPreview.textContent = item ? JSON.stringify(item.specifications, null, 2) : "পণ্য নির্বাচন করুন।";
+  $("accessoriesDatabaseApplyBtn").disabled = !item;
+});
+$("accessoriesDatabaseApplyBtn").addEventListener("click", () => {
+  const item = accessoriesDatabase?.items.find(row => row.id === accessoriesItem.value);
+  if (!item) return;
+  $("pName").value = item.name;
+  $("pCategory").value = item.category;
+  $("pType").value = item.subCategory;
+  const merged = { ...specs($("pSpecs").value), ...item.specifications };
+  $("pSpecs").value = Object.entries(merged).map(([key, value]) => key + "=" + value).join("\\n");
+  $("pSpecs").dispatchEvent(new Event("input", { bubbles: true }));
+  closeAccessoriesDatabase();
+  window.showAdminToast?.("Accessories template ফর্মে যোগ হয়েছে। Brand, SKU, দাম, স্টক ও ছবি যাচাই করে Save করুন।", "success");
+});
+document.addEventListener("keydown", event => { if (event.key === "Escape" && accessoriesModal && !accessoriesModal.classList.contains("hidden")) closeAccessoriesDatabase(); });
+
 $("cancelProduct").onclick = clearForm;
 $("productForm").onsubmit = saveProduct;
 
