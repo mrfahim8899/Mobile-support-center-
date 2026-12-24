@@ -1,0 +1,65 @@
+name: Deploy Mobile Service Center to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "admin-panel/**"
+      - ".github/workflows/deploy-github-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Prepare static website
+        run: |
+          set -euo pipefail
+          test -f admin-panel/store.html
+          test -f admin-panel/index.html
+          mkdir -p _site/admin-panel
+          cp -a admin-panel/. _site/admin-panel/
+          touch _site/.nojekyll
+          cat > _site/index.html <<'HTML'
+          <!doctype html>
+          <html lang="bn">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <meta http-equiv="refresh" content="0; url=/Mobile-support-center-/admin-panel/store.html">
+            <title>Mobile Support Centre</title>
+            <script>location.replace('/Mobile-support-center-/admin-panel/store.html');</script>
+          </head>
+          <body>
+            <p><a href="/Mobile-support-center-/admin-panel/store.html">Mobile Support Centre Store</a></p>
+          </body>
+          </html>
+          HTML
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
