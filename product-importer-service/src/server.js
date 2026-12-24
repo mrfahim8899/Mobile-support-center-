@@ -10,7 +10,8 @@ import net from "node:net";
 const app = express();
 app.use(express.json({ limit: "64kb" }));
 const authClient = new OAuth2Client();
-const db = new Firestore({ databaseId: process.env.FIRESTORE_DATABASE_ID });
+let dbInstance;
+function db() { return dbInstance || (dbInstance = new Firestore({ databaseId: process.env.FIRESTORE_DATABASE_ID })); }
 const PORT = Number(process.env.PORT || 8080);
 const CLOUDINARY_CLOUD = process.env.CLOUDINARY_CLOUD_NAME || "dxzz341hj";
 const CLOUDINARY_PRESET = process.env.CLOUDINARY_UPLOAD_PRESET || "msc_unsigned";
@@ -208,6 +209,7 @@ async function downloadImage(rawUrl, allowedRoot) {
   const metadata = await sharp(buffer, { limitInputPixels: 25_000_000 }).metadata();
   if (!metadata.width || !metadata.height || metadata.width < 180 || metadata.height < 180) throw new Error("Image is too small.");
   const webp = await sharp(buffer).rotate().resize({ width: 1400, height: 1400, fit: "inside", withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
+  const hash = (await import("node:crypto")).createHash("sha256").update(webp).digest("hex");
   const form = new FormData();
   form.append("file", new Blob([webp], { type: "image/webp" }), "product.webp");
   form.append("upload_preset", CLOUDINARY_PRESET);
@@ -215,7 +217,7 @@ async function downloadImage(rawUrl, allowedRoot) {
   const upload = await fetch("https://api.cloudinary.com/v1_1/" + CLOUDINARY_CLOUD + "/image/upload", { method: "POST", body: form, signal: AbortSignal.timeout(20000) });
   const payload = await upload.json().catch(() => ({}));
   if (!upload.ok || !payload.secure_url?.startsWith("https://")) throw new Error("Image storage upload failed.");
-  return payload.secure_url;
+  return { url: payload.secure_url, hash };
 }
 async function renderWithPlaywright(url) {
   const browser = await chromium.launch({ headless: true, args: ["--no-sandbox","--disable-dev-shm-usage"] });
@@ -253,7 +255,7 @@ app.post("/tasks/import-product", async (req,res) => {
     const { jobId, sourceUrl, uid } = req.body || {};
     if (!/^[A-Za-z0-9_-]{20,40}$/.test(String(jobId || "")) || typeof uid !== "string" || !uid) return res.status(400).json({ error:"Invalid task payload." });
     const source = await validateAllowedUrl(sourceUrl);
-    const jobRef = db.collection("productImportJobs").doc(jobId);
+    const jobRef = db().collection("productImportJobs").doc(jobId);
     const jobSnap = await jobRef.get();
     if (!jobSnap.exists || jobSnap.data().createdBy !== uid) return res.status(404).json({ error:"Import job not found." });
     await jobRef.set({ jobStatus:"fetching", updatedAt: new Date() }, { merge:true });
@@ -284,19 +286,20 @@ app.post("/tasks/import-product", async (req,res) => {
     if (!product?.title) throw new Error("Product title পাওয়া যায়নি। Admin manual entry ব্যবহার করুন।");
     const draft = draftFrom(product, jobId);
     const uploaded = [];
+    const imageHashes = new Set();
     const imageErrors = [];
     const allowedRoot = ALLOWED_HOSTS.find((domain) => source.hostname === domain || source.hostname.endsWith("." + domain));
     for (const imageUrl of product.images.slice(0, MAX_IMAGES)) {
       try {
         const stored = await downloadImage(imageUrl, allowedRoot);
-        if (!uploaded.includes(stored)) uploaded.push(stored);
+        if (!imageHashes.has(stored.hash)) { uploaded.push(stored.url); imageHashes.add(stored.hash); }
       } catch (error) { imageErrors.push(String(error.message || error)); }
     }
     draft.images = uploaded;
     draft.imageStatus = uploaded.length ? "stored" : "missing";
     if (imageErrors.length) draft.warnings.push("কিছু ছবি সংরক্ষণ করা যায়নি।");
     if (!uploaded.length) draft.warnings.push("Cloudinary-তে কোনো ছবি সংরক্ষণ হয়নি; Publish বন্ধ থাকবে।");
-    const draftRef = db.collection("productImportDrafts").doc(jobId);
+    const draftRef = db().collection("productImportDrafts").doc(jobId);
     await draftRef.create(draft);
     await jobRef.set({ jobStatus:"needs_review", draftId:jobId, updatedAt:new Date(), warnings:draft.warnings }, { merge:true });
     return res.status(200).json({ ok:true, jobId, draftId:jobId });
