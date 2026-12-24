@@ -189,10 +189,17 @@ async function publishDraft(request, env, auth, id, origin) {
   const privateDoc = { sourceUrl:d.sourceUrl, sourcePrice:d.sourcePrice, sourceCurrency:d.sourceCurrency, costPrice:d.costPrice, barcode:d.barcode||null, fieldSources:d.fieldSources||{}, approvedBy:auth.uid };
   const productWrite = { update:{name:firestoreName("products",productId),fields:Object.fromEntries(Object.entries(product).map(([k,v])=>[k,toFs(v)]))}, currentDocument:{exists:false} };
   const privateWrite = { update:{name:firestoreName("productImportPrivate",productId),fields:Object.fromEntries(Object.entries(privateDoc).map(([k,v])=>[k,toFs(v)]))}, currentDocument:{exists:false} };
+  try {
+    await env.DB.prepare("INSERT INTO published_sources (source_url,sku,barcode,product_id,created_at) VALUES (?,?,?,?,?)")
+      .bind(d.sourceUrl,d.sku||null,d.barcode||null,productId,Date.now()).run();
+  } catch {
+    return json({ok:false,error:"এই Source URL/SKU/Barcode-এর Product ইতিমধ্যে Import হয়েছে; overwrite বন্ধ।"},409,origin);
+  }
   try { await firestoreCommit(auth.token,[productWrite,privateWrite]); }
-  catch(e) { return json({ok:false,error:e.message},409,origin); }
-  await env.DB.prepare("INSERT INTO published_sources (source_url,sku,barcode,product_id,created_at) VALUES (?,?,?,?,?)")
-    .bind(d.sourceUrl,d.sku||null,d.barcode||null,productId,Date.now()).run();
+  catch(e) {
+    await env.DB.prepare("DELETE FROM published_sources WHERE product_id=?").bind(productId).run();
+    return json({ok:false,error:e.message},409,origin);
+  }
   await env.DB.prepare("UPDATE import_jobs SET job_status='imported', product_status='published', updated_at=? WHERE id=?").bind(Date.now(),id).run();
   d.productStatus="published"; d.publishedProductId=productId;
   await env.DB.prepare("UPDATE import_drafts SET data_json=?,updated_at=? WHERE id=?").bind(JSON.stringify(d),Date.now(),id).run();
