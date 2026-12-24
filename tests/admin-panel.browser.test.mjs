@@ -108,7 +108,45 @@ try {
   await denied.waitForTimeout(300);
   assert.equal(await denied.locator("#financesPage").innerText(),"");
   await denied.close();
-  console.log("Admin data browser smoke tests: PASS (7 pages, transactional POS stock deduction, non-admin gate)");
+
+  const productsPage = await browser.newPage();
+  productsPage.on("dialog",dialog=>dialog.accept());
+  await productsPage.goto("http://127.0.0.1:4173/tests/fixtures/product-management-browser.html");
+  await productsPage.locator("#mscProductTabs").getByRole("button",{name:/Drafts/}).click();
+  assert.equal(await productsPage.locator('#productsTable tr input[value="101"]').isVisible(),false);
+  assert.equal(await productsPage.locator('#productsTable tr input[value="202"]').isVisible(),true);
+  await productsPage.locator("#mscProductSearch").fill("202");
+  await productsPage.locator("#mscProductCategoryFilter").selectOption("Audio");
+  await productsPage.locator('[data-product-view="grid"]').click();
+  assert.equal(await productsPage.locator("#mscProductGrid").isVisible(),true);
+  await productsPage.locator('#mscProductGrid input[value="202"]').check();
+  assert.equal(await productsPage.locator("#mscBulkBar").isVisible(),true);
+  assert.equal(await productsPage.locator("#mscSelectedCount").innerText(),"1 selected");
+
+  await productsPage.locator("#mscProductSearch").fill("");
+  await productsPage.locator("#mscProductCategoryFilter").selectOption("");
+  await productsPage.locator("#mscProductTabs").getByRole("button",{name:/All/}).click();
+  await productsPage.locator('#mscProductGrid input[value="101"]').check();
+  assert.equal(await productsPage.locator("#mscSelectedCount").innerText(),"2 selected");
+  await productsPage.locator("#mscBulkEdit").click();
+  assert.equal(await productsPage.locator("#mscBulkEditModal").isVisible(),true);
+  await productsPage.locator("#mscBulkStatus").selectOption("archived");
+  await productsPage.locator("#mscBulkEditSave").click();
+  assert.deepEqual(await productsPage.evaluate(()=>window.lastBulkEdit.ids),["202","101"]);
+  assert.equal(await productsPage.evaluate(()=>window.lastBulkEdit.productStatus),"archived");
+
+  const downloadPromise=productsPage.waitForEvent("download");
+  await productsPage.locator("#mscProductGrid input[value="+"202"+"]").check();
+  await productsPage.locator("#mscBulkExport").click();
+  const download=await downloadPromise;
+  assert.match(download.suggestedFilename(),/selected-products\.csv/);
+  await productsPage.locator("#mscBulkDelete").click();
+  const deleted=await productsPage.evaluate(()=>window.lastBulkDelete.ids);
+  assert.ok(deleted.length>=1);
+  await productsPage.locator("#mscBulkClose").click().catch(()=>{});
+  await productsPage.close();
+  console.log("Admin Panel browser smoke tests: PASS (7 data pages, POS stock transaction, non-admin gate, product tabs/search/filter/grid/list/selection/bulk edit/export/delete)");
+
 } finally {
   await browser.close();
   await new Promise(resolve=>server.close(resolve));
