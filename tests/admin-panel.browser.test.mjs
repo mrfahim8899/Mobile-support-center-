@@ -84,9 +84,10 @@ const browser = await chromium.launch({headless:true,args:["--no-sandbox"]});
 try {
   const page = await browser.newPage();
   page.on("dialog",dialog=>dialog.accept());
-  await page.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js",route=>route.fulfill({status:200,contentType:"text/javascript",body:appModule}));
-  await page.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js",route=>route.fulfill({status:200,contentType:"text/javascript",body:authModule}));
-  await page.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js",route=>route.fulfill({status:200,contentType:"text/javascript",body:firestoreModule}));
+  page.on("pageerror",error=>console.error("Admin browser page error:",error.message));
+  await page.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js",route=>route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Type":"text/javascript"},body:appModule}));
+  await page.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js",route=>route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Type":"text/javascript"},body:authModule}));
+  await page.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js",route=>route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Type":"text/javascript"},body:firestoreModule}));
   await page.goto("http://127.0.0.1:4173/tests/fixtures/admin-data-browser.html?admin=1");
   await page.waitForFunction(()=>document.getElementById("totalRevenue")?.textContent==="৳200");
   for(const [id,expected] of [["finances","নিশ্চিত অনলাইন বিক্রয়"],["analytics","POS Sales"],["marketing","Test Banner"],["discounts","TEST10"],["onlineStore","Mobile Service Center"],["shopChannel","Mobile Service Center"]]){
@@ -117,9 +118,10 @@ try {
   assert.equal(await page.evaluate(()=>globalThis.__firestoreTestState.products[0].data.stockQuantity),3);
 
   const denied = await browser.newPage();
-  await denied.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js",route=>route.fulfill({status:200,contentType:"text/javascript",body:appModule}));
-  await denied.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js",route=>route.fulfill({status:200,contentType:"text/javascript",body:authModule}));
-  await denied.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js",route=>route.fulfill({status:200,contentType:"text/javascript",body:firestoreModule}));
+  denied.on("pageerror",error=>console.error("Non-admin browser page error:",error.message));
+  await denied.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js",route=>route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Type":"text/javascript"},body:appModule}));
+  await denied.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js",route=>route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Type":"text/javascript"},body:authModule}));
+  await denied.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js",route=>route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Type":"text/javascript"},body:firestoreModule}));
   await denied.goto("http://127.0.0.1:4173/tests/fixtures/admin-data-browser.html?admin=0");
   await denied.locator('#nav [data-page="finances"]').click();
   await denied.waitForTimeout(300);
