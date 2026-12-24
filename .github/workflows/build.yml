@@ -107,7 +107,10 @@ jobs:
           Path("/tmp/storefront.mjs").write_text(match.group(1), encoding="utf-8")
           assert 'onSnapshot(collection(db,"products")' in html, "Firestore product listener missing"
           assert 'batch.set(orderRef,data)' in html, "Firestore order write path missing"
-          print("Customer storefront markup and existing Firebase bindings: PASS")
+          assert "./store-enhancements.css" in parser.stylesheets, "storefront enhancement stylesheet is not linked"
+          assert "./store-enhancements.js" in html, "storefront enhancement module is not linked"
+          assert "msc:products-updated" in html, "product update event is not dispatched"
+          print("Customer storefront markup, enhancement assets and existing Firebase bindings: PASS")
           PY
           node --check /tmp/storefront.mjs
       - name: Validate additive storefront enhancements
