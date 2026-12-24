@@ -25,10 +25,13 @@ const appModule = [
   "export function initializeApp(config){app={options:config};return app}"
 ].join("\n");
 const authModule = [
-  "export function getAuth(){return {}}",
+  "const auth={};",
+  "export function getAuth(){return auth}",
   "export function onAuthStateChanged(auth,callback){",
   " const admin=new URLSearchParams(location.search).get('admin')!=='0';",
-  " queueMicrotask(()=>callback(admin?{uid:'test-admin',getIdTokenResult:async()=>({claims:{admin:true}})}:{uid:'ordinary-user',getIdTokenResult:async()=>({claims:{}})}));",
+  " const user=admin?{uid:'test-admin',getIdTokenResult:async()=>({claims:{admin:true}})}:{uid:'ordinary-user',getIdTokenResult:async()=>({claims:{}})};",
+  " auth.currentUser=user;",
+  " queueMicrotask(()=>callback(user));",
   " return ()=>{};",
   "}"
 ].join("\n");
