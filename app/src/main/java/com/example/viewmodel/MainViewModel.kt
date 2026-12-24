@@ -12,6 +12,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.DocumentSnapshot
 import com.example.data.DataSource
 import com.example.data.ShopInfo
 import com.example.model.Article
@@ -211,7 +212,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val myReviews: StateFlow<List<Map<String, Any>>> = _myReviews.asStateFlow()
     private var reviewsListener: ListenerRegistration? = null
     private var questionsListener: ListenerRegistration? = null
-    private var productsListener: ListenerRegistration? = null
+    private var lastProductDocument: DocumentSnapshot? = null
+    private val _hasMoreProducts = MutableStateFlow(false)
+    val hasMoreProducts: StateFlow<Boolean> = _hasMoreProducts.asStateFlow()
+    private val _isLoadingMoreProducts = MutableStateFlow(false)
+    val isLoadingMoreProducts: StateFlow<Boolean> = _isLoadingMoreProducts.asStateFlow()
     private var ordersListener: ListenerRegistration? = null
     private var repairsListener: ListenerRegistration? = null
     private var appSettingsListener: ListenerRegistration? = null
@@ -393,14 +398,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
     }
 
-    private fun loadProducts() {
-        productsListener?.remove()
-        productsListener = db.collection("products").addSnapshotListener { snapshot, error ->
-            if (error != null) {
-                showToast(error.localizedMessage ?: "Products could not be loaded")
-                return@addSnapshotListener
-            }
-            val loaded = snapshot?.documents.orEmpty().mapNotNull { doc ->
+    private fun mapProductDocuments(documents: List<DocumentSnapshot>): List<Product> {
+        return documents.mapNotNull { doc ->
                 runCatching {
                     Product(
                         id = ((doc.get("id") as? Number)?.toInt() ?: doc.id.toIntOrNull() ?: return@runCatching null),
@@ -430,14 +429,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             }?.toMap() ?: emptyMap()
                     )
                 }.getOrNull()
-            }
-            _products.value = loaded
-            loadCustomerReviews()
-            auth.currentUser?.uid?.let { uid ->
-                loadMyReviews(uid)
-                loadCartItems(uid)
-            }
         }
+
+    }
+
+    private fun loadProducts() {
+        _isLoadingMoreProducts.value = true
+        db.collection("products").limit(20).get()
+            .addOnSuccessListener { snapshot ->
+                lastProductDocument = snapshot.documents.lastOrNull()
+                _hasMoreProducts.value = snapshot.size() == 20
+                val loaded = mapProductDocuments(snapshot.documents)
+                _products.value = loaded
+                loadCustomerReviews()
+                auth.currentUser?.uid?.let { uid ->
+                    loadMyReviews(uid)
+                    loadCartItems(uid)
+                }
+                _isLoadingMoreProducts.value = false
+            }
+            .addOnFailureListener { error ->
+                _isLoadingMoreProducts.value = false
+                showToast(error.localizedMessage ?: "Products could not be loaded")
+            }
+    }
+
+    fun loadMoreProducts() {
+        val cursor = lastProductDocument ?: return
+        if (_isLoadingMoreProducts.value || !_hasMoreProducts.value) return
+        _isLoadingMoreProducts.value = true
+        db.collection("products").startAfter(cursor).limit(20).get()
+            .addOnSuccessListener { snapshot ->
+                lastProductDocument = snapshot.documents.lastOrNull() ?: cursor
+                _hasMoreProducts.value = snapshot.size() == 20
+                val next = mapProductDocuments(snapshot.documents)
+                val currentIds = _products.value.map { it.id }.toSet()
+                _products.value = _products.value + next.filterNot { it.id in currentIds }
+                _isLoadingMoreProducts.value = false
+            }
+            .addOnFailureListener { error ->
+                _isLoadingMoreProducts.value = false
+                showToast(error.localizedMessage ?: "More products could not be loaded")
+            }
     }
 
     private fun loadCustomerReviews() {
@@ -1360,7 +1393,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
-        productsListener?.remove()
         reviewsListener?.remove()
         questionsListener?.remove()
         ordersListener?.remove()
