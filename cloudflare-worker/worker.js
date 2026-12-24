@@ -164,7 +164,7 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "", defaultPrice 
   };
 }
 
-async function requestGroundedResearch(env, prompt, maxOutputTokens, origin) {
+async function requestGroundedResearch(env, prompt, maxOutputTokens, origin, researchOptions = {}) {
   if (!env.EXA_API_KEY) return { error: json({ ok: false, error: "Live search is not configured. Add EXA_API_KEY as a Worker secret." }, 503, origin) };
   if (!env.GROQ_API_KEY) return { error: json({ ok: false, error: "Free AI is not configured. Add GROQ_API_KEY as a Worker secret." }, 503, origin) };
 
@@ -182,8 +182,8 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin) {
       body: JSON.stringify({
         query,
         type: "auto",
-        numResults: 8,
-        contents: { text: { maxCharacters: 1800 }, maxAgeHours: 0, livecrawlTimeout: 12000 }
+        numResults: researchOptions.numResults || 8,
+        contents: { text: { maxCharacters: researchOptions.maxCharacters || 1800 }, maxAgeHours: 0, livecrawlTimeout: 12000 }
       })
     });
   } catch (error) {
@@ -196,15 +196,15 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin) {
   }
   const results = Array.isArray(searchData?.results) ? searchData.results : [];
   const sources = results.filter(item => typeof item?.url === "string" && /^https?:\/\//i.test(item.url))
-    .slice(0, 8).map(item => ({ title: clean(item.title || new URL(item.url).hostname, 180), url: item.url }));
+    .slice(0, researchOptions.numResults || 8).map(item => ({ title: clean(item.title || new URL(item.url).hostname, 180), url: item.url }));
   if (!sources.length) return { error: json({ ok: false, error: "Exa live search returned no usable source URLs. No unverified product data was accepted." }, 502, origin) };
 
-  const evidence = results.slice(0, 8).map((item, index) =>
+  const evidence = results.slice(0, researchOptions.numResults || 8).map((item, index) =>
     "SOURCE " + (index + 1) + "\nTitle: " + clean(item.title, 180) +
     "\nURL: " + clean(item.url, 1000) +
     "\nPublished: " + clean(item.publishedDate || "not provided", 40) +
-    "\nContent: " + clean(item.text || (Array.isArray(item.highlights) ? item.highlights.join(" ") : ""), 1800)
-  ).join("\n\n").slice(0, 8000);
+    "\nContent: " + clean(item.text || (Array.isArray(item.highlights) ? item.highlights.join(" ") : ""), researchOptions.maxCharacters || 1800)
+  ).join("\n\n").slice(0, researchOptions.maxEvidenceChars || 8000);
 
   const systemPrompt = [
     "You are a careful live-web-research product catalog specialist for a Bangladesh mobile repair and accessories retailer.",
@@ -216,42 +216,64 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin) {
     "Return JSON only, matching the requested product object shape. Descriptions and specification keys/values must be professional English."
   ].join(" ");
 
-  let aiResponse;
-  try {
-    aiResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + env.GROQ_API_KEY },
-      body: JSON.stringify({
-        model: "openai/gpt-oss-20b",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: prompt + "\n\nLIVE EXA SEARCH EVIDENCE:\n" + evidence }
-        ],
-        temperature: 0.1,
-        max_tokens: Math.min(maxOutputTokens, 3500),
-        response_format: { type: "json_object" }
-      })
-    });
-  } catch (error) {
-    return { error: json({ ok: false, error: clean(error?.message, 300) || "Groq Free AI network request failed." }, 502, origin) };
+  const callGroq = async (messages, tokenLimit) => {
+    try {
+      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + env.GROQ_API_KEY },
+        body: JSON.stringify({
+          model: "openai/gpt-oss-20b",
+          messages,
+          temperature: 0.1,
+          max_tokens: Math.min(tokenLimit, 3500),
+          response_format: { type: "json_object" }
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      return { response, data };
+    } catch (error) {
+      return { networkError: error };
+    }
+  };
+  const userEvidence = prompt + "\n\nLIVE EXA SEARCH EVIDENCE:\n" + evidence;
+  let result = await callGroq([
+    { role: "system", content: systemPrompt },
+    { role: "user", content: userEvidence }
+  ], maxOutputTokens);
+  if (result.networkError) return { error: json({ ok: false, error: clean(result.networkError?.message, 300) || "Groq Free AI network request failed." }, 502, origin) };
+
+  if (result.response.status === 429) {
+    const message = clean(result.data?.error?.message || result.data?.message, 500);
+    const headerWait = Number(result.response.headers.get("Retry-After"));
+    const bodyWait = Number(message.match(/try again in\\s+([0-9.]+)\\s*s/i)?.[1]);
+    const waitSeconds = Number.isFinite(headerWait) && headerWait > 0 ? headerWait : bodyWait;
+    const errorResponse = json({ ok: false, error: message || "Groq free-tier rate limit reached." }, 429, origin);
+    if (Number.isFinite(waitSeconds) && waitSeconds > 0) errorResponse.headers.set("Retry-After", String(Math.ceil(waitSeconds)));
+    return { error: errorResponse };
   }
-  const aiData = await aiResponse.json().catch(() => ({}));
-  if (!aiResponse.ok) {
-    const message = clean(aiData?.error?.message || aiData?.message, 300);
-    const status = aiResponse.status === 429 ? 429 : 502;
-    return { error: json({ ok: false, error: message || "Groq Free AI request failed. Check its free quota and model availability; no paid fallback is configured." }, status, origin) };
+  if (!result.response.ok) {
+    const message = clean(result.data?.error?.message || result.data?.message, 500);
+    const failedGeneration = result.data?.error?.failed_generation || result.data?.failed_generation;
+    if (result.response.status === 400 && (failedGeneration || /failed_generation/i.test(message))) {
+      const compactPrompt = "Create one compact JSON product object. Use only the live evidence below. Required: name, model, category. Include brand and only verified technical specifications when available. Do not invent price, warranty, colors or compatibility. Omit unknown optional fields. Keep description to one short factual sentence or omit it. Return valid JSON only. Product: " + subject;
+      result = await callGroq([
+        { role: "system", content: "You are a factual product catalog assistant. Return a single valid compact JSON object only. No markdown." },
+        { role: "user", content: compactPrompt + "\nLIVE SOURCES:\n" + evidence }
+      ], Math.min(maxOutputTokens, 900));
+      if (result.networkError) return { error: json({ ok: false, error: clean(result.networkError?.message, 300) || "Groq Free AI network request failed." }, 502, origin) };
+    }
   }
-  const output = aiData?.choices?.[0]?.message?.content;
+  if (!result.response.ok) {
+    const message = clean(result.data?.error?.message || result.data?.message, 500);
+    const status = result.response.status === 429 ? 429 : 502;
+    return { error: json({ ok: false, error: message || "Groq Free AI request failed. No paid fallback is configured." }, status, origin) };
+  }
+  const output = result.data?.choices?.[0]?.message?.content;
   if (typeof output !== "string" || !output.trim()) return { error: json({ ok: false, error: "Groq returned an empty response based on live search evidence." }, 502, origin) };
   try {
-    return {
-      data: JSON.parse(output),
-      sources,
-      searchQueries: [query.slice(0, 240)],
-      searchSuggestions: ""
-    };
+    return { data: JSON.parse(output), sources, searchQueries: [query.slice(0, 240)], searchSuggestions: "" };
   } catch {
-    return { error: json({ ok: false, error: "Groq returned invalid JSON for the live-searched product data." }, 502, origin) };
+    return { error: json({ ok: false, error: "Groq returned invalid JSON after a compact retry. Retry this product; no unverified data was accepted." }, 502, origin) };
   }
 }
 async function generateProductDetails(env, modelName, origin) {
@@ -359,25 +381,24 @@ async function generateBulkProductDetails(env, data, origin) {
   for (let index = 0; index < names.length; index++) {
     const modelName = names[index];
     const prompt = [
-      "You are a live web-research product catalog specialist for a Bangladesh mobile repair and accessories retailer.",
-      "MANDATORY: use Exa Live Search for this exact product before answering. Search manufacturer documents, trusted repair-part catalogues and current Bangladesh retailer listings. Do not rely on memory alone.",
-      "Return exactly one JSON object with keys name, brand, model, warranty, category, type, badge, colors, description, specifications, suggestedPriceBDT, originalPriceBDT, priceBasis and compatibleModels. Only name, model and category are mandatory identity fields; omit unknown optional fields.",
-      "For a smartphone/feature phone include any verified fields among Display, Processor, RAM & Storage, Rear Camera, Front Camera, Battery & Charging, OS / Network and SIM. For other product families include all meaningful family-specific technical fields that the evidence supports.",
-      "Use only details supported by the supplied live search evidence. Never invent missing specifications, compatibility, warranty, colors or prices. Missing optional details must be omitted, not treated as a product failure.",
-      "Return suggestedPriceBDT and priceBasis only when Bangladesh retail price evidence is found. If no price is verified, omit both; the admin can enter a selling price in the preview. Never invent an MRP; omit originalPriceBDT unless a credible source explicitly lists it.",
-      "Warranty must be source-confirmed or 'Seller warranty (confirm with supplier)' without an invented duration. Do not claim Original, OEM or Service Pack without evidence.",
-      "compatibleModels must contain arrays battery, display, parts, cover and glass; populate only verified compatibility.",
-      "Write a professional commercial English description when evidence supports it; otherwise omit it. Return every supported technical specification you can verify, even if other specification fields are unavailable. Description and specification keys/values must be English only.",
-      "Return valid JSON only, no markdown or commentary.",
-      "Product name/model supplied by admin: " + modelName
+      "Create one compact JSON product object for this exact item using only live search evidence. Return name, brand, model, category and type when verified; include only other supported fields.",
+      "Do not invent specs, compatibility, warranty, colors or prices. Omit unknown optional fields. Include a short English description only when evidence supports it.",
+      "For phones include verified display, processor, RAM/storage, cameras, battery/charging and network details when available. For accessories include only relevant verified specifications.",
+      "Include suggestedPriceBDT and priceBasis only for a current Bangladesh retailer price. Omit unknown MRP, warranty and compatibility. Never claim OEM/original without evidence.",
+      "Return a single valid compact JSON object only, no markdown. Product: " + modelName
     ].join("\n");
     try {
-      let grounded = await requestGroundedResearch(env, prompt, 1500, origin);
-      if (grounded.error && grounded.error.status === 429) {
+      let grounded = await requestGroundedResearch(env, prompt, 1000, origin, {
+        numResults: 4, maxCharacters: 900, maxEvidenceChars: 3600
+      });
+      // Respect Groq's actual retry window, including the wait time embedded in its 429 message.
+      for (let attempt = 0; grounded.error && grounded.error.status === 429 && attempt < 2; attempt++) {
         const retryAfter = Number(grounded.error.headers.get("Retry-After"));
-        const delay = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, 5000) : 1200;
-        await new Promise(resolve => setTimeout(resolve, delay));
-        grounded = await requestGroundedResearch(env, prompt, 1500, origin);
+        const delaySeconds = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 6;
+        await new Promise(resolve => setTimeout(resolve, Math.min(delaySeconds, 20) * 1000));
+        grounded = await requestGroundedResearch(env, prompt, 1000, origin, {
+          numResults: 4, maxCharacters: 900, maxEvidenceChars: 3600
+        });
       }
       if (grounded.error) {
         const details = await grounded.error.json().catch(() => ({}));
