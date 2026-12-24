@@ -146,20 +146,21 @@ async function renderPage(pageId) {
     finish(title, "Firestore settings পড়া যায়নি।", [node("p", settings.error, "notice")]);
     return;
   }
+  const missingSettingsNotice = !settings.exists ? node("p", "app_config/store_settings ডকুমেন্টটি এখনো Firestore-এ নেই।", "notice") : null;
   if (pageId === "marketing") {
     const data = settings.data || {};
     const banners = Array.isArray(data.banners) ? data.banners : [];
     const rows = banners.map((item, index) => [String(index + 1), item.title, item.subtitle, item.active === false ? "বন্ধ" : "চালু", item.imageUrl ? "ছবি সংযুক্ত" : "ছবি নেই"]);
-    const content = [node("p", data.notice?.enabled ? "সক্রিয় নোটিশ: " + text(data.notice.text) : "Firestore-এ কোনো সক্রিয় নোটিশ নেই।", "card"), table(["ক্রম", "Banner", "বিবরণ", "অবস্থা", "ছবি"], rows), settingsButton()];
+    const content = [missingSettingsNotice, node("p", data.notice?.enabled ? "সক্রিয় নোটিশ: " + text(data.notice.text) : "Firestore-এ কোনো সক্রিয় নোটিশ নেই।", "card"), table(["ক্রম", "Banner", "বিবরণ", "অবস্থা", "ছবি"], rows), settingsButton()].filter(Boolean);
     finish("Marketing", "app_config/store_settings-এর Banner ও Notice ডেটা দেখানো হচ্ছে। সম্পাদনা Store Settings থেকে হবে।", content);
   } else if (pageId === "discounts") {
     const coupons = Array.isArray(settings.data?.coupons) ? settings.data.coupons : [];
     const rows = coupons.map((item) => [item.code, item.type === "percent" ? String(item.value) + "%" : money(item.value), item.expiry || "মেয়াদ নির্ধারিত নয়", item.active === false ? "বন্ধ" : "চালু"]);
-    finish("Discounts", "Firestore-এর app_config/store_settings.coupons থেকে কুপন দেখানো হচ্ছে।", [table(["কুপন কোড", "ছাড়", "মেয়াদ", "অবস্থা"], rows), settingsButton()]);
+    finish("Discounts", "Firestore-এর app_config/store_settings.coupons থেকে কুপন দেখানো হচ্ছে।", [missingSettingsNotice, table(["কুপন কোড", "ছাড়", "মেয়াদ", "অবস্থা"], rows), settingsButton()].filter(Boolean));
   } else if (pageId === "onlineStore" || pageId === "shopChannel") {
     const store = settings.data?.store || {};
     const rows = Object.entries(store).map(([key, value]) => [key, typeof value === "object" ? JSON.stringify(value) : value]);
-    finish(pageId === "onlineStore" ? "Online Store" : "Shop", "Firestore-এর সংরক্ষিত Store configuration; কোনো কাল্পনিক channel status দেখানো হচ্ছে না।", [table(["সেটিং", "সংরক্ষিত মান"], rows), settingsButton()]);
+    finish(pageId === "onlineStore" ? "Online Store" : "Shop", "Firestore-এর সংরক্ষিত Store configuration; কোনো কাল্পনিক channel status দেখানো হচ্ছে না।", [missingSettingsNotice, table(["সেটিং", "সংরক্ষিত মান"], rows), settingsButton()].filter(Boolean));
   } else if (pageId === "pointOfSale") {
     const orders = await readCollection("orders");
     const rows = orders.rows.map((item) => [item.orderId || item.id, item.customerName || item.name, money(item.total), item.paymentMethod, item.status || item.paymentStatus, dateText(item.createdAt)]);
