@@ -218,12 +218,20 @@ try {
       document.body.classList.toggle("light",!dark);
       const badge=document.createElement("span"); badge.className="msc-status-published"; badge.textContent="Published"; document.body.append(badge);
       const low=document.createElement("span"); low.className="msc-low-stock-count"; low.textContent="2 left"; document.body.append(low);
+      const card=document.createElement("section");card.className="msc-insight-card";
+      const muted=document.createElement("p");muted.textContent="Readable helper text";card.append(muted);
+      const button=document.createElement("button");button.textContent="Save";
+      const input=document.createElement("input");input.placeholder="Search";
+      document.body.append(card,button,input);
       const result={
         body:ratio(getComputedStyle(document.body).color,getComputedStyle(document.body).backgroundColor),
         badge:ratio(getComputedStyle(badge).color,getComputedStyle(badge).backgroundColor),
-        lowStock:ratio(getComputedStyle(low).color,getComputedStyle(low).backgroundColor)
+        lowStock:ratio(getComputedStyle(low).color,getComputedStyle(low).backgroundColor),
+        mutedText:ratio(getComputedStyle(muted).color,getComputedStyle(card).backgroundColor),
+        buttonText:ratio(getComputedStyle(button).color,getComputedStyle(button).backgroundColor),
+        inputText:ratio(getComputedStyle(input).color,getComputedStyle(input).backgroundColor)
       };
-      badge.remove();low.remove();return result;
+      badge.remove();low.remove();card.remove();button.remove();input.remove();return result;
     };
     return {light:audit(false),dark:audit(true)};
   });
