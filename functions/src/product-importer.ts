@@ -134,10 +134,10 @@ export const publishProductImportDraft = onCall(
     }
     if (!validMoney(draft.sellingPrice)) throw new HttpsError("failed-precondition", "Selling Price দিতে হবে।");
     const images = Array.isArray(draft.images) ? draft.images.filter((v: unknown) =>
-      typeof v === "string" && /^https:\/\/res\.cloudinary\.com\//.test(v) && !placeholder.test(v)
+      typeof v === "string" && /^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/[^/]+\/o\/product-images%2Fimporter%2F/.test(v) && !placeholder.test(v)
     ) : [];
     if (!images.length || draft.imageStatus !== "stored") {
-      throw new HttpsError("failed-precondition", "সঠিক Product Image সংরক্ষণ না হলে Publish করা যাবে না।");
+      throw new HttpsError("failed-precondition", "Firebase Storage-এ সঠিক Product Image সংরক্ষণ না হলে Publish করা যাবে না।");
     }
     const productId = String(Date.now());
     const productRef = firestore.collection("products").doc(productId);
