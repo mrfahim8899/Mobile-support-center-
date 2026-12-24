@@ -293,3 +293,72 @@ test("bulk product research keeps valid products when another model fails valida
     globalThis.fetch = original;
   }
 });
+
+
+test("bulk product AI retries Groq rate limits using the provider wait time", async () => {
+  const product = {
+    name: "Vivo Y04", brand: "Vivo", model: "Y04", category: "Smartphone",
+    type: "Android smartphone", specifications: { "Display": "6.56 inches" }
+  };
+  let groqCalls = 0;
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    if (String(url).includes("api.exa.ai/search")) {
+      return new Response(JSON.stringify({ results: [{ title: "Source", url: "https://example.com/vivo-y04", text: "Vivo Y04 product page." }] }), { status: 200 });
+    }
+    groqCalls++;
+    if (groqCalls === 1) return new Response(JSON.stringify({ error: { message: "Rate limit. Please try again in 0.01s." } }), { status: 429 });
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(product) } }] }), { status: 200 });
+  };
+  try {
+    const request = new Request("https://worker.example/ai-bulk-products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.61" },
+      body: JSON.stringify({ text: "Vivo Y04", defaultPrice: 0, defaultStock: 0 })
+    });
+    const response = await worker.fetch(request, { EXA_API_KEY: "exa-test-key", GROQ_API_KEY: "groq-test-key" });
+    const payload = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(payload.products.length, 1);
+    assert.equal(groqCalls, 2);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("bulk product AI retries Groq failed_generation with a compact JSON prompt", async () => {
+  const product = {
+    name: "OPPO A3x", brand: "OPPO", model: "A3x", category: "Smartphone",
+    type: "Android smartphone", specifications: { "Display": "6.67 inches" }
+  };
+  let groqCalls = 0;
+  let compactPromptSeen = false;
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    if (String(url).includes("api.exa.ai/search")) {
+      return new Response(JSON.stringify({ results: [{ title: "Source", url: "https://example.com/oppo-a3x", text: "OPPO A3x product page." }] }), { status: 200 });
+    }
+    groqCalls++;
+    const body = JSON.parse(options.body || "{}");
+    if (groqCalls === 1) return new Response(JSON.stringify({
+      error: { message: "Failed to generate JSON. Please adjust your prompt.", code: "failed_generation", failed_generation: "partial output" }
+    }), { status: 400 });
+    compactPromptSeen = body.messages?.[0]?.content?.includes("compact JSON") === true;
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(product) } }] }), { status: 200 });
+  };
+  try {
+    const request = new Request("https://worker.example/ai-bulk-products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.62" },
+      body: JSON.stringify({ text: "OPPO A3x", defaultPrice: 0, defaultStock: 0 })
+    });
+    const response = await worker.fetch(request, { EXA_API_KEY: "exa-test-key", GROQ_API_KEY: "groq-test-key" });
+    const payload = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(payload.products.length, 1);
+    assert.equal(groqCalls, 2);
+    assert.equal(compactPromptSeen, true);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
