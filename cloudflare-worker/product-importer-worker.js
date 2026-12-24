@@ -1,6 +1,6 @@
 const PROJECT_ID = "gen-lang-client-0403862543";
 const DATABASE_ID = "ai-studio-android-remixrem-b3dd7d0d-c03d-4f9e-97a4-96d9ffbe7aa2";
-const ALLOWED_HOSTS = new Set(["oraimoshop.com", "www.oraimoshop.com"]);
+const CLOUDINARY_CLOUD_NAME = "yzsx34jh";
 const CORS_ORIGINS = new Set(["https://mrfahim8899.github.io", "https://mobile-service-center-admin-panel.vercel.app"]);
 const MAX_HTML = 1_500_000;
 let jwksCache = null;
@@ -31,8 +31,8 @@ const isPrivateIp = host => /^(localhost|.*\.localhost|.*\.local|127\.|10\.|192\
 function validateProductUrl(raw) {
   let u;
   try { u = new URL(raw); } catch { throw new Error("সঠিক Product URL দিন।"); }
-  if (u.protocol !== "https:" || u.username || u.password || u.port || !ALLOWED_HOSTS.has(u.hostname.toLowerCase()) || isPrivateIp(u.hostname) || !/^\/product\/[a-z0-9][a-z0-9-]*\/?$/i.test(u.pathname)) {
-    throw new Error("শুধু Oraimo-এর নির্দিষ্ট HTTPS Product Page URL গ্রহণযোগ্য (যেমন /product/product-name)।");
+  if (u.protocol !== "https:" || u.username || u.password || u.port || isPrivateIp(u.hostname) || !u.hostname.includes(".") || /^\d+(?:\.\d+){3}$/.test(u.hostname) || !/^[a-z0-9.-]+$/i.test(u.hostname)) {
+    throw new Error("যেকোনো Public HTTPS Product Page URL দিন। Local/private/IP URL গ্রহণযোগ্য নয়।");
   }
   u.hash = "";
   return u.toString();
@@ -135,10 +135,10 @@ function parsePage(html, sourceUrl) {
     }
     out.specs=specs;
   }
-  if (!out.title_en) out.warnings.push("Product title could not be extracted.");
+  if (!out.brand) add("brand", clean(meta(html,"product:brand") || meta(html,"brand"),80), "meta brand");\n  if (!out.sku) add("sku", clean(meta(html,"product:retailer_item_id") || meta(html,"sku"),120), "meta sku");\n  if (!out.sourcePrice) add("sourcePrice", money(meta(html,"product:price:amount") || meta(html,"og:price:amount")), "OpenGraph product price");\n  if (!out.sourceCurrency) add("sourceCurrency", clean(meta(html,"product:price:currency") || meta(html,"og:price:currency"),8).toUpperCase(), "OpenGraph currency");\n  if (!out.title_en) out.warnings.push("Product title could not be extracted.");
   if (!out.brand) out.warnings.push("Brand needs manual verification.");
   if (!out.sourcePrice) out.warnings.push("Source price unavailable; left null.");
-  if (!out.imageCandidate) out.warnings.push("Product image unavailable; add a verified Cloudinary image before publishing.");
+  if (!out.imageCandidate) out.warnings.push("Product image unavailable; source page did not expose an image.");
   return out;
 }
 async function processJob(message, env) {
@@ -150,7 +150,7 @@ async function processJob(message, env) {
   try {
     const url = validateProductUrl(sourceUrl);
     const response = await fetch(url, { redirect: "manual", headers: { "User-Agent": "MobileServiceCenterProductImporter/1.0 (+admin catalog import)", "Accept": "text/html,application/xhtml+xml" }, signal: AbortSignal.timeout(15000) });
-    if ([301,302,303,307,308].includes(response.status)) throw new Error("Redirect blocked. Use the final allowlisted Oraimo product URL.");
+    if ([301,302,303,307,308].includes(response.status)) throw new Error("Redirect blocked. Please use the final public HTTPS product URL.");
     if (response.status === 403 || response.status === 429) throw new Error("403/Rate limit: CAPTCHA বা Access Restriction bypass করা হয়নি। Manual Entry প্রয়োজন।");
     if (!response.ok) throw new Error("Product page returned HTTP " + response.status + ".");
     const type = response.headers.get("content-type") || "";
@@ -158,6 +158,22 @@ async function processJob(message, env) {
     const html = await readHtmlLimited(response, MAX_HTML);
     if (/captcha|verify you are human|access denied|cloudflare ray id/i.test(html.slice(0, 200000))) throw new Error("CAPTCHA/Challenge detected. No bypass; Manual Entry required.");
     const draft = parsePage(html, url);
+    if (draft.imageCandidate && env.CLOUDINARY_UPLOAD_PRESET) {
+      try {
+        const imageResponse=await fetch(draft.imageCandidate,{redirect:"manual",signal:AbortSignal.timeout(15000)});
+        const imageType=imageResponse.headers.get("content-type")||"";
+        if(imageResponse.ok&&/^image\/(jpeg|png|webp|gif|avif)/i.test(imageType)){
+          const blob=await imageResponse.blob();
+          if(blob.size<=8*1024*1024){
+            const form=new FormData();form.append("file",blob,"product-image");form.append("upload_preset",env.CLOUDINARY_UPLOAD_PRESET);form.append("folder","mobile-service-center/imported-products");
+            const uploadedResponse=await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`,{method:"POST",body:form,signal:AbortSignal.timeout(20000)});
+            const uploaded=await uploadedResponse.json().catch(()=>({}));
+            if(uploadedResponse.ok&&uploaded.secure_url&&isCloudinaryUrl(uploaded.secure_url)){draft.imageUrl=uploaded.secure_url;draft.imageStatus="verified";draft.images=[uploaded.secure_url];draft.fieldSources.imageUrl="Cloudinary upload from source image";}
+            else draft.warnings.push("Cloudinary upload failed; source image candidate retained.");
+          } else draft.warnings.push("Source image exceeds 8 MB; automatic upload skipped.");
+        } else draft.warnings.push("Source image could not be fetched as a public image.");
+      } catch { draft.warnings.push("Automatic Cloudinary upload failed; source image candidate retained."); }
+    } else if(draft.imageCandidate) draft.warnings.push("One-time Cloudinary unsigned upload preset configuration is required for automatic image upload.");
     await env.DB.prepare("INSERT INTO import_drafts (id,source_url,created_by,data_json,created_at,updated_at) VALUES (?,?,?,?,?,?)")
       .bind(id, url, message.body.createdBy, JSON.stringify(draft), now, now).run();
     await env.DB.prepare("UPDATE import_jobs SET job_status='needs_review', draft_id=?, updated_at=? WHERE id=?").bind(id, now, id).run();
