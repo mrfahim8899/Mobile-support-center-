@@ -21,6 +21,7 @@ The Android customer app reads product documents from `products/{productId}`. Th
 | `imageUrl` | string | no | First product image; retained for compatibility with older Android cards |
 | `images` | array<string> | no | Up to 4 HTTPS hosted image URLs; first item must match `imageUrl`. The free URL importer requires a verified Cloudinary HTTPS URL before publishing and never hotlinks the source product image. |
 | `stockQuantity` / `stock` | number | no | Admin stock count; retained for existing Admin Panel stock workflows. |
+| `productStatus` | string | no | Admin catalogue status: `published`, `draft`, or `archived`. Missing values are treated as `published` for backward compatibility. `Inactive` is derived from `inStock: false` with positive stock; `Out of Stock` is derived from zero stock. |
 | `compatibleBatteryModels` | array<string> | no | Verified phone models compatible with this battery. |
 | `compatibleDisplayModels` | array<string> | no | Verified phone models compatible with this display/LCD. |
 | `compatiblePartModels` | array<string> | no | Verified phone models compatible with this repair part. |
