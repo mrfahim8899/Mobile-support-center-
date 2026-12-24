@@ -76,11 +76,19 @@
     const rows = [...body.rows].filter((row) => !emptyRow(row));
     const hidden = [...body.rows].filter(emptyRow);
     const value = (row) => cleanText(row.cells[index]?.innerText || row.cells[index]?.textContent);
+    const dateValue = (raw) => {
+      const iso = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+      if (iso) return Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+      const dmy = raw.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+      if (dmy) return Date.UTC(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]));
+      return null;
+    };
     rows.sort((a, b) => {
       const av = value(a), bv = value(b);
+      const ad = dateValue(av), bd = dateValue(bv);
       const an = Number(av.replace(/[^\d.-]/g, "")), bn = Number(bv.replace(/[^\d.-]/g, ""));
       const numeric = av !== "" && bv !== "" && Number.isFinite(an) && Number.isFinite(bn) && /[\d]/.test(av) && /[\d]/.test(bv);
-      const result = numeric ? an - bn : av.localeCompare(bv, undefined, { numeric: true, sensitivity: "base" });
+      const result = ad !== null && bd !== null ? ad - bd : numeric ? an - bn : av.localeCompare(bv, undefined, { numeric: true, sensitivity: "base" });
       return result * (direction === "asc" ? 1 : -1);
     });
     rows.forEach((row) => body.append(row));
