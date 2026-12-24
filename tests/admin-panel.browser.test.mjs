@@ -263,7 +263,7 @@ try {
   await uiPage.locator("#mscExportProductsBtn").click();
   const productExport=await productExportPromise;
   assert.match(productExport.suggestedFilename(),/mobile-service-center-products\.csv/);
-  await uiPage.locator("#nav [data-page=\"marketing\"]").click();
+  await uiPage.locator("#nav .msc-marketing-wrap > button[data-page=\"marketing\"]").click();
   assert.equal(await uiPage.locator("#mscMarketingSubmenu").evaluate(el=>el.classList.contains("open")),true);
   assert.deepEqual(uiErrors,[]);
   await uiPage.close();
