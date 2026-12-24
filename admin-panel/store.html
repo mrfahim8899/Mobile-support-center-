@@ -381,7 +381,42 @@ $("repairOpen").onclick=$("repairOpen2").onclick=()=>openModal("repairModal");
 $("repairDate").min=new Date(Date.now()+86400000).toISOString().slice(0,10);$("repairDate").value=$("repairDate").min;
 $("repairForm").addEventListener("submit",async e=>{e.preventDefault();if(!user){$("repairStatus").textContent="নিরাপদ সংযোগ তৈরি হয়নি।";return}const name=$("repairName").value.trim(),phone=$("repairPhone").value.trim(),address=$("repairAddress").value.trim(),brand=$("deviceBrand").value.trim(),model=$("deviceModel").value.trim(),description=$("repairDescription").value.trim();if(name.length<3||!phoneOK(phone)||address.length<10||!brand||!model||description.length<8){$("repairStatus").textContent="সব তথ্য সঠিকভাবে পূরণ করুন।";return}setBusy("submitRepair",true);try{const id="REP-"+crypto.randomUUID().slice(0,8).toUpperCase(),data={orderId:id,userId:user.uid,customerName:name,customerPhone:phone,phone,deviceBrand:brand,deviceModel:model,repairCategory:$("repairCategory").value,issueType:$("repairCategory").value,customDescription:description,photoUri:"",photos:[],serviceMode:$("repairMode").value,pickupAddress:address,preferredDate:$("repairDate").value,preferredTime:$("repairTime").value,paymentMethod:$("repairPayment").value,estimatedCost:0,status:"Pending",dateCreated:new Date().toLocaleDateString("en-US"),createdAt:serverTimestamp()};await writeBatch(db).set(doc(db,"users",user.uid,"repairOrders",id),data).commit();await sendTelegramNotification({type:"repair",orderId:id,customerName:name,phone,address,product:brand+" "+model,problem:description,repairCategory:data.repairCategory,serviceMode:data.serviceMode,preferredDate:data.preferredDate,preferredTime:data.preferredTime,total:data.estimatedCost});$("repairStatus").textContent="রিপেয়ার বুকিং জমা হয়েছে। Booking ID: "+id;$("repairForm").reset();setTimeout(()=>closeModal("repairModal"),2200)}catch(err){$("repairStatus").textContent=err.message||"বুকিং পাঠানো যায়নি।"}finally{setBusy("submitRepair",false)}});
 async function boot(){try{const response=await fetch("./firebase-config.json");if(!response.ok)throw new Error("Firebase config file পাওয়া যায়নি।");const cfg=await response.json();const app=initializeApp(cfg.firebaseConfig),dbRef=getFirestore(app,cfg.firestoreDatabaseId);db=dbRef;auth=getAuth(app);onAuthStateChanged(auth,async u=>{if(!u){try{await signInAnonymously(auth)}catch(err){$("productMeta").textContent="Anonymous Authentication চালু নেই বা সংযোগ ব্যর্থ: "+err.message}return}user=u;loadData()});if("serviceWorker"in navigator)navigator.serviceWorker.register("./store-sw.js").catch(()=>{})}catch(err){$("productMeta").textContent="স্টোর চালু করা যায়নি: "+err.message}}
-let started=false;function loadData(){if(started)return;started=true;const productUnsub=onSnapshot(collection(db,"products"),snap=>{products=snap.docs.map(d=>({id:d.id,...d.data()}));loadPublicProductReviews();const cats=[...new Set(products.map(p=>p.category).filter(Boolean))].sort();$("category").innerHTML='<option value="">সব ক্যাটাগরি</option>'+cats.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join("");renderProducts()},err=>$("productMeta").textContent="প্রোডাক্ট পড়া যায়নি: "+err.message);unsubs.push(productUnsub);const settingsUnsub=onSnapshot(doc(db,"app_config","store_settings"),snap=>{if(snap.exists())settings={...settings,...snap.data(),store:{...settings.store,...(snap.data().store||{})},checkout:{...settings.checkout,...(snap.data().checkout||{})},notice:{...settings.notice,...(snap.data().notice||{})}};renderStore()},err=>{$("productMeta").textContent+=" · Settings: "+err.message;renderStore()});unsubs.push(settingsUnsub)}
+const PRODUCT_CACHE_KEY="msc-store-products-v1";
+const PRODUCT_CACHE_TTL=6*60*60*1000;
+function renderProductData(){
+ const cats=[...new Set(products.map(p=>p.category).filter(Boolean))].sort();
+ $("category").innerHTML='<option value="">সব ক্যাটাগরি</option>'+cats.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join("");
+ renderProducts();
+}
+function readProductCache(){
+ try{const raw=localStorage.getItem(PRODUCT_CACHE_KEY);if(!raw)return null;const parsed=JSON.parse(raw);return Array.isArray(parsed.products)?parsed:null}catch{return null}
+}
+function applyProductSnapshot(snap){
+ products=snap.docs.map(d=>({id:d.id,...d.data()}));
+ try{localStorage.setItem(PRODUCT_CACHE_KEY,JSON.stringify({savedAt:Date.now(),products}))}catch(e){console.warn("Product cache unavailable",e)}
+ renderProductData();
+}
+let started=false;
+async function loadData(){
+ if(started)return;started=true;
+ const cached=readProductCache();
+ if(cached?.products?.length){products=cached.products;renderProductData();$("productMeta").textContent="ক্যাশ থেকে পণ্য দেখানো হচ্ছে; সর্বশেষ তথ্য পেতে কিছুক্ষণ পর আবার খুলুন।"}
+ const cacheFresh=!!cached?.savedAt&&(Date.now()-cached.savedAt)<PRODUCT_CACHE_TTL;
+ if(!cacheFresh){
+  try{
+   const snap=await getDocs(collection(db,"products"));
+   applyProductSnapshot(snap);
+  }catch(err){
+   if(!cached?.products?.length)$("productMeta").textContent="প্রোডাক্ট লোড করা যায়নি: "+err.message+" — Firestore quota reset হলে আবার চেষ্টা করুন।";
+   else $("productMeta").textContent="Firestore quota/সংযোগ সীমার কারণে সংরক্ষিত পুরোনো পণ্য দেখানো হচ্ছে।";
+  }
+ }
+ try{
+  const snap=await getDoc(doc(db,"app_config","store_settings"));
+  if(snap.exists())settings={...settings,...snap.data(),store:{...settings.store,...(snap.data().store||{})},checkout:{...settings.checkout,...(snap.data().checkout||{})},notice:{...settings.notice,...(snap.data().notice||{})}};
+ }catch(err){console.warn("Store settings read skipped",err)}
+ renderStore();
+}
 $("installHint")?.remove();renderStore();renderCart();boot();
 
 /* Secure customer-only repair lookup and public product review showcase. */
