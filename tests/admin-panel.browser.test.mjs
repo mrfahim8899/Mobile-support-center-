@@ -205,7 +205,31 @@ try {
     throw error;
   }
   await designPage.locator("#mscLowStockList").getByText("Test Charger").waitFor({state:"visible"});
-  assert.equal(await designPage.locator("#mscLowStockThreshold").inputValue(),"2");
+  assert.equal(await designPage.locator("#mscLowStockThreshold").inputValue(),"5");
+  const contrastAudit = await designPage.evaluate(() => {
+    const luminance = (color) => {
+      const values = color.match(/[\\d.]+/g)?.slice(0,3).map(Number) || [];
+      if (values.length !== 3) return 0;
+      const linear = values.map((v) => { const x=v/255; return x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4; });
+      return 0.2126*linear[0]+0.7152*linear[1]+0.0722*linear[2];
+    };
+    const ratio = (fg,bg) => { const a=luminance(fg),b=luminance(bg); return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05); };
+    const audit = (dark) => {
+      document.body.classList.toggle("light",!dark);
+      const badge=document.createElement("span"); badge.className="msc-status-published"; badge.textContent="Published"; document.body.append(badge);
+      const low=document.createElement("span"); low.className="msc-low-stock-count"; low.textContent="2 left"; document.body.append(low);
+      const result={
+        body:ratio(getComputedStyle(document.body).color,getComputedStyle(document.body).backgroundColor),
+        badge:ratio(getComputedStyle(badge).color,getComputedStyle(badge).backgroundColor),
+        lowStock:ratio(getComputedStyle(low).color,getComputedStyle(low).backgroundColor)
+      };
+      badge.remove();low.remove();return result;
+    };
+    return {light:audit(false),dark:audit(true)};
+  });
+  for (const theme of Object.values(contrastAudit)) for (const [surface,ratio] of Object.entries(theme)) {
+    assert.ok(ratio>=4.5, `Text contrast below WCAG AA: ${surface}=${ratio.toFixed(2)}`);
+  }
   const orderPager=designPage.locator('[data-msc-v4-pager="ordersTable"]');
   await orderPager.getByRole("button",{name:"Next"}).click();
   await orderPager.getByText("11–12 / 12").waitFor();
