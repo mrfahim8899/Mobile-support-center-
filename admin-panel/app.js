@@ -1277,24 +1277,24 @@ function flattenSpecificationJson(value, prefix = "", depth = 0, output = {}) {
   if (Array.isArray(value)) {
     const text = value.filter(item => item !== null && item !== undefined).map(item =>
       typeof item === "object" ? JSON.stringify(item) : String(item)
-    ).join(", ");
+    ).join(", ").replace(/[\r\n]+/g, " ");
     if (prefix && text) output[prefix] = text;
     return output;
   }
   if (typeof value === "object") {
     for (const [rawKey, child] of Object.entries(value)) {
-      const key = rawKey.trim().replace(/[=\\r\\n]+/g, " ").trim();
+      const key = rawKey.trim().replace(/[=\r\n]+/g, " ").trim();
       if (!key || ["__proto__", "prototype", "constructor"].includes(key)) continue;
       const path = prefix ? prefix + " / " + key : key;
       if (child && typeof child === "object" && !Array.isArray(child)) flattenSpecificationJson(child, path, depth + 1, output);
       else if (child !== null && child !== undefined) output[path] = Array.isArray(child)
-        ? child.filter(item => item !== null && item !== undefined).map(item => typeof item === "object" ? JSON.stringify(item) : String(item)).join(", ")
-        : String(child).replace(/[\\r\\n]+/g, " ");
+        ? child.filter(item => item !== null && item !== undefined).map(item => typeof item === "object" ? JSON.stringify(item) : String(item)).join(", ").replace(/[\r\n]+/g, " ")
+        : String(child).replace(/[\r\n]+/g, " ");
       if (Object.keys(output).length > 200) throw new Error("একটি JSON ফাইলে সর্বোচ্চ ২০০টি Specification entry রাখা যাবে।");
     }
     return output;
   }
-  if (prefix) output[prefix] = String(value);
+  if (prefix) output[prefix] = String(value).replace(/[\r\n]+/g, " ");
   return output;
 }
 
