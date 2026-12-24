@@ -12,8 +12,8 @@
   ];
   const createNavButton = (id,label,icon) => {
     let b=existing.get(id);
-    if(!b){b=make("button");b.type="button";b.dataset.page=id;b.addEventListener("click",()=>{});}
-    b.dataset.page=id;b.dataset.icon=icon;b.removeAttribute("data-i18n");b.replaceChildren();
+    if(!b){b=make("button");b.dataset.page=id;}
+    b.type="button";b.dataset.page=id;b.dataset.icon=icon;b.removeAttribute("data-i18n");b.replaceChildren();
     const span=make("span","msc-nav-text",label);b.append(span);
     if(id==="orders"){const badge=make("span","msc-nav-badge");badge.id="mscOrdersBadge";badge.textContent="0";b.append(badge);}
     return b;
@@ -39,7 +39,7 @@
   const repairs=createNavButton("repairs","Repair bookings","⚒");
   const footer=make("div","msc-nav-footer");
   footer.append(createNavButton("settings","Settings","⚙"),createNavButton("appControl","App Control & Store Settings","⚙"));
-  nav.replaceChildren(shop,shopMenu,section("MAIN"),...mainButtons.filter(b=>b!==marketingBtn),marketingWrap,repairs,channelsLabel,...channels,make("div","msc-nav-spacer"),footer);
+  nav.replaceChildren(shop,shopMenu,section("MAIN"),...mainButtons.slice(0,7),marketingWrap,mainButtons[8],repairs,channelsLabel,...channels,make("div","msc-nav-spacer"),footer);
   shop.addEventListener("click",()=>{const open=shopMenu.classList.toggle("open");shop.setAttribute("aria-expanded",String(open));});
   marketingBtn.addEventListener("click",()=>{const open=sub.classList.toggle("open");marketingBtn.setAttribute("aria-expanded",String(open));});
   const pageNames={
