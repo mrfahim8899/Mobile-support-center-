@@ -28,6 +28,13 @@ function isCloudinaryUrl(value) {
   } catch { return false; }
 }
 const isPrivateIp = host => /^(localhost|.*\.localhost|.*\.local|127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\]|\[fc|\[fd|\[fe80)/i.test(host);
+function safeExternalHttpsUrl(raw, base) {
+  try {
+    const u=new URL(raw,base);
+    if(u.protocol!=="https:"||u.username||u.password||u.port||isPrivateIp(u.hostname)||!u.hostname.includes(".")||/^\\d+(?:\\.\\d+){3}$/.test(u.hostname)||!/^([a-z0-9-]+\\.)+[a-z]{2,}$/i.test(u.hostname))return null;
+    return u;
+  } catch { return null; }
+}
 function validateProductUrl(raw) {
   let u;
   try { u = new URL(raw); } catch { throw new Error("সঠিক Product URL দিন।"); }
@@ -127,7 +134,7 @@ function parsePage(html, sourceUrl) {
     const imageValues=Array.isArray(product.image)?product.image:[product.image];
     for(const value of imageValues){
       const raw=typeof value==="string"?value:value?.url||value?.contentUrl;
-      try{const u=new URL(raw,sourceUrl);if(u.protocol==="https:"&&!out.images.includes(u.toString()))out.images.push(u.toString());}catch{}
+      const u=safeExternalHttpsUrl(raw,sourceUrl);if(u&&!out.images.includes(u.toString()))out.images.push(u.toString());
     }
     out.imageCandidate=out.images[0]||null;
   }
@@ -143,7 +150,7 @@ function parsePage(html, sourceUrl) {
   }
   if(!out.imageCandidate){
     const candidate=meta(html,"og:image")||meta(html,"twitter:image");
-    try{const u=new URL(candidate,sourceUrl);if(candidate&&u.protocol==="https:"){out.imageCandidate=u.toString();out.images.push(u.toString());}}catch{}
+    const u=safeExternalHttpsUrl(candidate,sourceUrl);if(candidate&&u){out.imageCandidate=u.toString();out.images.push(u.toString());}
   }
   if(!Object.keys(out.specs).length){
     for(const row of html.matchAll(/<(?:tr|li)[^>]*>[\s\S]*?<\/(?:tr|li)>/gi)){
