@@ -245,7 +245,7 @@ try {
   await uiPage.locator("#repairsPage").waitFor({state:"visible"});
   await uiPage.locator('#nav [data-page="settings"]').click();
   await uiPage.locator("#settingsPage").waitFor({state:"visible"});
-  await uiPage.locator('#nav [data-page="appControl"]').click();
+  await uiPage.locator('#nav .msc-nav-footer [data-page="appControl"]').click();
   await uiPage.locator("#appControlPage").waitFor({state:"visible"});
   await uiPage.locator("#mscGlobalSearch").fill("Test Charger");
   await uiPage.locator("#productsPage").waitFor({state:"visible"});
