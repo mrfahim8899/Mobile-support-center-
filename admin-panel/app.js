@@ -1203,11 +1203,17 @@ async function generateBulkProducts() {
   try {
     const response = await fetch(bulkWorkerEndpoint("ai-bulk-products"), {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,categoryPrefix:prefix,defaultPrice:priceRaw ? Number(priceRaw) : 0,defaultStock:stockRaw ? Number(stockRaw) : 0})});
     const result = await response.json().catch(()=>({}));
-    if (!response.ok || result?.ok !== true || !Array.isArray(result.products) || !result.products.length) throw new Error(result?.error || "AI কোনো প্রোডাক্ট তৈরি করতে পারেনি।");
+    if (!response.ok || result?.ok !== true || !Array.isArray(result.products) || !result.products.length) {
+      const failures = Array.isArray(result?.failedProducts) ? result.failedProducts : [];
+      const detail = failures.map(item => item.name + ": " + item.error).join(" | ");
+      throw new Error(detail || result?.error || "AI কোনো প্রোডাক্ট তৈরি করতে পারেনি।");
+    }
     bulkProductDrafts = result.products.slice(0,25).map(p=>({...p,price:priceRaw ? Number(priceRaw) : Number(p.suggestedPriceBDT),originalPrice:p.originalPriceBDT ?? "",stock:stockRaw ? Number(stockRaw) : 0,imageUrl:"",compatibility:p.compatibility||{}}));
     renderGroundingEvidence("bulkGroundingEvidence", result);
     renderBulkPreview();
-    bulkStatus("প্রিভিউ প্রস্তুত: "+bulkProductDrafts.length+"টি। প্রতিটি তথ্য যাচাই করুন; ছবি প্রয়োজন হলে প্রতিটি পণ্যের Image URL দিন।");
+    const failures = Array.isArray(result.failedProducts) ? result.failedProducts : [];
+    const failureSummary = failures.length ? " ব্যর্থ: " + failures.map(item => item.name + " (" + item.error + ")").join(" | ") : "";
+    bulkStatus("প্রিভিউ প্রস্তুত: "+bulkProductDrafts.length+"টি সফল। প্রতিটি তথ্য যাচাই করুন; ছবি প্রয়োজন হলে প্রতিটি পণ্যের Image URL দিন।"+failureSummary, failures.length > 0);
   } catch (error) { bulkStatus(error.message || "AI Bulk Import ব্যর্থ হয়েছে।", true); }
   finally { button.disabled = false; button.textContent = "✨ AI দিয়ে সবগুলো ফর্ম তৈরি করুন"; }
 }
