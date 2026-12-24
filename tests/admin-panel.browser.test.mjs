@@ -243,6 +243,10 @@ try {
   await uiPage.locator("#ordersPage").waitFor({state:"visible"});
   await uiPage.locator('#nav [data-page="repairs"]').click();
   await uiPage.locator("#repairsPage").waitFor({state:"visible"});
+  await uiPage.locator('#nav [data-page="settings"]').click();
+  await uiPage.locator("#settingsPage").waitFor({state:"visible"});
+  await uiPage.locator('#nav [data-page="appControl"]').click();
+  await uiPage.locator("#appControlPage").waitFor({state:"visible"});
   await uiPage.locator("#mscGlobalSearch").fill("Test Charger");
   await uiPage.locator("#productsPage").waitFor({state:"visible"});
   assert.equal(await uiPage.locator("#productsTable tbody tr").first().isVisible(),true);
