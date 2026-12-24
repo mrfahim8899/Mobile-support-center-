@@ -59,7 +59,7 @@ async function openDraft(id) {
     $("warnings").textContent=(selectedDraft.warnings||[]).join(" • ")||"কোনো সতর্কতা নেই।";
     $("fieldSources").textContent=JSON.stringify(selectedDraft.fieldSources||{},null,2);
     $("draftImages").replaceChildren();
-    if(selectedDraft.imageCandidate){const link=document.createElement("a");link.href=selectedDraft.imageCandidate;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Open source image candidate";$("draftImages").append(link);}
+    if(selectedDraft.imageCandidate){const link=document.createElement("a");link.href=selectedDraft.imageCandidate;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Open source image candidate";$("draftImages").append(link);} if(selectedDraft.imageUrl){const img=document.createElement("img");img.src=selectedDraft.imageUrl;img.alt="Imported product image";$("draftImages").prepend(img);}
     $("titleEn").value=safeText(selectedDraft.title_en);$("titleBn").value=safeText(selectedDraft.title_bn);
     $("brand").value=safeText(selectedDraft.brand);$("sku").value=safeText(selectedDraft.sku);
     $("category").value=selectedDraft.category||"Other";$("barcode").value=safeText(selectedDraft.barcode);
