@@ -410,7 +410,8 @@
         ["pos_sales", () => getDocs(collection(db, "posSales"))],
         ["app_config", () => getDocs(collection(db, "app_config"))],
         ["product_import_jobs", () => getDocs(collection(db, "productImportJobs"))],
-        ["product_import_drafts", () => getDocs(collection(db, "productImportDrafts"))]
+        ["product_import_drafts", () => getDocs(collection(db, "productImportDrafts"))],
+        ["product_import_private", () => getDocs(collection(db, "productImportPrivate"))]
       ];
       const collections = {}, errors = [];
       await Promise.all(specs.map(async ([name, read]) => {
