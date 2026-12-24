@@ -337,8 +337,8 @@ async function generateBulkProductDetails(env, data, origin) {
   }
 
   // Research each model independently so one incomplete product cannot discard the others.
-  const names = [...new Set(source.split(/[\\r\\n,;]+/)
-    .map(value => value.replace(/^\\s*(?:[-*•]+|\\d+[.)、])\\s*/, "").trim())
+  const names = [...new Set(source.split(/[\r\n,;]+/)
+    .map(value => value.replace(/^\s*(?:[-*•]+|\\d+[.)、])\\s*/, "").trim())
     .filter(value => value.length >= 2))].slice(0, 25);
   if (!names.length) return json({ ok: false, error: "No product names could be read from the supplied list." }, 400, origin);
 
@@ -360,7 +360,7 @@ async function generateBulkProductDetails(env, data, origin) {
       "Write a unique 3–4 sentence professional commercial English description. Description and specification keys/values must be English only.",
       "Return valid JSON only, no markdown or commentary.",
       "Product name/model supplied by admin: " + modelName
-    ].join("\\n");
+    ].join("\n");
     try {
       let grounded = await requestGroundedResearch(env, prompt, 1500, origin);
       if (grounded.error && grounded.error.status === 429) {
