@@ -1,0 +1,315 @@
+import express from "express";
+import { OAuth2Client } from "google-auth-library";
+import { Firestore } from "@google-cloud/firestore";
+import { chromium } from "playwright";
+import sharp from "sharp";
+import * as cheerio from "cheerio";
+import { createHash } from "node:crypto";
+import { lookup } from "node:dns/promises";
+import net from "node:net";
+
+const app = express();
+app.use(express.json({ limit: "64kb" }));
+const authClient = new OAuth2Client();
+const db = new Firestore({ databaseId: process.env.FIRESTORE_DATABASE_ID });
+const PORT = Number(process.env.PORT || 8080);
+const PROJECT_ID = process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT;
+const CLOUDINARY_CLOUD = process.env.CLOUDINARY_CLOUD_NAME || "dxzz341hj";
+const CLOUDINARY_PRESET = process.env.CLOUDINARY_UPLOAD_PRESET || "msc_unsigned";
+const ALLOWED_HOSTS = (process.env.PRODUCT_IMPORT_ALLOWED_HOSTS || "oraimoshop.com")
+  .split(",").map((v) => v.trim().toLowerCase()).filter(Boolean);
+const MAX_HTML_BYTES = 3 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const MAX_IMAGES = 8;
+const PLACEHOLDER_RE = /placeholder|no[-_ ]?image|default[-_ ]?image|blank\.|spacer|transparent/i;
+
+export function isPublicIp(ip) {
+  if (net.isIPv4(ip)) {
+    const p = ip.split(".").map(Number);
+    return !(p[0] === 10 || p[0] === 127 || p[0] === 0 ||
+      (p[0] === 169 && p[1] === 254) || (p[0] === 172 && p[1] >= 16 && p[1] <= 31) ||
+      (p[0] === 192 && p[1] === 168) || p[0] >= 224);
+  }
+  if (net.isIPv6(ip)) {
+    const v = ip.toLowerCase();
+    return v === "::1" ? false : !(v === "::" || v.startsWith("fc") || v.startsWith("fd") ||
+      v.startsWith("fe8") || v.startsWith("fe9") || v.startsWith("fea") || v.startsWith("feb") ||
+      v.startsWith("::ffff:127.") || v.startsWith("::ffff:10.") || v.startsWith("::ffff:192.168."));
+  }
+  return false;
+}
+
+export async function validateAllowedUrl(raw, allowedHosts = ALLOWED_HOSTS) {
+  let url;
+  try { url = new URL(raw); } catch { throw new Error("Enter a valid product URL."); }
+  if (url.protocol !== "https:" || url.username || url.password || url.port) {
+    throw new Error("Only standard HTTPS product URLs are accepted.");
+  }
+  const host = url.hostname.toLowerCase().replace(/\.$/, "");
+  if (!allowedHosts.some((domain) => host === domain || host.endsWith("." + domain))) {
+    throw new Error("এই ওয়েবসাইটটি এখন Import Allowlist-এ নেই। Admin manual entry ব্যবহার করুন।");
+  }
+  const records = await lookup(host, { all: true, verbatim: true });
+  if (!records.length || records.some((record) => !isPublicIp(record.address))) {
+    throw new Error("URL নিরাপত্তা যাচাইয়ে ব্যর্থ হয়েছে।");
+  }
+  url.hash = "";
+  return url;
+}
+
+function firstString(...values) {
+  for (const value of values) {
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (Array.isArray(value)) {
+      const nested = value.map((v) => typeof v === "string" ? v : "").find(Boolean);
+      if (nested) return nested.trim();
+    }
+  }
+  return null;
+}
+function numericPrice(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = Number(String(value).replace(/[,\s৳$€£]/g, ""));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+function findProductJsonLd(value) {
+  if (Array.isArray(value)) {
+    for (const item of value) { const found = findProductJsonLd(item); if (found) return found; }
+  } else if (value && typeof value === "object") {
+    const type = value["@type"];
+    if ((Array.isArray(type) ? type : [type]).some((t) => String(t || "").toLowerCase() === "product")) return value;
+    if (value["@graph"]) return findProductJsonLd(value["@graph"]);
+    for (const child of Object.values(value)) {
+      if (child && typeof child === "object") { const found = findProductJsonLd(child); if (found) return found; }
+    }
+  }
+  return null;
+}
+function parseHtml(html, sourceUrl) {
+  const $ = cheerio.load(html);
+  let product = null;
+  $('script[type="application/ld+json"]').each((_, element) => {
+    if (product) return;
+    try { product = findProductJsonLd(JSON.parse($(element).contents().text())); } catch {}
+  });
+  const meta = (selector) => $(selector).attr("content") || null;
+  const offers = Array.isArray(product?.offers) ? product.offers[0] : product?.offers;
+  const images = [];
+  const addImage = (value) => {
+    for (const item of (Array.isArray(value) ? value : [value])) {
+      const candidate = typeof item === "string" ? item : item?.url || item?.contentUrl;
+      if (!candidate) continue;
+      try {
+        const url = new URL(candidate, sourceUrl);
+        if (url.protocol === "https:" && !PLACEHOLDER_RE.test(url.href) && !images.includes(url.href)) images.push(url.href);
+      } catch {}
+    }
+  };
+  addImage(product?.image);
+  addImage(meta('meta[property="og:image"]'));
+  addImage(meta('meta[name="twitter:image"]'));
+  $('img').each((_, el) => addImage($(el).attr("data-src") || $(el).attr("data-lazy-src") || $(el).attr("src")));
+  const priceRaw = firstString(offers?.price, meta('meta[property="product:price:amount"]'), meta('meta[property="og:price:amount"]'));
+  const priceCurrency = firstString(offers?.priceCurrency, meta('meta[property="product:price:currency"]'), meta('meta[property="og:price:currency"]'));
+  const availability = firstString(offers?.availability, meta('meta[property="product:availability"]'));
+  const specs = {};
+  const description = firstString(product?.description, meta('meta[name="description"]'), meta('meta[property="og:description"]'));
+  const brandValue = typeof product?.brand === "string" ? product.brand : product?.brand?.name;
+  const sku = firstString(product?.sku, product?.mpn);
+  const barcode = firstString(product?.gtin13, product?.gtin12, product?.gtin14, product?.gtin8);
+  $("table tr").each((_, tr) => {
+    const cells = $(tr).find("th,td").map((__, td) => $(td).text().trim()).get();
+    if (cells.length >= 2 && cells[0] && cells[1]) specs[cells[0].slice(0,80)] = cells[1].slice(0,300);
+  });
+  $("dl").each((_, dl) => {
+    $(dl).find("dt").each((__, dt) => {
+      const key = $(dt).text().trim();
+      const value = $(dt).next("dd").text().trim();
+      if (key && value) specs[key.slice(0,80)] = value.slice(0,300);
+    });
+  });
+  const title = firstString(product?.name, meta('meta[property="og:title"]'), $("h1").first().text(), $("title").text());
+  return {
+    sourceUrl, title, brand: firstString(brandValue), sku, barcode,
+    description, sourcePrice: numericPrice(priceRaw),
+    sourceCurrency: priceCurrency ? priceCurrency.toUpperCase() : null,
+    stock: availability ? (/instock|in stock/i.test(availability) ? true : /outofstock|out of stock/i.test(availability) ? false : null) : null,
+    specs, images: images.slice(0, 30),
+    fieldSources: {
+      title: product?.name ? "jsonld:name" : meta('meta[property="og:title"]') ? "opengraph:title" : "html:title",
+      brand: brandValue ? "jsonld:brand" : null,
+      sourcePrice: offers?.price ? "jsonld:offers.price" : priceRaw ? "meta:price" : null,
+      sourceCurrency: priceCurrency ? "jsonld/meta:priceCurrency" : null,
+      images: product?.image ? "jsonld:image" : "opengraph/html:image",
+      description: product?.description ? "jsonld:description" : "meta:description"
+    }
+  };
+}
+function needsMoreData(product) {
+  return !product.title || !product.sourcePrice || !product.images.length;
+}
+function mergeProduct(a, b) {
+  const merged = { ...a };
+  for (const key of ["title","brand","sku","barcode","description","sourcePrice","sourceCurrency","stock"]) {
+    if ((merged[key] === null || merged[key] === undefined || merged[key] === "") && b[key] !== null && b[key] !== undefined && b[key] !== "") merged[key] = b[key];
+  }
+  merged.images = [...new Set([...(a.images || []), ...(b.images || [])])].slice(0,30);
+  merged.specs = { ...(a.specs || {}), ...(b.specs || {}) };
+  merged.fieldSources = { ...(a.fieldSources || {}), ...(b.fieldSources || {}) };
+  return merged;
+}
+function categoryFor(text) {
+  const s = String(text || "").toLowerCase();
+  if (/charger|adapter|powercube/.test(s)) return "Charger";
+  if (/cable|wire/.test(s)) return "Cable";
+  if (/cover|case/.test(s)) return "Cover";
+  if (/glass|screen protector/.test(s)) return "Glass";
+  if (/earbud|headphone|speaker|audio|tws/.test(s)) return "Audio";
+  if (/power ?bank/.test(s)) return "PowerBank";
+  return "Other";
+}
+function cleanText(value, max=3000) {
+  return typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,max) : null;
+}
+function draftFrom(product, jobId) {
+  const category = categoryFor([product.title, product.description].join(" "));
+  const title = cleanText(product.title,180);
+  const model = cleanText(product.sku,120);
+  const warnings = [];
+  if (!product.sourcePrice) warnings.push("সোর্স দাম পাওয়া যায়নি; Admin নিজে যাচাই করবেন।");
+  if (!product.images.length) warnings.push("পণ্যের ছবি পাওয়া যায়নি; Publish বন্ধ থাকবে।");
+  if (!product.brand) warnings.push("Brand নিশ্চিত নয়।");
+  if (!product.sku) warnings.push("Model/SKU পাওয়া যায়নি।");
+  if (!product.description) warnings.push("Description পাওয়া যায়নি।");
+  if (product.sourceCurrency && product.sourceCurrency !== "BDT") warnings.push("Source currency BDT নয়; Admin-এর যাচাই প্রয়োজন।");
+  return {
+    sourceUrl: product.sourceUrl, jobId, jobStatus: "needs_review", productStatus: "draft",
+    sku: model, brand: cleanText(product.brand,80), category,
+    title_en: title, title_bn: null,
+    sourcePrice: product.sourcePrice, sourceCurrency: product.sourceCurrency,
+    costPrice: null, mrp: null, sellingPrice: product.sourceCurrency === "BDT" ? product.sourcePrice : null,
+    stock: null, barcode: cleanText(product.barcode,80), warranty: null,
+    shortDesc_en: cleanText(product.description,1200), shortDesc_bn: null,
+    specs: product.specs || {}, variants: [],
+    compatibleModels: [], images: [], warnings,
+    fieldSources: product.fieldSources || {},
+    sourceAvailability: product.stock, imageStatus: "pending",
+    createdAt: new Date(), updatedAt: new Date()
+  };
+}
+async function downloadImage(rawUrl, pageHost) {
+  const url = await validateAllowedUrl(rawUrl);
+  if (url.hostname !== pageHost && !url.hostname.endsWith("." + pageHost)) throw new Error("Image host is outside the source domain.");
+  const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(12000), headers: { "User-Agent": "MobileSupportCenterProductImporter/1.0" } });
+  if (response.status >= 300 && response.status < 400) throw new Error("Image redirect blocked for safety.");
+  if (!response.ok) throw new Error("Image fetch failed.");
+  const type = response.headers.get("content-type") || "";
+  if (!type.startsWith("image/")) throw new Error("Source URL is not an image.");
+  const buffer = Buffer.from(await response.arrayBuffer());
+  if (!buffer.length || buffer.length > MAX_IMAGE_BYTES) throw new Error("Image size is invalid.");
+  const metadata = await sharp(buffer, { limitInputPixels: 25_000_000 }).metadata();
+  if (!metadata.width || !metadata.height || metadata.width < 180 || metadata.height < 180) throw new Error("Image is too small.");
+  const webp = await sharp(buffer).rotate().resize({ width: 1400, height: 1400, fit: "inside", withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
+  const form = new FormData();
+  form.append("file", new Blob([webp], { type: "image/webp" }), "product.webp");
+  form.append("upload_preset", CLOUDINARY_PRESET);
+  form.append("folder", "msc-product-importer");
+  const upload = await fetch("https://api.cloudinary.com/v1_1/" + CLOUDINARY_CLOUD + "/image/upload", { method: "POST", body: form, signal: AbortSignal.timeout(20000) });
+  const payload = await upload.json().catch(() => ({}));
+  if (!upload.ok || !payload.secure_url?.startsWith("https://")) throw new Error("Image storage upload failed.");
+  return payload.secure_url;
+}
+async function renderWithPlaywright(url) {
+  const browser = await chromium.launch({ headless: true, args: ["--no-sandbox","--disable-dev-shm-usage"] });
+  try {
+    const context = await browser.newContext({ javaScriptEnabled: true, serviceWorkers: "block" });
+    await context.route("**/*", async (route) => {
+      const requestUrl = route.request().url();
+      try {
+        const parsed = await validateAllowedUrl(requestUrl);
+        await route.continue({ url: parsed.href });
+      } catch { await route.abort("blockedbyclient"); }
+    });
+    const page = await context.newPage();
+    const response = await page.goto(url.href, { waitUntil: "domcontentloaded", timeout: 25000 });
+    if (response && (response.status() === 403 || response.status() === 429)) {
+      throw new Error("SOURCE_BLOCKED: ওয়েবসাইট 403/Rate Limit দিয়েছে। CAPTCHA বা Block বাইপাস করা হবে না; Manual Entry ব্যবহার করুন।");
+    }
+    await page.waitForTimeout(1800);
+    const html = await page.content();
+    return { html, status: response?.status() || 0, title: await page.title() };
+  } finally { await browser.close(); }
+}
+async function verifyTask(req) {
+  const header = req.get("authorization") || "";
+  const match = header.match(/^Bearer (.+)$/i);
+  if (!match) throw new Error("Missing Cloud Tasks identity token.");
+  const ticket = await authClient.verifyIdToken({ idToken: match[1], audience: process.env.CLOUD_RUN_URL });
+  const payload = ticket.getPayload();
+  if (!payload?.email || payload.email !== process.env.TASK_INVOKER_SERVICE_ACCOUNT) throw new Error("Task invoker identity is not authorized.");
+}
+app.get("/health", (_req,res) => res.status(200).json({ ok:true }));
+app.post("/tasks/import-product", async (req,res) => {
+  try {
+    await verifyTask(req);
+    const { jobId, sourceUrl, uid } = req.body || {};
+    if (!/^[A-Za-z0-9_-]{20,40}$/.test(String(jobId || "")) || typeof uid !== "string" || !uid) return res.status(400).json({ error:"Invalid task payload." });
+    const source = await validateAllowedUrl(sourceUrl);
+    const jobRef = db.collection("productImportJobs").doc(jobId);
+    const jobSnap = await jobRef.get();
+    if (!jobSnap.exists || jobSnap.data().createdBy !== uid) return res.status(404).json({ error:"Import job not found." });
+    await jobRef.set({ jobStatus:"fetching", updatedAt: new Date() }, { merge:true });
+    let html = "";
+    let response;
+    try {
+      response = await fetch(source, { redirect:"manual", signal:AbortSignal.timeout(18000), headers:{ "User-Agent":"Mozilla/5.0 (compatible; MobileSupportCenterImporter/1.0)" } });
+      if (response.status === 403 || response.status === 429 || response.status === 503) {
+        throw new Error("SOURCE_BLOCKED: ওয়েবসাইট 403/Rate Limit দিয়েছে। CAPTCHA বা Block বাইপাস করা হবে না; Manual Entry ব্যবহার করুন।");
+      }
+      if (response.status >= 300 && response.status < 400) throw new Error("Redirect blocked. Check the product URL manually.");
+      if (!response.ok) throw new Error("Source page returned HTTP " + response.status + ".");
+      const length = Number(response.headers.get("content-length") || 0);
+      if (length > MAX_HTML_BYTES) throw new Error("Source page is too large.");
+      html = await response.text();
+      if (Buffer.byteLength(html) > MAX_HTML_BYTES) throw new Error("Source page is too large.");
+    } catch (error) {
+      if (String(error.message).includes("SOURCE_BLOCKED")) throw error;
+      html = "";
+    }
+    let product = html ? parseHtml(html, source.href) : null;
+    if (!product || needsMoreData(product)) {
+      const rendered = await renderWithPlaywright(source);
+      if (rendered.status === 403 || rendered.status === 429) throw new Error("SOURCE_BLOCKED: ওয়েবসাইট 403/Rate Limit দিয়েছে। CAPTCHA বা Block বাইপাস করা হবে না; Manual Entry ব্যবহার করুন।");
+      const renderedProduct = parseHtml(rendered.html, source.href);
+      product = product ? mergeProduct(product, renderedProduct) : renderedProduct;
+    }
+    if (!product?.title) throw new Error("Product title পাওয়া যায়নি। Admin manual entry ব্যবহার করুন।");
+    const draft = draftFrom(product, jobId);
+    const uploaded = [];
+    const imageErrors = [];
+    for (const imageUrl of product.images.slice(0, MAX_IMAGES)) {
+      try {
+        const stored = await downloadImage(imageUrl, source.hostname);
+        if (!uploaded.includes(stored)) uploaded.push(stored);
+      } catch (error) { imageErrors.push(String(error.message || error)); }
+    }
+    draft.images = uploaded;
+    draft.imageStatus = uploaded.length ? "stored" : "missing";
+    if (imageErrors.length) draft.warnings.push("কিছু ছবি সংরক্ষণ করা যায়নি।");
+    if (!uploaded.length) draft.warnings.push("Cloudinary-তে কোনো ছবি সংরক্ষণ হয়নি; Publish বন্ধ থাকবে।");
+    const draftRef = db.collection("productImportDrafts").doc(jobId);
+    await draftRef.create(draft);
+    await jobRef.set({ jobStatus:"needs_review", draftId:jobId, updatedAt:new Date(), warnings:draft.warnings }, { merge:true });
+    return res.status(200).json({ ok:true, jobId, draftId:jobId });
+  } catch (error) {
+    const message = String(error?.message || error).slice(0,500);
+    const jobId = req.body?.jobId;
+    if (jobId && /^[A-Za-z0-9_-]{20,40}$/.test(jobId)) {
+      await db.collection("productImportJobs").doc(jobId).set({
+        jobStatus:"failed", error:message, manualEntryRequired:/403|CAPTCHA|Block|blocked/i.test(message), updatedAt:new Date()
+      }, { merge:true }).catch(() => {});
+    }
+    return res.status(200).json({ ok:false, error:message });
+  }
+});
+app.listen(PORT, () => console.log("MSC Product Importer listening on", PORT));
