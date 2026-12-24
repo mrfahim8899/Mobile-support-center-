@@ -110,6 +110,10 @@ jobs:
           print("Customer storefront markup and existing Firebase bindings: PASS")
           PY
           node --check /tmp/storefront.mjs
+      - name: Validate additive storefront enhancements
+        run: |
+          test -f admin-panel/store-enhancements.css
+          node --check admin-panel/store-enhancements.js
       - name: Validate Admin Product Form bindings
         run: node --test admin-panel/product-form.test.mjs
       - name: Check trusted Admin setup script syntax
