@@ -132,8 +132,10 @@ async function startProductRevenueSync() {
   if(!target||!adminReady||revenueLoading)return;
   const version = ++revenueLoadVersion;
   revenueLoading = true;
-  revenueObserver=new MutationObserver(updateProductRevenue);
-  revenueObserver.observe(target,{childList:true,subtree:true,characterData:true});
+  if (!revenueObserver) {
+    revenueObserver = new MutationObserver(updateProductRevenue);
+    revenueObserver.observe(target,{childList:true,subtree:true,characterData:true});
+  }
   try {
     const [ordersSnapshot, posSnapshot] = await Promise.all([
       getDocs(collection(db,"orders")),
