@@ -86,6 +86,19 @@ try {
     total: 300,
   }));
 
+  await assertSucceeds(setDoc(doc(alice, "users/alice/orders/mirrored-order"), {
+    userId: "alice",
+    paymentMethod: "Cash on Delivery",
+    paymentStatus: "Unpaid - Cash on Delivery",
+    transactionId: "",
+    total: 125,
+    status: "Pending",
+  }));
+  const adminOrders = await assertSucceeds(getDocs(collectionGroup(admin, "orders")));
+  if (adminOrders.size !== 5) {
+    throw new Error("Admin collection-group orders query returned an unexpected document count: " + adminOrders.size);
+  }
+
   await assertSucceeds(setDoc(doc(admin, "posSales/pos-sale-1"), {
     saleId: "pos-sale-1",
     source: "admin_pos",

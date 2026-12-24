@@ -45,6 +45,7 @@ jobs:
         run: |
           node --input-type=module --check < admin-panel/app.js
           node --input-type=module --check < admin-panel/admin-data-v3.js
+          node --input-type=module --check < admin-panel/admin-design-v4.js
           node --input-type=module --check < admin-panel/app-control.js
           node --check admin-panel/admin-ui-v2.js
           node --check admin-panel/product-management-v2.js

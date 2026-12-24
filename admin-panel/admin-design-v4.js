@@ -1,6 +1,16 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
+  const renameCampaignLink = () => {
+    const campaignLink = document.querySelector('#mscMarketingSubmenu button[data-page="marketing"]');
+    if (!campaignLink) return false;
+    campaignLink.textContent = "Campaigns";
+    return true;
+  };
+  if (!renameCampaignLink() && $("nav")) {
+    const navObserver = new MutationObserver(() => { if (renameCampaignLink()) navObserver.disconnect(); });
+    navObserver.observe($("nav"), { childList: true, subtree: true });
+  }
   const pageSize = 10;
   const tableIds = ["productsTable", "ordersTable", "repairsTable", "customersTable", "feedbackTable"];
   const pageState = new Map();
@@ -22,8 +32,9 @@
 
   function renderPager(table) {
     const body = table.tBodies[0];
+    const wrap = table.closest(".table-wrap");
     const pager = makePager(table);
-    if (!body || !pager) return;
+    if (!body || !wrap || !pager) return;
     const state = pageState.get(table.id) || { page: 1 };
     pageState.set(table.id, state);
     const rows = [...body.rows].filter((row) => !emptyRow(row));
@@ -36,7 +47,7 @@
       if (index < start || index >= start + pageSize) row.classList.add("msc-v4-page-hidden");
     });
     pager.replaceChildren();
-    if (filtered.length <= pageSize) {
+    if (filtered.length <= pageSize || wrap.classList.contains("hidden")) {
       pager.hidden = true;
       return;
     }
@@ -75,17 +86,64 @@
     const rows = [...body.rows].filter((row) => !emptyRow(row));
     const hidden = [...body.rows].filter(emptyRow);
     const value = (row) => cleanText(row.cells[index]?.innerText || row.cells[index]?.textContent);
+    const dateValue = (raw) => {
+      const iso = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+      if (iso) return Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+      const dmy = raw.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+      if (dmy) return Date.UTC(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]));
+      return null;
+    };
     rows.sort((a, b) => {
       const av = value(a), bv = value(b);
+      const ad = dateValue(av), bd = dateValue(bv);
       const an = Number(av.replace(/[^\d.-]/g, "")), bn = Number(bv.replace(/[^\d.-]/g, ""));
       const numeric = av !== "" && bv !== "" && Number.isFinite(an) && Number.isFinite(bn) && /[\d]/.test(av) && /[\d]/.test(bv);
-      const result = numeric ? an - bn : av.localeCompare(bv, undefined, { numeric: true, sensitivity: "base" });
+      const result = ad !== null && bd !== null ? ad - bd : numeric ? an - bn : av.localeCompare(bv, undefined, { numeric: true, sensitivity: "base" });
       return result * (direction === "asc" ? 1 : -1);
     });
     rows.forEach((row) => body.append(row));
     hidden.forEach((row) => body.append(row));
     pageState.set(table.id, { page: 1 });
     renderPager(table);
+  }
+
+  function renderProductGridPager() {
+    const grid = $("mscProductGrid");
+    if (!grid) return;
+    let pager = grid.nextElementSibling;
+    if (!pager?.matches('[data-msc-v4-grid-pager]')) {
+      pager = document.createElement("div");
+      pager.className = "msc-pagination";
+      pager.dataset.mscV4GridPager = "true";
+      grid.after(pager);
+    }
+    const cards = [...grid.querySelectorAll(".msc-product-card")];
+    cards.forEach((card) => card.classList.remove("msc-v4-page-hidden"));
+    const state = pageState.get("productsGrid") || { page: 1 };
+    pageState.set("productsGrid", state);
+    const totalPages = Math.max(1, Math.ceil(cards.length / pageSize));
+    state.page = Math.min(state.page, totalPages);
+    const start = (state.page - 1) * pageSize;
+    cards.forEach((card, index) => {
+      if (index < start || index >= start + pageSize) card.classList.add("msc-v4-page-hidden");
+    });
+    pager.replaceChildren();
+    if (grid.classList.contains("hidden") || cards.length <= pageSize) {
+      pager.hidden = true;
+      return;
+    }
+    pager.hidden = false;
+    const info = document.createElement("span");
+    info.textContent = (start + 1) + "–" + Math.min(start + pageSize, cards.length) + " / " + cards.length;
+    const previous = document.createElement("button");
+    previous.type = "button"; previous.textContent = "Previous"; previous.disabled = state.page <= 1;
+    previous.addEventListener("click", () => { state.page--; renderProductGridPager(); });
+    const current = document.createElement("button");
+    current.type = "button"; current.className = "msc-page-current"; current.textContent = state.page + " / " + totalPages; current.disabled = true;
+    const next = document.createElement("button");
+    next.type = "button"; next.textContent = "Next"; next.disabled = state.page >= totalPages;
+    next.addEventListener("click", () => { state.page++; renderProductGridPager(); });
+    pager.append(info, previous, current, next);
   }
 
   tableIds.forEach((id) => {
@@ -114,6 +172,95 @@
     renderPager(table);
   });
 
+  let dynamicTableNumber = 0;
+  const dynamicTableObservers = [];
+  function registerDynamicTables() {
+    const content = document.querySelector("#appView .content") || document.body;
+    if (!content) return;
+    content.querySelectorAll(".page .table-wrap table").forEach((table) => {
+      if (tableIds.includes(table.id) || table.dataset.mscV4Enhanced === "true") return;
+      table.dataset.mscV4Enhanced = "true";
+      if (!table.id) table.id = "mscV4DataTable" + (++dynamicTableNumber);
+      pageState.set(table.id, { page: 1 });
+      makePager(table);
+      table.addEventListener("click", (event) => {
+        const header = event.target.closest("th");
+        if (!header || !table.contains(header) || header.querySelector('input[type="checkbox"]')) return;
+        sortTable(table, header);
+      });
+      const body = table.tBodies[0];
+      if (body) {
+        const observer = new MutationObserver(() => renderPager(table));
+        observer.observe(body, { childList: true, subtree: true });
+        dynamicTableObservers.push(observer);
+      }
+      renderPager(table);
+    });
+  }
+  const appContent = document.querySelector("#appView .content") || document.body;
+  if (appContent) {
+    const dynamicTableObserver = new MutationObserver(registerDynamicTables);
+    dynamicTableObserver.observe(appContent, { childList: true, subtree: true });
+    dynamicTableObservers.push(dynamicTableObserver);
+    registerDynamicTables();
+  }
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+    const search = $("mscGlobalSearch") || $("mscProductSearch");
+    if (!search) return;
+    event.preventDefault();
+    search.focus();
+  });
+
+  document.addEventListener("input", (event) => {
+    if (!event.target.matches("#mscGlobalSearch")) return;
+    tableIds.forEach((id) => {
+      const table = $(id);
+      if (!table) return;
+      pageState.set(id, { page: 1 });
+      renderPager(table);
+    });
+    if ($("productsPage") && !$("productsPage").classList.contains("hidden")) {
+      const localSearch = $("mscProductSearch");
+      if (localSearch && localSearch.value !== event.target.value) {
+        localSearch.value = event.target.value;
+        localSearch.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    }
+  });
+
+  const productGrid = $("mscProductGrid");
+  if (productGrid) {
+    const observer = new MutationObserver(renderProductGridPager);
+    observer.observe(productGrid, { childList: true, subtree: true });
+    observers.push(observer);
+    document.addEventListener("input", (event) => {
+      if (event.target.matches("#mscProductSearch")) {
+        pageState.set("productsGrid", { page: 1 });
+        pageState.set("productsTable", { page: 1 });
+        setTimeout(() => { const table = $("productsTable"); if (table) renderPager(table); renderProductGridPager(); }, 0);
+      }
+    });
+    document.addEventListener("change", (event) => {
+      if (event.target.matches("#mscProductCategoryFilter")) {
+        pageState.set("productsGrid", { page: 1 });
+        pageState.set("productsTable", { page: 1 });
+        setTimeout(() => { const table = $("productsTable"); if (table) renderPager(table); renderProductGridPager(); }, 0);
+      }
+    });
+    document.addEventListener("click", (event) => {
+      if (event.target.closest("#mscProductTabs [data-tab], [data-product-view]")) {
+        pageState.set("productsGrid", { page: 1 });
+        pageState.set("productsTable", { page: 1 });
+        setTimeout(() => { const table = $("productsTable"); if (table) renderPager(table); renderProductGridPager(); }, 0);
+      }
+    });
+    renderProductGridPager();
+  }
+
   function addDashboardInsights() {
     const dashboard = $("dashboardPage");
     if (!dashboard || $("mscDashboardInsights")) return;
@@ -129,7 +276,8 @@
     const recent = $("recentOrders")?.closest(".card");
     if (recent) recent.after(insights); else dashboard.append(insights);
     const threshold = $("mscLowStockThreshold");
-    const saved = Number(localStorage.getItem("msc-low-stock-threshold"));
+    const savedValue = localStorage.getItem("msc-low-stock-threshold");
+    const saved = savedValue === null ? 5 : Number(savedValue);
     threshold.value = Number.isInteger(saved) && saved >= 0 && saved <= 1000 ? saved : 5;
     threshold.addEventListener("change", () => {
       const next = Number(threshold.value);
@@ -166,8 +314,20 @@
       const app = getApps().length ? getApp() : initializeApp(config.firebaseConfig);
       const auth = getAuth(app);
       const db = getFirestore(app, config.firestoreDatabaseId);
+      let liveUnsubs = [];
+      let thresholdListenerAdded = false;
       onAuthStateChanged(auth, async (user) => {
-        if (!user) return;
+        liveUnsubs.forEach((unsubscribe) => { try { unsubscribe(); } catch {} });
+        liveUnsubs = [];
+        $("mscSalesChart")?.replaceChildren();
+        if ($("mscLowStockList")) $("mscLowStockList").textContent = "Firestore থেকে ডেটা লোড হচ্ছে…";
+        if ($("mscSalesChartStatus")) $("mscSalesChartStatus").textContent = "Firestore থেকে ডেটা লোড হচ্ছে…";
+        if (!user) {
+          $("mscSalesChart")?.replaceChildren();
+          if ($("mscLowStockList")) $("mscLowStockList").textContent = "অ্যাডমিন লগইন প্রয়োজন।";
+          if ($("mscSalesChartStatus")) $("mscSalesChartStatus").textContent = "অ্যাডমিন লগইন প্রয়োজন।";
+          return;
+        }
         try {
           const token = await user.getIdTokenResult(true);
           if (token.claims?.admin !== true) throw new Error("Admin claim required.");
@@ -212,8 +372,12 @@
             const host = $("mscLowStockList");
             if (!host) return;
             const limit = Number($("mscLowStockThreshold")?.value ?? 5);
-            const low = products.map((item) => ({ ...item, stockValue: Number(item.stockQuantity ?? item.stock ?? 0) }))
-              .filter((item) => item.productStatus !== "archived" && item.productStatus !== "draft" && item.stockValue <= limit)
+            const low = products.map((item) => ({
+              ...item,
+              stockValue: Number(item.stockQuantity ?? item.stock ?? 0),
+              normalizedStatus: String(item.productStatus || item.status || "published").toLowerCase()
+            }))
+              .filter((item) => item.normalizedStatus !== "archived" && item.normalizedStatus !== "draft" && item.stockValue <= limit)
               .sort((a, b) => a.stockValue - b.stockValue);
             host.replaceChildren();
             if (!low.length) {
@@ -231,11 +395,18 @@
               const more = document.createElement("small"); more.className = "muted"; more.textContent = "আরও " + (low.length - 30) + "টি পণ্য কম স্টকে আছে। Products পেজে সব দেখুন।"; host.append(more);
             }
           };
-          onSnapshot(collection(db, "orders"), (snapshot) => { orderRows = snapshot.docs.map((doc) => doc.data()); drawChart(); }, (error) => { if (chartStatus) chartStatus.textContent = "Orders পড়া যায়নি: " + error.message; });
-          onSnapshot(collection(db, "posSales"), (snapshot) => { posRows = snapshot.docs.map((doc) => doc.data()); drawChart(); }, (error) => { if (chartStatus) chartStatus.textContent = "POS Sales পড়া যায়নি: " + error.message; });
-          onSnapshot(collection(db, "products"), (snapshot) => { products = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })); drawLowStock(); }, (error) => { const host = $("mscLowStockList"); if (host) host.textContent = "Products পড়া যায়নি: " + error.message; });
-          window.addEventListener("msc:v4-stock-threshold", drawLowStock);
+          liveUnsubs.push(onSnapshot(collection(db, "orders"), (snapshot) => { orderRows = snapshot.docs.map((doc) => doc.data()); drawChart(); }, (error) => { if (chartStatus) chartStatus.textContent = "Orders পড়া যায়নি: " + error.message; }));
+          liveUnsubs.push(onSnapshot(collection(db, "posSales"), (snapshot) => { posRows = snapshot.docs.map((doc) => doc.data()); drawChart(); }, (error) => { if (chartStatus) chartStatus.textContent = "POS Sales পড়া যায়নি: " + error.message; }));
+          liveUnsubs.push(onSnapshot(collection(db, "products"), (snapshot) => { products = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })); drawLowStock(); }, (error) => { const host = $("mscLowStockList"); if (host) host.textContent = "Products পড়া যায়নি: " + error.message; }));
+          if (!thresholdListenerAdded) {
+            window.addEventListener("msc:v4-stock-threshold", drawLowStock);
+            thresholdListenerAdded = true;
+          }
         } catch (error) {
+          liveUnsubs.forEach((unsubscribe) => { try { unsubscribe(); } catch {} });
+          liveUnsubs = [];
+          $("mscSalesChart")?.replaceChildren();
+          if ($("mscLowStockList")) $("mscLowStockList").textContent = "Admin access ছাড়া স্টক ডেটা দেখানো যাবে না।";
           const status = $("mscSalesChartStatus");
           if (status) status.textContent = "ড্যাশবোর্ড ডেটা লোড হয়নি: " + error.message;
         }
@@ -295,7 +466,8 @@
         ["pos_sales", () => getDocs(collection(db, "posSales"))],
         ["app_config", () => getDocs(collection(db, "app_config"))],
         ["product_import_jobs", () => getDocs(collection(db, "productImportJobs"))],
-        ["product_import_drafts", () => getDocs(collection(db, "productImportDrafts"))]
+        ["product_import_drafts", () => getDocs(collection(db, "productImportDrafts"))],
+        ["product_import_private", () => getDocs(collection(db, "productImportPrivate"))]
       ];
       const collections = {}, errors = [];
       await Promise.all(specs.map(async ([name, read]) => {

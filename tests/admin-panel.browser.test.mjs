@@ -182,7 +182,125 @@ try {
   assert.ok(deleted.length>=1);
   await productsPage.locator("#mscBulkClose").click().catch(()=>{});
   await productsPage.close();
-  console.log("Admin Panel browser smoke tests: PASS (7 data pages, POS stock transaction, non-admin gate, product tabs/search/filter/grid/list/selection/bulk edit/export/delete)");
+
+  const designPage = await browser.newPage();
+  const designErrors = [];
+  designPage.on("pageerror", error => designErrors.push(error.message));
+  await designPage.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js",route=>route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Type":"text/javascript"},body:appModule}));
+  await designPage.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js",route=>route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Type":"text/javascript"},body:authModule}));
+  const designFirestoreModule = firestoreModule.replace("stockQuantity:5,stock:5,inStock:true","stockQuantity:2,stock:2,inStock:true");
+  await designPage.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js",route=>route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Type":"text/javascript"},body:designFirestoreModule}));
+  await designPage.goto("http://127.0.0.1:4173/tests/fixtures/admin-design-v4-browser.html?admin=1");
+  try {
+    await designPage.waitForFunction(()=>document.querySelectorAll("#mscSalesChart .msc-sales-day").length===7,{timeout:10000});
+  } catch (error) {
+    console.log("Admin design dashboard debug:", JSON.stringify(await designPage.evaluate(()=>({
+      insight:!!document.getElementById("mscDashboardInsights"),
+      chart:!!document.getElementById("mscSalesChart"),
+      status:document.getElementById("mscSalesChartStatus")?.textContent||"",
+      lowStock:document.getElementById("mscLowStockList")?.textContent||"",
+      resources:[...performance.getEntriesByType("resource")].filter(x=>/admin-design-v4|firebase|firebase-config/.test(x.name)).map(x=>x.name)
+    }))));
+    console.log("Admin design page errors:", JSON.stringify(designErrors));
+    throw error;
+  }
+  await designPage.locator("#mscLowStockList").getByText("Test Charger").waitFor({state:"visible"});
+  assert.equal(await designPage.locator("#mscLowStockThreshold").inputValue(),"5");
+  const contrastAudit = await designPage.evaluate(() => {
+    const luminance = (color) => {
+      const values = color.match(/[\d.]+/g)?.slice(0,3).map(Number) || [];
+      if (values.length !== 3) return 0;
+      const linear = values.map((v) => { const x=v/255; return x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4; });
+      return 0.2126*linear[0]+0.7152*linear[1]+0.0722*linear[2];
+    };
+    const ratio = (fg,bg) => { const a=luminance(fg),b=luminance(bg); return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05); };
+    const audit = (dark) => {
+      document.body.classList.toggle("light",!dark);
+      const badge=document.createElement("span"); badge.className="msc-status-published"; badge.textContent="Published"; document.body.append(badge);
+      const low=document.createElement("span"); low.className="msc-low-stock-count"; low.textContent="2 left"; document.body.append(low);
+      const card=document.createElement("section");card.className="msc-insight-card";
+      const muted=document.createElement("p");muted.textContent="Readable helper text";card.append(muted);
+      const button=document.createElement("button");button.textContent="Save";
+      const input=document.createElement("input");input.placeholder="Search";
+      document.body.append(card,button,input);
+      const result={
+        body:ratio(getComputedStyle(document.body).color,getComputedStyle(document.body).backgroundColor),
+        badge:ratio(getComputedStyle(badge).color,getComputedStyle(badge).backgroundColor),
+        lowStock:ratio(getComputedStyle(low).color,getComputedStyle(low).backgroundColor),
+        mutedText:ratio(getComputedStyle(muted).color,getComputedStyle(card).backgroundColor),
+        buttonText:ratio(getComputedStyle(button).color,getComputedStyle(button).backgroundColor),
+        inputText:ratio(getComputedStyle(input).color,getComputedStyle(input).backgroundColor)
+      };
+      badge.remove();low.remove();card.remove();button.remove();input.remove();return result;
+    };
+    return {light:audit(false),dark:audit(true)};
+  });
+  for (const theme of Object.values(contrastAudit)) for (const [surface,ratio] of Object.entries(theme)) {
+    assert.ok(ratio>=4.5, `Text contrast below WCAG AA: ${surface}=${ratio.toFixed(2)}`);
+  }
+  const orderPager=designPage.locator('[data-msc-v4-pager="ordersTable"]');
+  await orderPager.getByRole("button",{name:"Next"}).click();
+  await orderPager.getByText("11–12 / 12").waitFor();
+  const gridPager = designPage.locator('[data-msc-v4-grid-pager]');
+  await gridPager.getByRole("button",{name:"Next"}).click();
+  await gridPager.getByText("11–12 / 12").waitFor();
+  assert.equal(await designPage.locator("#mscProductGrid .msc-product-card:visible").count(),2);
+  const secondaryPager = designPage.locator('[data-msc-v4-pager^="mscV4DataTable"]');
+  await secondaryPager.getByRole("button",{name:"Next"}).click();
+  await secondaryPager.getByText("11–12 / 12").waitFor();
+  const secondaryTable = designPage.locator("#dynamicPage table");
+  await secondaryTable.locator("thead th").first().click();
+  assert.equal(await secondaryTable.locator("tbody tr").first().locator("td").first().innerText(),"Finance 01");
+  await designPage.locator("#ordersTable thead th").first().click();
+  assert.equal(await designPage.locator("#ordersTable tbody tr").first().locator("td").first().innerText(),"Order 01");
+  await designPage.locator("#mscV4BackupBtn").waitFor({state:"visible"});
+  const backupDownloadPromise=designPage.waitForEvent("download");
+  await designPage.locator("#mscV4BackupBtn").click();
+  const backupDownload=await backupDownloadPromise;
+  assert.ok(backupDownload.suggestedFilename().startsWith("mobile-service-center-backup-") && backupDownload.suggestedFilename().endsWith(".json"));
+  const backupJson=JSON.parse(fs.readFileSync(await backupDownload.path(),"utf8"));
+  assert.equal(backupJson.projectId,"gen-lang-client-0403862543");
+  assert.equal(backupJson.collections.products.length,1);
+  assert.equal(backupJson.collections.orders_all_paths.length,1);
+  assert.equal(backupJson.collections.repair_bookings.length,1);
+  assert.equal(await designPage.locator("#mscV4BackupStatus").innerText().then(t=>t.includes("ব্যাকআপ ফাইল তৈরি হয়েছে")),true);
+  assert.deepEqual(designErrors,[]);
+  await designPage.close();
+
+  const uiPage = await browser.newPage();
+  const uiErrors = [];
+  uiPage.on("pageerror", error => uiErrors.push(error.message));
+  await uiPage.goto("http://127.0.0.1:4173/tests/fixtures/admin-ui-v2-browser.html");
+  await uiPage.locator('#nav [data-page="orders"]').click();
+  await uiPage.locator("#ordersPage").waitFor({state:"visible"});
+  await uiPage.locator('#nav [data-page="repairs"]').click();
+  await uiPage.locator("#repairsPage").waitFor({state:"visible"});
+  await uiPage.locator('#nav [data-page="settings"]').click();
+  await uiPage.locator("#settingsPage").waitFor({state:"visible"});
+  await uiPage.locator('#nav .msc-nav-footer [data-page="appControl"]').click();
+  await uiPage.locator("#appControlPage").waitFor({state:"visible"});
+  await uiPage.locator("#mscGlobalSearch").fill("Test Charger");
+  await uiPage.locator("#productsPage").waitFor({state:"visible"});
+  assert.equal(await uiPage.locator("#productsTable tbody tr").first().isVisible(),true);
+  await uiPage.locator('button[aria-label="Notifications"]').click();
+  assert.equal(await uiPage.locator("#mscNotificationPanel").evaluate(el=>el.classList.contains("open")),true);
+  await uiPage.locator(".msc-profile-btn").click();
+  assert.equal(await uiPage.locator("#mscProfilePanel").evaluate(el=>el.classList.contains("open")),true);
+  await uiPage.locator(".msc-mobile-menu-toggle").click();
+  assert.equal(await uiPage.locator("body").evaluate(el=>el.classList.contains("msc-sidebar-collapsed")),true);
+  await uiPage.locator(".msc-stat-menu-btn").first().click();
+  assert.equal(await uiPage.locator(".msc-stat-menu.open").count(),1);
+  assert.equal(await uiPage.locator("#mscOrdersBadge").innerText(),"2");
+  const productExportPromise=uiPage.waitForEvent("download");
+  await uiPage.locator("#mscExportProductsBtn").click();
+  const productExport=await productExportPromise;
+  assert.match(productExport.suggestedFilename(),/mobile-service-center-products\.csv/);
+  await uiPage.locator("#nav .msc-marketing-wrap > button[data-page=\"marketing\"]").click();
+  assert.equal(await uiPage.locator("#mscMarketingSubmenu").evaluate(el=>el.classList.contains("open")),true);
+  assert.deepEqual(uiErrors,[]);
+  await uiPage.close();
+
+  console.log("Admin Panel browser smoke tests: PASS (real-data pages, dashboard chart/low stock, table sorting/pagination, backup, navigation/toolbar, POS, product bulk actions and admin gate)");
 
 } finally {
   await browser.close();

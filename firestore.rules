@@ -132,6 +132,11 @@ service cloud.firestore {
       }
     }
 
+    // Admin backup reads all root and customer-mirrored order documents by collection group.
+    match /{path=**}/orders/{orderId} {
+      allow read: if admin();
+    }
+
     // Collection-group queries used by the Admin Panel.
     match /{path=**}/repairOrders/{repairId} {
       allow read: if admin();
