@@ -182,6 +182,35 @@ try {
   assert.ok(deleted.length>=1);
   await productsPage.locator("#mscBulkClose").click().catch(()=>{});
   await productsPage.close();
+
+  const designPage = await browser.newPage();
+  const designErrors = [];
+  designPage.on("pageerror", error => designErrors.push(error.message));
+  await designPage.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js",route=>route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Type":"text/javascript"},body:appModule}));
+  await designPage.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js",route=>route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Type":"text/javascript"},body:authModule}));
+  await designPage.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js",route=>route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Type":"text/javascript"},body:firestoreModule}));
+  await designPage.goto("http://127.0.0.1:4173/tests/fixtures/admin-design-v4-browser.html?admin=1");
+  await designPage.waitForFunction(()=>document.querySelectorAll("#mscSalesChart .msc-sales-day").length===7);
+  await designPage.locator("#mscLowStockList").getByText("Test Charger").waitFor({state:"visible"});
+  const orderPager=designPage.locator('[data-msc-v4-pager="ordersTable"]');
+  await orderPager.getByRole("button",{name:"Next"}).click();
+  await orderPager.getByText("11–12 / 12").waitFor();
+  await designPage.locator("#ordersTable thead th").first().click();
+  assert.equal(await designPage.locator("#ordersTable tbody tr").first().locator("td").first().innerText(),"Order 01");
+  await designPage.locator("#mscV4BackupBtn").waitFor({state:"visible"});
+  const backupDownloadPromise=designPage.waitForEvent("download");
+  await designPage.locator("#mscV4BackupBtn").click();
+  const backupDownload=await backupDownloadPromise;
+  assert.match(backupDownload.suggestedFilename(),/mobile-service-center-backup-.*\\.json/);
+  const backupJson=JSON.parse(fs.readFileSync(await backupDownload.path(),"utf8"));
+  assert.equal(backupJson.projectId,"gen-lang-client-0403862543");
+  assert.equal(backupJson.collections.products.length,1);
+  assert.equal(backupJson.collections.orders_all_paths.length,1);
+  assert.equal(backupJson.collections.repair_bookings.length,1);
+  assert.equal(await designPage.locator("#mscV4BackupStatus").innerText().then(t=>t.includes("ব্যাকআপ ফাইল তৈরি হয়েছে")),true);
+  assert.deepEqual(designErrors,[]);
+  await designPage.close();
+
   console.log("Admin Panel browser smoke tests: PASS (7 data pages, POS stock transaction, non-admin gate, product tabs/search/filter/grid/list/selection/bulk edit/export/delete)");
 
 } finally {
