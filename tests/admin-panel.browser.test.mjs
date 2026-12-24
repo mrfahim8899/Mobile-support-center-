@@ -212,6 +212,12 @@ try {
   await gridPager.getByRole("button",{name:"Next"}).click();
   await gridPager.getByText("11–12 / 12").waitFor();
   assert.equal(await designPage.locator("#mscProductGrid .msc-product-card:visible").count(),2);
+  const secondaryPager = designPage.locator('[data-msc-v4-pager^="mscV4DataTable"]');
+  await secondaryPager.getByRole("button",{name:"Next"}).click();
+  await secondaryPager.getByText("11–12 / 12").waitFor();
+  const secondaryTable = designPage.locator("#dynamicPage table");
+  await secondaryTable.locator("thead th").first().click();
+  assert.equal(await secondaryTable.locator("tbody tr").first().locator("td").first().innerText(),"Finance 01");
   await designPage.locator("#ordersTable thead th").first().click();
   assert.equal(await designPage.locator("#ordersTable tbody tr").first().locator("td").first().innerText(),"Order 01");
   await designPage.locator("#mscV4BackupBtn").waitFor({state:"visible"});
