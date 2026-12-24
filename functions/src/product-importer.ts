@@ -163,16 +163,21 @@ export const publishProductImportDraft = onCall(
         if (!barcodeDuplicate.empty || !legacyBarcodeDuplicate.empty) throw new HttpsError("already-exists", "এই Barcode আগে থেকেই আছে; কোনো Overwrite করা হয়নি।");
       }
       const sellingPrice = draft.sellingPrice;
+      const compatibilityField = draft.category === "Cover" ? "compatibleCoverModels" : draft.category === "Glass" ? "compatibleGlassModels" : "compatiblePartModels";
+      const compatibility = Array.isArray(draft.compatibleModels) ? draft.compatibleModels : [];
+      const typeCode = draft.category === "Charger" ? "chg" : draft.category === "Cable" ? "cab" : draft.category === "Cover" ? "cas" : draft.category === "PowerBank" ? "pb" : draft.category === "Audio" ? (/speaker|microphone|\\bmic\\b/i.test(draft.title_en) ? "spk" : "bud") : "std";
       tx.create(productRef, {
-        id: Number(productId), name: draft.title_en, brand: draft.brand,
+        id: Number(productId), name: draft.title_en, title_bn: draft.title_bn || null, brand: draft.brand,
         modelSku: draft.sku || null, warranty: draft.warranty || null,
         specifications: draft.specs || {}, description: draft.shortDesc_en || "",
-        price: sellingPrice, originalPrice: validMoney(draft.mrp) ? draft.mrp : null,
-        category: draft.category, type: ({ Charger: "chg", Cable: "cab", Cover: "cas", Glass: "std", Audio: "bud", PowerBank: "pb", Other: "std" } as Record<string,string>)[draft.category],
+        price: sellingPrice, currency: "BDT", originalPrice: validMoney(draft.mrp) ? draft.mrp : null,
+        category: draft.category, type: typeCode,
         productSubcategory: draft.category, imageUrl: images[0], images: images.slice(0,4),
         stockQuantity: Number.isInteger(draft.stock) && draft.stock >= 0 ? draft.stock : null,
         stock: Number.isInteger(draft.stock) && draft.stock >= 0 ? draft.stock : null,
-        compatiblePartModels: draft.compatibleModels || [], productStatus: "published",
+        inStock: Number.isInteger(draft.stock) && draft.stock >= 0 ? draft.stock > 0 : null,
+        [compatibilityField]: compatibility, description: draft.shortDesc_en || "", shortDesc_bn: draft.shortDesc_bn || null,
+        productStatus: "published",
         createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
         createdBy: uid
       });
