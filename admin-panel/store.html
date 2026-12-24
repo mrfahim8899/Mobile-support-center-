@@ -238,7 +238,7 @@ $("checkoutForm").addEventListener("submit", async (e) => {
       if(!latest||latest.inStock===false||item.quantity>available)throw new Error((item.product.name||"একটি পণ্য")+"-এর স্টক পর্যাপ্ত নেই।");
     }
     const subtotal=items.reduce((sum,item)=>sum+Number(item.product.price||0)*item.quantity,0);
-    const charge=/(^|[^a-z])(pekua|barabakia|barabakya|magnama|rajakhali|ujantia|taitong|shilkhali)([^a-z]|$)|পেকুয়া|বারবাকিয়া|মগনামা|রাজাখালী|উজানটিয়া|টইটং|শিলখালী/i.test(city)?0:130;
+    const charge=$("checkoutDeliveryZone")?.value==="pekua"?0:130;
     if(subtotal<Number(settings.checkout.minimumOrder||0))throw new Error("ন্যূনতম অর্ডার পরিমাণ পূরণ হয়নি।");
     const orderRef=doc(collection(db,"orders")),orderId=orderRef.id;
     const paymentStatus=method==="Cash on Delivery"?"Unpaid - Cash on Delivery":"Pending verification";
