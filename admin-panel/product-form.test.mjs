@@ -145,6 +145,6 @@ test("Product Specifications JSON popup validates and previews a JSON file befor
   assert.match(app, /file\.size > 1024 \* 1024/);
   assert.match(app, /flattenSpecificationJson/);
   assert.match(app, /pendingSpecificationJson/);
-  assert.match(app, /Specifications-এ যোগ করুন/);
+  assert.ok(html.includes("Specifications-এ যোগ করুন"));
   assert.match(app, /join\("\\n"\)/);
 });
