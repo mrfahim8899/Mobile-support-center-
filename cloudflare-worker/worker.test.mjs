@@ -133,7 +133,7 @@ test("bulk product AI uses Exa live sources and Groq Free AI", async () => {
   };
   const originalFetch = globalThis.fetch;
   let requestBody;
-  globalThis.fetch = mockResearchResponse({ products: [item] }, body => { requestBody = body; });
+  globalThis.fetch = mockResearchResponse(item, body => { requestBody = body; });
   try {
     const request = new Request("https://worker.example/ai-bulk-products", {
       method: "POST",
@@ -227,7 +227,7 @@ test("bulk product AI rejects a product without a verified positive Bangladesh p
     assert.equal(response.status, 502);
     const payload = await response.json();
     assert.equal(payload.ok, false);
-    assert.match(payload.error, /Bangladesh market price/);
+    assert.match(payload.failedProducts?.[0]?.error || "", /Bangladesh market price/);
     assert.equal("products" in payload, false);
   } finally {
     globalThis.fetch = originalFetch;
@@ -251,5 +251,47 @@ test("single-product AI rejects results without Exa live search sources", async 
     assert.match(payload.error, /Exa live search returned no usable source URLs/);
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test("bulk product research keeps valid products when another model fails validation", async () => {
+  const valid = {
+    name: "Samsung AB463651BU Battery", brand: "Samsung", model: "AB463651BU",
+    warranty: "Seller warranty (confirm with supplier)", category: "Battery",
+    type: "Lithium-ion replacement battery", colors: [],
+    description: "A replacement battery designed for compatible Samsung devices. Its documented capacity and voltage support informed replacement selection. Confirm the exact connector and device compatibility before installation.",
+    specifications: { "Capacity (mAh)": "1200 mAh", "Voltage": "3.7 V", "Battery Type": "Li-Ion", "Connector Type": "3-pin", "Compatible Models": "Samsung SGH-D900, Samsung E900" },
+    suggestedPriceBDT: 350, priceBasis: "Current Bangladesh retailer listing around BDT 350"
+  };
+  const invalid = { ...valid, name: "Samsung Galaxy A05", model: "Galaxy A05", category: "Smartphone", type: "Android smartphone", specifications: {} };
+  const original = globalThis.fetch;
+  let groqCalls = 0;
+  globalThis.fetch = async (url, options = {}) => {
+    if (String(url).includes("api.exa.ai/search")) {
+      return new Response(JSON.stringify({ results: [{ title: "Product source", url: "https://example.com/source", text: "Verified product details and Bangladesh listing." }] }), { status: 200 });
+    }
+    groqCalls++;
+    const body = JSON.parse(options.body || "{}");
+    const isBattery = body.messages?.[1]?.content?.includes("Samsung AB463651BU");
+    const product = isBattery ? valid : invalid;
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(product) } }] }), { status: 200 });
+  };
+  try {
+    const request = new Request("https://worker.example/ai-bulk-products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.41" },
+      body: JSON.stringify({ text: "Samsung AB463651BU\nSamsung Galaxy A05", defaultPrice: 0, defaultStock: 10 })
+    });
+    const response = await worker.fetch(request, { EXA_API_KEY: "exa-test-key", GROQ_API_KEY: "groq-test-key" });
+    const payload = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(payload.ok, true);
+    assert.equal(payload.products.length, 1);
+    assert.equal(payload.products[0].model, "AB463651BU");
+    assert.equal(payload.failedProducts.length, 1);
+    assert.match(payload.failedProducts[0].error, /Specification: Display/);
+    assert.equal(groqCalls, 2);
+  } finally {
+    globalThis.fetch = original;
   }
 });

@@ -120,3 +120,10 @@ test("App Control supports Rocket merchant checkout and protects empty category 
   assert.ok(appControl.includes("if (!action) return;"));
   assert.ok(appControl.includes("এই Category আগে থেকেই আছে।"));
 });
+
+test("Bulk Import keeps successful product previews when individual research items fail", () => {
+  assert.match(worker, /failedProducts/);
+  assert.match(worker, /Product research or validation failed/);
+  assert.match(app, /const failures = Array\.isArray\(result\.failedProducts\)/);
+  assert.match(app, /প্রিভিউ প্রস্তুত:/);
+});
