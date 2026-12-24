@@ -130,10 +130,11 @@ export const publishProductImportDraft = onCall(
       throw new HttpsError("failed-precondition", "শুধু Review সম্পন্ন Draft Publish করা যাবে।");
     }
     if (!validMoney(draft.costPrice)) throw new HttpsError("failed-precondition", "Cost Price না থাকলে Publish করা যাবে না।");
-    if (!draft.title_en || !draft.brand || !ALLOWED_CATEGORIES.includes(draft.category)) {
+    if (typeof draft.title_en !== "string" || !draft.title_en.trim() || typeof draft.brand !== "string" || !draft.brand.trim() || !ALLOWED_CATEGORIES.includes(draft.category)) {
       throw new HttpsError("failed-precondition", "Product Name, Brand ও Category যাচাই করুন।");
     }
     if (!validMoney(draft.sellingPrice)) throw new HttpsError("failed-precondition", "Selling Price দিতে হবে।");
+    if (validMoney(draft.mrp) && draft.mrp <= draft.sellingPrice) throw new HttpsError("failed-precondition", "MRP অবশ্যই Selling Price-এর চেয়ে বেশি হতে হবে।");
     const images = Array.isArray(draft.images) ? draft.images.filter((v: unknown) =>
       typeof v === "string" && /^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/[^/]+\/o\/product-images%2Fimporter%2F/.test(v) && !placeholder.test(v)
     ) : [];
