@@ -195,45 +195,43 @@ test("single-product AI refuses zero prices and placeholder specifications", asy
   }
 });
 
-test("bulk product AI rejects a product without a verified positive Bangladesh price", async () => {
-  const invalidProduct = {
-    name: "Samsung AB463651BU Battery",
-    brand: "Samsung",
-    model: "AB463651BU",
-    warranty: "Seller warranty (confirm with supplier)",
-    category: "Battery",
-    type: "Replacement battery",
-    colors: [],
-    description: "A replacement battery for compatible Samsung devices. Check the connector and fit before installation. Verify the exact device variant with the supplier.",
+test("bulk product AI accepts partial verified details and leaves missing price and invalid MRP blank", async () => {
+  const partialProduct = {
+    name: "Hoco C12 20W Fast Charger",
+    brand: "Hoco",
+    model: "C12",
+    category: "Charger",
+    type: "USB wall charger",
     specifications: {
-      "Capacity (mAh)": "1200 mAh",
-      "Voltage": "3.7 V",
-      "Battery Type": "Li-Ion",
-      "Connector Type": "3-pin",
-      "Compatible Models": "Samsung SGH-D900"
+      "Output Power": "20W",
+      "Connector Type": "USB-A",
+      "Fast Charging Protocol": "Not reliably available"
     },
     suggestedPriceBDT: 0,
-    priceBasis: ""
+    priceBasis: "",
+    originalPriceBDT: 0
   };
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = mockResearchResponse({ products: [invalidProduct] });
+  globalThis.fetch = mockResearchResponse(partialProduct);
   try {
     const request = new Request("https://worker.example/ai-bulk-products", {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.34" },
-      body: JSON.stringify({ text: "Samsung AB463651BU", defaultPrice: 0, defaultStock: 0 })
+      body: JSON.stringify({ text: "Hoco C12 20W Fast Charger", defaultPrice: 0, defaultStock: 0 })
     });
     const response = await worker.fetch(request, { EXA_API_KEY: "exa-test-key", GROQ_API_KEY: "groq-test-key" });
-    assert.equal(response.status, 502);
+    assert.equal(response.status, 200);
     const payload = await response.json();
-    assert.equal(payload.ok, false);
-    assert.match(payload.failedProducts?.[0]?.error || "", /Bangladesh market price/);
-    assert.equal("products" in payload, false);
+    assert.equal(payload.ok, true);
+    assert.equal(payload.products.length, 1);
+    assert.equal(payload.products[0].name, "Hoco C12 20W Fast Charger");
+    assert.equal(payload.products[0].suggestedPriceBDT, null);
+    assert.equal("originalPriceBDT" in payload.products[0], false);
+    assert.deepEqual(payload.products[0].specifications, { "Output Power": "20W", "Connector Type": "USB-A" });
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
-
 
 test("single-product AI rejects results without Exa live search sources", async () => {
   const originalFetch = globalThis.fetch;
