@@ -165,7 +165,7 @@ export const publishProductImportDraft = onCall(
       const sellingPrice = draft.sellingPrice;
       const compatibilityField = draft.category === "Cover" ? "compatibleCoverModels" : draft.category === "Glass" ? "compatibleGlassModels" : "compatiblePartModels";
       const compatibility = Array.isArray(draft.compatibleModels) ? draft.compatibleModels : [];
-      const typeCode = draft.category === "Charger" ? "chg" : draft.category === "Cable" ? "cab" : draft.category === "Cover" ? "cas" : draft.category === "PowerBank" ? "pb" : draft.category === "Audio" ? (/speaker|microphone|\\bmic\\b/i.test(draft.title_en) ? "spk" : "bud") : "std";
+      const typeCode = draft.category === "Charger" ? "chg" : draft.category === "Cable" ? "cab" : draft.category === "Cover" ? "cas" : draft.category === "PowerBank" ? "pb" : draft.category === "Audio" ? (/speaker|microphone|\bmic\b/i.test(draft.title_en) ? "spk" : "bud") : "std";
       tx.create(productRef, {
         id: Number(productId), name: draft.title_en, title_bn: draft.title_bn || null, brand: draft.brand,
         modelSku: draft.sku || null, warranty: draft.warranty || null,
@@ -176,7 +176,7 @@ export const publishProductImportDraft = onCall(
         stockQuantity: Number.isInteger(draft.stock) && draft.stock >= 0 ? draft.stock : null,
         stock: Number.isInteger(draft.stock) && draft.stock >= 0 ? draft.stock : null,
         inStock: Number.isInteger(draft.stock) && draft.stock >= 0 ? draft.stock > 0 : null,
-        [compatibilityField]: compatibility, description: draft.shortDesc_en || "", shortDesc_bn: draft.shortDesc_bn || null,
+        [compatibilityField]: compatibility, shortDesc_bn: draft.shortDesc_bn || null,
         productStatus: "published",
         createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
         createdBy: uid
