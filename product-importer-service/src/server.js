@@ -1,7 +1,7 @@
 import express from "express";
 import { createHash } from "node:crypto";
 import { OAuth2Client } from "google-auth-library";
-import { initializeApp, getApps } from "firebase-admin/app";
+import { initializeApp, getApps, getApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { chromium } from "playwright";
@@ -14,7 +14,7 @@ const app = express();
 app.use(express.json({ limit: "64kb" }));
 const authClient = new OAuth2Client();
 if (process.env.NODE_ENV !== "test" && !getApps().length) initializeApp({ storageBucket: process.env.FIREBASE_STORAGE_BUCKET });
-const db = () => getFirestore(undefined, process.env.FIRESTORE_DATABASE_ID);
+const db = () => getFirestore(getApp(), process.env.FIRESTORE_DATABASE_ID);
 const PORT = Number(process.env.PORT || 8080);
 const STORAGE_BUCKET = process.env.FIREBASE_STORAGE_BUCKET;
 const ALLOWED_HOSTS = (process.env.PRODUCT_IMPORT_ALLOWED_HOSTS || "oraimoshop.com")
@@ -58,6 +58,23 @@ export async function validateAllowedUrl(raw, allowedHosts = ALLOWED_HOSTS) {
   return url;
 }
 
+async function readLimited(response, maxBytes) {
+  const reader = response.body?.getReader();
+  if (!reader) return Buffer.alloc(0);
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) { await reader.cancel(); throw new Error("Source response exceeds the allowed size."); }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks, total);
+}
+function isCaptchaHtml(html) {
+  return /captcha|g-recaptcha|hcaptcha|cf-challenge|challenge-platform|turnstile|verify you are human|access denied/i.test(String(html || ""));
+}
 function firstString(...values) {
   for (const value of values) {
     if (typeof value === "string" && value.trim()) return value.trim();
@@ -142,7 +159,10 @@ export function parseHtml(html, sourceUrl) {
       sourcePrice: offers?.price ? "jsonld:offers.price" : priceRaw ? "meta:price" : null,
       sourceCurrency: priceCurrency ? "jsonld/meta:priceCurrency" : null,
       images: product?.image ? "jsonld:image" : "opengraph/html:image",
-      description: product?.description ? "jsonld:description" : "meta:description"
+      description: product?.description ? "jsonld:description" : "meta:description",
+      sku: product?.sku ? "jsonld:sku" : null,
+      barcode: barcode ? "jsonld:gtin" : null,
+      specs: Object.keys(specs).length ? "html:specification-table" : null
     }
   };
 }
@@ -206,7 +226,7 @@ async function downloadImage(rawUrl, allowedRoot, jobId) {
   if (!response.ok) throw new Error("Image fetch failed.");
   const type = response.headers.get("content-type") || "";
   if (!type.startsWith("image/")) throw new Error("Source URL is not an image.");
-  const buffer = Buffer.from(await response.arrayBuffer());
+  const buffer = await readLimited(response, MAX_IMAGE_BYTES);
   if (!buffer.length || buffer.length > MAX_IMAGE_BYTES) throw new Error("Image size is invalid.");
   const metadata = await sharp(buffer, { limitInputPixels: 25_000_000 }).metadata();
   if (!metadata.width || !metadata.height || metadata.width < 180 || metadata.height < 180) throw new Error("Image is too small.");
@@ -281,8 +301,8 @@ app.post("/tasks/import-product", async (req,res) => {
       if (!response.ok) throw new Error("Source page returned HTTP " + response.status + ".");
       const length = Number(response.headers.get("content-length") || 0);
       if (length > MAX_HTML_BYTES) throw new Error("Source page is too large.");
-      html = await response.text();
-      if (Buffer.byteLength(html) > MAX_HTML_BYTES) throw new Error("Source page is too large.");
+      html = (await readLimited(response, MAX_HTML_BYTES)).toString("utf8");
+      if (isCaptchaHtml(html)) throw new Error("SOURCE_BLOCKED: CAPTCHA/anti-bot challenge পাওয়া গেছে। Bypass করা হবে না; Manual Entry ব্যবহার করুন।");
     } catch (error) {
       if (String(error.message).includes("SOURCE_BLOCKED")) throw error;
       html = "";
@@ -291,6 +311,7 @@ app.post("/tasks/import-product", async (req,res) => {
     if (!product || needsMoreData(product)) {
       const rendered = await renderWithPlaywright(source);
       if (rendered.status === 403 || rendered.status === 429) throw new Error("SOURCE_BLOCKED: ওয়েবসাইট 403/Rate Limit দিয়েছে। CAPTCHA বা Block বাইপাস করা হবে না; Manual Entry ব্যবহার করুন।");
+      if (isCaptchaHtml(rendered.html)) throw new Error("SOURCE_BLOCKED: CAPTCHA/anti-bot challenge পাওয়া গেছে। Bypass করা হবে না; Manual Entry ব্যবহার করুন।");
       const renderedProduct = parseHtml(rendered.html, source.href);
       product = product ? mergeProduct(product, renderedProduct) : renderedProduct;
     }
