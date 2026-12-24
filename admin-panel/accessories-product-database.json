@@ -1,0 +1,869 @@
+{
+  "version": 1,
+  "title": "Mobile Service Center Accessories Product Database",
+  "description": "Curated product-type templates, not verified brand SKUs, stock, prices or product images. Confirm supplier-specific details before publishing.",
+  "categories": [
+    {
+      "id": "chargers",
+      "name": "চার্জার ও অ্যাডাপ্টার",
+      "category": "Charger",
+      "typeCode": "chg"
+    },
+    {
+      "id": "cables",
+      "name": "USB ও চার্জিং কেবল",
+      "category": "Cable",
+      "typeCode": "cab"
+    },
+    {
+      "id": "power-banks",
+      "name": "পাওয়ার ব্যাংক",
+      "category": "PowerBank",
+      "typeCode": "pb"
+    },
+    {
+      "id": "car-wireless",
+      "name": "কার ও ওয়্যারলেস চার্জার",
+      "category": "Charger",
+      "typeCode": "chg"
+    },
+    {
+      "id": "audio",
+      "name": "অডিও: TWS, নেকব্যান্ড ও হেডফোন",
+      "category": "Audio",
+      "typeCode": "bud"
+    },
+    {
+      "id": "cases",
+      "name": "কভার ও কেস",
+      "category": "Cover",
+      "typeCode": "cas"
+    },
+    {
+      "id": "screen-protection",
+      "name": "স্ক্রিন ও ক্যামেরা প্রটেক্টর",
+      "category": "Glass",
+      "typeCode": "cas"
+    },
+    {
+      "id": "holders",
+      "name": "হোল্ডার ও স্ট্যান্ড",
+      "category": "Stand",
+      "typeCode": "std"
+    },
+    {
+      "id": "storage",
+      "name": "স্টোরেজ ও OTG",
+      "category": "Storage",
+      "typeCode": "std"
+    },
+    {
+      "id": "sim-tools",
+      "name": "SIM ও ছোট টুলস",
+      "category": "Accessories",
+      "typeCode": "std"
+    },
+    {
+      "id": "cleaning",
+      "name": "ক্লিনিং ও রক্ষণাবেক্ষণ",
+      "category": "Accessories",
+      "typeCode": "std"
+    },
+    {
+      "id": "repair-parts",
+      "name": "ব্যাটারি ও রিপেয়ার পার্টস",
+      "category": "Other",
+      "typeCode": "std"
+    }
+  ],
+  "items": [
+    {
+      "id": "wall-5w",
+      "name": "USB-A Wall Charger 5W",
+      "category": "Charger",
+      "subCategory": "5W USB-A Adapter",
+      "typeCode": "chg",
+      "specifications": {
+        "Output": "5W",
+        "OutputPort": "USB-A",
+        "Input": "100–240V AC"
+      }
+    },
+    {
+      "id": "wall-10w",
+      "name": "USB-A Wall Charger 10W",
+      "category": "Charger",
+      "subCategory": "10W Adapter",
+      "typeCode": "chg",
+      "specifications": {
+        "Output": "10W",
+        "OutputPort": "USB-A",
+        "Input": "100–240V AC"
+      }
+    },
+    {
+      "id": "wall-18w",
+      "name": "Fast Charger 18W QC",
+      "category": "Charger",
+      "subCategory": "18W Quick Charger",
+      "typeCode": "chg",
+      "specifications": {
+        "Output": "Up to 18W",
+        "OutputPort": "USB-A",
+        "Protocol": "QC 3.0 (verify device support)"
+      }
+    },
+    {
+      "id": "pd-20w",
+      "name": "USB-C PD Charger 20W",
+      "category": "Charger",
+      "subCategory": "20W PD Adapter",
+      "typeCode": "chg",
+      "specifications": {
+        "Output": "Up to 20W",
+        "OutputPort": "USB-C",
+        "Protocol": "USB Power Delivery"
+      }
+    },
+    {
+      "id": "pps-25w",
+      "name": "USB-C PD/PPS Charger 25W",
+      "category": "Charger",
+      "subCategory": "25W PD/PPS Adapter",
+      "typeCode": "chg",
+      "specifications": {
+        "Output": "Up to 25W",
+        "OutputPort": "USB-C",
+        "Protocol": "USB PD 3.0 / PPS (verify)"
+      }
+    },
+    {
+      "id": "gan-65w",
+      "name": "GaN Fast Charger 65W",
+      "category": "Charger",
+      "subCategory": "65W GaN Adapter",
+      "typeCode": "chg",
+      "specifications": {
+        "Output": "Up to 65W (shared output may vary)",
+        "OutputPort": "USB-C / USB-A (confirm ports)",
+        "Technology": "GaN",
+        "Protocol": "USB PD / PPS (confirm exact profiles)"
+      }
+    },
+    {
+      "id": "multiport-100w",
+      "name": "Multi-port GaN Charger 100W",
+      "category": "Charger",
+      "subCategory": "100W Multi-port GaN",
+      "typeCode": "chg",
+      "specifications": {
+        "Output": "Up to 100W total (port allocation varies)",
+        "OutputPort": "Multi-port USB-C / USB-A",
+        "Technology": "GaN",
+        "Protocol": "USB PD (confirm profiles)"
+      }
+    },
+    {
+      "id": "usb-a-c",
+      "name": "USB-A to USB-C Cable",
+      "category": "Cable",
+      "subCategory": "USB-A to Type-C",
+      "typeCode": "cab",
+      "specifications": {
+        "Connector": "USB-A to USB-C",
+        "Power": "Confirm rated wattage",
+        "DataTransfer": "Confirm USB version",
+        "Length": "Confirm length"
+      }
+    },
+    {
+      "id": "c-c-60",
+      "name": "USB-C to USB-C Cable 60W",
+      "category": "Cable",
+      "subCategory": "C-to-C 60W",
+      "typeCode": "cab",
+      "specifications": {
+        "Connector": "USB-C to USB-C",
+        "Power": "Up to 60W (verify)",
+        "DataTransfer": "Confirm USB version",
+        "Length": "Confirm length"
+      }
+    },
+    {
+      "id": "c-c-100",
+      "name": "USB-C to USB-C Cable 100W",
+      "category": "Cable",
+      "subCategory": "C-to-C 100W",
+      "typeCode": "cab",
+      "specifications": {
+        "Connector": "USB-C to USB-C",
+        "Power": "Up to 100W (verify e-marker)",
+        "DataTransfer": "Confirm USB version",
+        "Length": "Confirm length"
+      }
+    },
+    {
+      "id": "c-c-240",
+      "name": "USB-C to USB-C Cable 240W",
+      "category": "Cable",
+      "subCategory": "C-to-C 240W",
+      "typeCode": "cab",
+      "specifications": {
+        "Connector": "USB-C to USB-C",
+        "Power": "Up to 240W (5A e-marked cable required)",
+        "DataTransfer": "Confirm USB version",
+        "Length": "Confirm length"
+      }
+    },
+    {
+      "id": "lightning",
+      "name": "USB-A to Lightning Cable",
+      "category": "Cable",
+      "subCategory": "Lightning Cable",
+      "typeCode": "cab",
+      "specifications": {
+        "Connector": "USB-A to Lightning",
+        "Power": "Device/accessory dependent",
+        "MFi": "Confirm Apple MFi certification",
+        "Length": "Confirm length"
+      }
+    },
+    {
+      "id": "c-lightning",
+      "name": "USB-C to Lightning Cable",
+      "category": "Cable",
+      "subCategory": "USB-C to Lightning",
+      "typeCode": "cab",
+      "specifications": {
+        "Connector": "USB-C to Lightning",
+        "Power": "Device/accessory dependent",
+        "MFi": "Confirm Apple MFi certification"
+      }
+    },
+    {
+      "id": "micro-usb",
+      "name": "Micro-USB Cable",
+      "category": "Cable",
+      "subCategory": "Micro-USB",
+      "typeCode": "cab",
+      "specifications": {
+        "Connector": "USB-A to Micro-USB",
+        "Power": "Confirm rated current",
+        "DataTransfer": "Confirm USB version"
+      }
+    },
+    {
+      "id": "braided-cable",
+      "name": "Braided Fast Charging Cable",
+      "category": "Cable",
+      "subCategory": "Braided Cable",
+      "typeCode": "cab",
+      "specifications": {
+        "Connector": "Confirm connector type",
+        "Power": "Confirm rated wattage",
+        "Material": "Braided outer jacket",
+        "Length": "Confirm length"
+      }
+    },
+    {
+      "id": "pb-10k",
+      "name": "Power Bank 10,000mAh",
+      "category": "PowerBank",
+      "subCategory": "10,000mAh Power Bank",
+      "typeCode": "pb",
+      "specifications": {
+        "Capacity": "10,000mAh (verify rated capacity)",
+        "Input": "Confirm input rating",
+        "Output": "Confirm output rating",
+        "Ports": "Confirm port count"
+      }
+    },
+    {
+      "id": "pb-20k",
+      "name": "Power Bank 20,000mAh",
+      "category": "PowerBank",
+      "subCategory": "20,000mAh Power Bank",
+      "typeCode": "pb",
+      "specifications": {
+        "Capacity": "20,000mAh (verify rated capacity)",
+        "Input": "Confirm input rating",
+        "Output": "Confirm output rating",
+        "Ports": "Confirm port count"
+      }
+    },
+    {
+      "id": "pb-30k",
+      "name": "Power Bank 30,000mAh",
+      "category": "PowerBank",
+      "subCategory": "30,000mAh Power Bank",
+      "typeCode": "pb",
+      "specifications": {
+        "Capacity": "30,000mAh (verify rated capacity)",
+        "Input": "Confirm input rating",
+        "Output": "Confirm output rating",
+        "Ports": "Confirm port count"
+      }
+    },
+    {
+      "id": "magsafe-pb",
+      "name": "Magnetic Wireless Power Bank",
+      "category": "PowerBank",
+      "subCategory": "Magnetic Power Bank",
+      "typeCode": "pb",
+      "specifications": {
+        "Capacity": "Confirm mAh and rated capacity",
+        "WirelessOutput": "Confirm wireless wattage",
+        "WiredOutput": "Confirm USB-C output",
+        "Compatibility": "Verify magnetic alignment and device compatibility"
+      }
+    },
+    {
+      "id": "car-usb",
+      "name": "USB Car Charger",
+      "category": "Charger",
+      "subCategory": "Car Charger",
+      "typeCode": "chg",
+      "specifications": {
+        "Input": "12V/24V vehicle socket (verify)",
+        "Output": "Confirm USB-A/USB-C output",
+        "Protocol": "PD/QC only if verified"
+      }
+    },
+    {
+      "id": "wireless-pad",
+      "name": "Wireless Charging Pad",
+      "category": "Charger",
+      "subCategory": "Wireless Pad",
+      "typeCode": "chg",
+      "specifications": {
+        "Standard": "Qi / Qi2 only if certified",
+        "WirelessOutput": "Confirm supported wattage",
+        "Compatibility": "Verify device and case compatibility"
+      }
+    },
+    {
+      "id": "wireless-stand",
+      "name": "Wireless Charging Stand",
+      "category": "Charger",
+      "subCategory": "Wireless Stand",
+      "typeCode": "chg",
+      "specifications": {
+        "Standard": "Qi / Qi2 only if certified",
+        "WirelessOutput": "Confirm supported wattage",
+        "Orientation": "Portrait / Landscape (if supported)"
+      }
+    },
+    {
+      "id": "tws",
+      "name": "Wireless Earbuds (TWS)",
+      "category": "Audio",
+      "subCategory": "TWS Earbuds",
+      "typeCode": "bud",
+      "specifications": {
+        "Bluetooth": "Confirm version",
+        "Battery": "Verify earbud and case capacity",
+        "PlaybackTime": "Confirm claimed duration",
+        "ChargingPort": "USB-C / Micro-USB (verify)",
+        "Microphone": "Confirm features"
+      }
+    },
+    {
+      "id": "neckband",
+      "name": "Bluetooth Neckband",
+      "category": "Audio",
+      "subCategory": "Neckband",
+      "typeCode": "bud",
+      "specifications": {
+        "Bluetooth": "Confirm version",
+        "Battery": "Confirm mAh",
+        "PlaybackTime": "Confirm claimed duration",
+        "ChargingPort": "Confirm port"
+      }
+    },
+    {
+      "id": "over-ear",
+      "name": "Over-ear Bluetooth Headphones",
+      "category": "Audio",
+      "subCategory": "Over-ear Headphones",
+      "typeCode": "bud",
+      "specifications": {
+        "Bluetooth": "Confirm version",
+        "Driver": "Confirm driver size/type",
+        "Battery": "Confirm mAh",
+        "PlaybackTime": "Confirm claimed duration"
+      }
+    },
+    {
+      "id": "gaming-headset",
+      "name": "Gaming Headset",
+      "category": "Audio",
+      "subCategory": "Gaming Headset",
+      "typeCode": "bud",
+      "specifications": {
+        "Connection": "3.5mm / USB / 2.4GHz / Bluetooth (verify)",
+        "Driver": "Confirm driver size",
+        "Microphone": "Detachable / built-in (verify)",
+        "PlatformCompatibility": "Confirm platforms"
+      }
+    },
+    {
+      "id": "wired-35",
+      "name": "Wired Earphones 3.5mm",
+      "category": "Audio",
+      "subCategory": "3.5mm Earphones",
+      "typeCode": "bud",
+      "specifications": {
+        "Connector": "3.5mm audio jack",
+        "Driver": "Confirm driver size",
+        "Microphone": "Inline mic if included"
+      }
+    },
+    {
+      "id": "wired-c",
+      "name": "Wired Type-C Earphones",
+      "category": "Audio",
+      "subCategory": "USB-C Earphones",
+      "typeCode": "bud",
+      "specifications": {
+        "Connector": "USB-C",
+        "DAC": "Active / passive DAC (verify)",
+        "Compatibility": "USB-C audio support required"
+      }
+    },
+    {
+      "id": "wired-lightning",
+      "name": "Wired Lightning Earphones",
+      "category": "Audio",
+      "subCategory": "Lightning Earphones",
+      "typeCode": "bud",
+      "specifications": {
+        "Connector": "Lightning",
+        "Compatibility": "Verify compatible Apple devices"
+      }
+    },
+    {
+      "id": "audio-dongle",
+      "name": "USB-C to 3.5mm Audio Adapter",
+      "category": "Audio",
+      "subCategory": "Type-C Audio Dongle",
+      "typeCode": "bud",
+      "specifications": {
+        "Input": "USB-C",
+        "Output": "3.5mm audio",
+        "DAC": "Built-in DAC (verify)",
+        "MicrophoneSupport": "Verify mic support"
+      }
+    },
+    {
+      "id": "silicone",
+      "name": "Silicone Back Cover",
+      "category": "Cover",
+      "subCategory": "Silicone Case",
+      "typeCode": "cas",
+      "specifications": {
+        "Material": "Silicone (verify)",
+        "Finish": "Matte / glossy (verify)",
+        "Compatibility": "Exact phone model required",
+        "Protection": "Basic scratch and impact protection"
+      }
+    },
+    {
+      "id": "tpu",
+      "name": "TPU Transparent Case",
+      "category": "Cover",
+      "subCategory": "TPU Case",
+      "typeCode": "cas",
+      "specifications": {
+        "Material": "TPU",
+        "Finish": "Transparent / tinted (verify)",
+        "Compatibility": "Exact phone model required"
+      }
+    },
+    {
+      "id": "magsafe-case",
+      "name": "Magnetic / MagSafe-Compatible Case",
+      "category": "Cover",
+      "subCategory": "Magnetic Case",
+      "typeCode": "cas",
+      "specifications": {
+        "Material": "Confirm material",
+        "Magnet": "Integrated magnetic ring (verify)",
+        "Compatibility": "Exact phone model and charger compatibility required"
+      }
+    },
+    {
+      "id": "armor",
+      "name": "Shockproof Armor Case",
+      "category": "Cover",
+      "subCategory": "Armor Case",
+      "typeCode": "cas",
+      "specifications": {
+        "Material": "Multi-layer material (verify)",
+        "Protection": "Raised edges / reinforced corners (verify)",
+        "Compatibility": "Exact phone model required"
+      }
+    },
+    {
+      "id": "flip",
+      "name": "Flip Cover",
+      "category": "Cover",
+      "subCategory": "Flip Cover",
+      "typeCode": "cas",
+      "specifications": {
+        "Material": "Confirm material",
+        "Design": "Book-style flip",
+        "Compatibility": "Exact phone model required"
+      }
+    },
+    {
+      "id": "tempered",
+      "name": "Tempered Glass",
+      "category": "Glass",
+      "subCategory": "Tempered Glass",
+      "typeCode": "cas",
+      "specifications": {
+        "Material": "Tempered glass",
+        "Hardness": "9H claim only if verified",
+        "Coverage": "Full / flat / edge-to-edge (verify)",
+        "Compatibility": "Exact phone model required"
+      }
+    },
+    {
+      "id": "privacy",
+      "name": "Privacy Tempered Glass",
+      "category": "Glass",
+      "subCategory": "Privacy Glass",
+      "typeCode": "cas",
+      "specifications": {
+        "Material": "Privacy filter glass",
+        "PrivacyAngle": "Confirm viewing angle",
+        "Coverage": "Confirm coverage",
+        "Compatibility": "Exact phone model required"
+      }
+    },
+    {
+      "id": "matte",
+      "name": "Matte Screen Protector",
+      "category": "Glass",
+      "subCategory": "Matte Film",
+      "typeCode": "cas",
+      "specifications": {
+        "Material": "Matte anti-glare film/glass (verify)",
+        "Finish": "Anti-glare matte",
+        "Compatibility": "Exact phone model required"
+      }
+    },
+    {
+      "id": "hydrogel",
+      "name": "Hydrogel Screen Film",
+      "category": "Glass",
+      "subCategory": "Hydrogel Film",
+      "typeCode": "cas",
+      "specifications": {
+        "Material": "Hydrogel film",
+        "Finish": "Clear / matte (verify)",
+        "Coverage": "Flat / curved display (verify)",
+        "Compatibility": "Exact phone model required"
+      }
+    },
+    {
+      "id": "camera-protector",
+      "name": "Camera Lens Protector",
+      "category": "Glass",
+      "subCategory": "Camera Protector",
+      "typeCode": "cas",
+      "specifications": {
+        "Material": "Glass / metal ring (verify)",
+        "Coverage": "Individual lens / full camera island",
+        "Compatibility": "Exact phone model required"
+      }
+    },
+    {
+      "id": "waterproof-pouch",
+      "name": "Waterproof Phone Pouch",
+      "category": "Glass",
+      "subCategory": "Waterproof Pouch",
+      "typeCode": "cas",
+      "specifications": {
+        "Closure": "Press-lock / zip-lock (verify)",
+        "WaterResistance": "IP rating only if certified",
+        "Compatibility": "Check phone dimensions"
+      }
+    },
+    {
+      "id": "pop-socket",
+      "name": "Pop Socket / Grip",
+      "category": "Stand",
+      "subCategory": "Pop Socket",
+      "typeCode": "std",
+      "specifications": {
+        "Mount": "Adhesive / magnetic (verify)",
+        "Material": "Confirm material",
+        "Compatibility": "Check case surface"
+      }
+    },
+    {
+      "id": "ring-holder",
+      "name": "Finger Ring Holder",
+      "category": "Stand",
+      "subCategory": "Ring Holder",
+      "typeCode": "std",
+      "specifications": {
+        "Mount": "Adhesive / magnetic (verify)",
+        "Material": "Confirm material",
+        "Rotation": "360-degree only if verified"
+      }
+    },
+    {
+      "id": "desk-stand",
+      "name": "Desktop Phone Stand",
+      "category": "Stand",
+      "subCategory": "Desk Stand",
+      "typeCode": "std",
+      "specifications": {
+        "Material": "Plastic / aluminium (verify)",
+        "Adjustment": "Angle/height adjustment (verify)",
+        "Compatibility": "Check supported device size"
+      }
+    },
+    {
+      "id": "car-mount",
+      "name": "Car Phone Mount",
+      "category": "Stand",
+      "subCategory": "Car Mount",
+      "typeCode": "std",
+      "specifications": {
+        "Mount": "Dashboard / windshield / vent (verify)",
+        "Mechanism": "Clamp / magnetic (verify)",
+        "Compatibility": "Check device size and case"
+      }
+    },
+    {
+      "id": "bike-mount",
+      "name": "Bike Phone Mount",
+      "category": "Stand",
+      "subCategory": "Bike Mount",
+      "typeCode": "std",
+      "specifications": {
+        "Mount": "Handlebar clamp (verify)",
+        "Rotation": "Adjustable rotation (verify)",
+        "Compatibility": "Check phone dimensions"
+      }
+    },
+    {
+      "id": "selfie-stick",
+      "name": "Selfie Stick",
+      "category": "Stand",
+      "subCategory": "Selfie Stick",
+      "typeCode": "std",
+      "specifications": {
+        "ExtensionLength": "Confirm maximum length",
+        "Remote": "Bluetooth remote only if included",
+        "Mount": "Phone clamp compatibility"
+      }
+    },
+    {
+      "id": "mini-tripod",
+      "name": "Mini Tripod",
+      "category": "Stand",
+      "subCategory": "Mini Tripod",
+      "typeCode": "std",
+      "specifications": {
+        "Material": "Confirm material",
+        "Height": "Confirm folded and extended height",
+        "Mount": "Phone clamp / universal mount"
+      }
+    },
+    {
+      "id": "microsd",
+      "name": "microSD Memory Card",
+      "category": "Storage",
+      "subCategory": "microSD Card",
+      "typeCode": "std",
+      "specifications": {
+        "Capacity": "Confirm capacity",
+        "SpeedClass": "C/U/V class must match card marking",
+        "ReadSpeed": "Verify supplier-rated speed",
+        "Compatibility": "Check device slot and max capacity"
+      }
+    },
+    {
+      "id": "card-reader",
+      "name": "USB Card Reader",
+      "category": "Storage",
+      "subCategory": "Card Reader",
+      "typeCode": "std",
+      "specifications": {
+        "Interface": "USB-A / USB-C (verify)",
+        "CardTypes": "microSD / SD (verify)",
+        "USBVersion": "Confirm USB version"
+      }
+    },
+    {
+      "id": "otg",
+      "name": "OTG Adapter",
+      "category": "Storage",
+      "subCategory": "OTG Adapter",
+      "typeCode": "std",
+      "specifications": {
+        "Connector": "USB-C / Micro-USB / Lightning (verify)",
+        "HostSupport": "OTG/host support required",
+        "Output": "USB-A female (if applicable)"
+      }
+    },
+    {
+      "id": "pendrive",
+      "name": "USB Flash Drive",
+      "category": "Storage",
+      "subCategory": "Pen Drive",
+      "typeCode": "std",
+      "specifications": {
+        "Capacity": "Confirm capacity",
+        "Connector": "USB-A / USB-C / dual (verify)",
+        "USBVersion": "Confirm USB version"
+      }
+    },
+    {
+      "id": "sim-eject",
+      "name": "SIM Ejector Pin",
+      "category": "Accessories",
+      "subCategory": "SIM Pin",
+      "typeCode": "std",
+      "specifications": {
+        "Material": "Stainless steel (verify)",
+        "Compatibility": "SIM tray opening may vary"
+      }
+    },
+    {
+      "id": "sim-adapter",
+      "name": "SIM Card Adapter Set",
+      "category": "Accessories",
+      "subCategory": "SIM Adapter",
+      "typeCode": "std",
+      "specifications": {
+        "Formats": "Nano-to-Micro / Nano-to-Standard (verify)",
+        "Material": "Confirm material"
+      }
+    },
+    {
+      "id": "screen-spray",
+      "name": "Screen Cleaning Spray",
+      "category": "Accessories",
+      "subCategory": "Cleaning Spray",
+      "typeCode": "std",
+      "specifications": {
+        "Volume": "Confirm bottle volume",
+        "Formula": "Verify screen-safe formula",
+        "Use": "Apply to cloth, not directly to device"
+      }
+    },
+    {
+      "id": "microfiber",
+      "name": "Microfiber Cleaning Cloth",
+      "category": "Accessories",
+      "subCategory": "Microfiber Cloth",
+      "typeCode": "std",
+      "specifications": {
+        "Material": "Microfiber",
+        "Size": "Confirm dimensions",
+        "Use": "For screen and lens cleaning"
+      }
+    },
+    {
+      "id": "dust-brush",
+      "name": "Device Dust Cleaning Brush",
+      "category": "Accessories",
+      "subCategory": "Cleaning Brush",
+      "typeCode": "std",
+      "specifications": {
+        "Material": "Soft bristles (verify)",
+        "Use": "External dust removal"
+      }
+    },
+    {
+      "id": "air-blower",
+      "name": "Manual Air Blower",
+      "category": "Accessories",
+      "subCategory": "Air Blower",
+      "typeCode": "std",
+      "specifications": {
+        "Type": "Manual blower (verify)",
+        "Use": "Gentle external dust removal"
+      }
+    },
+    {
+      "id": "battery",
+      "name": "Replacement Phone Battery",
+      "category": "Other",
+      "subCategory": "Phone Battery",
+      "typeCode": "std",
+      "specifications": {
+        "PartNumber": "Exact battery code required",
+        "Capacity": "Verify rated mAh and voltage",
+        "Voltage": "Must match original specification",
+        "Compatibility": "Exact phone model/variant required"
+      }
+    },
+    {
+      "id": "display",
+      "name": "Replacement Display / LCD Assembly",
+      "category": "Other",
+      "subCategory": "Display Assembly",
+      "typeCode": "std",
+      "specifications": {
+        "PartNumber": "Exact part code required",
+        "DisplayType": "LCD / OLED / AMOLED (verify)",
+        "Frame": "With frame / without frame (verify)",
+        "Compatibility": "Exact phone model/variant required"
+      }
+    },
+    {
+      "id": "charging-flex",
+      "name": "Charging Port Flex Cable",
+      "category": "Other",
+      "subCategory": "Charging Flex",
+      "typeCode": "std",
+      "specifications": {
+        "PartNumber": "Exact flex/board code required",
+        "Connector": "USB-C / Micro-USB / Lightning (verify)",
+        "Compatibility": "Exact phone model/variant required"
+      }
+    },
+    {
+      "id": "power-ic",
+      "name": "Power Management IC",
+      "category": "Other",
+      "subCategory": "Power IC",
+      "typeCode": "std",
+      "specifications": {
+        "PartNumber": "Exact IC marking required",
+        "Package": "Verify package and pinout",
+        "Compatibility": "Board revision and circuit compatibility required"
+      }
+    },
+    {
+      "id": "charging-ic",
+      "name": "Charging IC",
+      "category": "Other",
+      "subCategory": "Charging IC",
+      "typeCode": "std",
+      "specifications": {
+        "PartNumber": "Exact IC marking required",
+        "Package": "Verify package and pinout",
+        "Compatibility": "Board revision and circuit compatibility required"
+      }
+    },
+    {
+      "id": "small-components",
+      "name": "Mobile Repair Components",
+      "category": "Other",
+      "subCategory": "Repair Components",
+      "typeCode": "std",
+      "specifications": {
+        "PartNumber": "Exact component code required",
+        "ComponentType": "Connector / capacitor / resistor / coil / other",
+        "Compatibility": "Board revision and circuit compatibility required"
+      }
+    }
+  ]
+}
