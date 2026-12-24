@@ -27,7 +27,7 @@ test("server blocks non-allowlisted URLs, non-public addresses and CAPTCHA bypas
 test("free Cloudflare Worker requires admin, cost price and verified hosted image, and creates Firestore docs only", () => {
  assert.match(worker, /claims\.admin !== true/);
  assert.match(worker, /money\(d\.costPrice\)/);
- assert.match(worker, /res\.cloudinary\.com/);
+ assert.match(worker, /Cloudinary Product Image URL/);
  assert.match(worker, /currentDocument:\{exists:false\}/);
  assert.match(worker, /published_sources/);
  assert.ok(ui.includes("api(\"/drafts/\"+selectedDraftId+\"/publish\""));
