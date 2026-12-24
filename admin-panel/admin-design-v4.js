@@ -1,6 +1,8 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
+  const campaignLink = document.querySelector('#mscMarketingSubmenu button[data-page="marketing"]');
+  if (campaignLink) campaignLink.textContent = "Campaigns";
   const pageSize = 10;
   const tableIds = ["productsTable", "ordersTable", "repairsTable", "customersTable", "feedbackTable"];
   const pageState = new Map();
