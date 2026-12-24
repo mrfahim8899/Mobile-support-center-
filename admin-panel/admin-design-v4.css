@@ -11,7 +11,7 @@ body.light{--msc-design-bg:#eef4f3;--msc-design-card:#fff;--msc-design-ink:#1029
 header.top{position:sticky;top:0;z-index:800;padding:12px 0 15px;margin:0 0 16px;background:color-mix(in srgb,var(--msc-design-bg) 92%,transparent);backdrop-filter:blur(16px);border-bottom:1px solid var(--msc-design-line)}
 .brand b{color:var(--msc-design-accent);font-size:17px;letter-spacing:0}
 .mark{border-radius:12px;border-color:var(--msc-design-line);box-shadow:0 3px 12px #0002}
-.layout,#appView{grid-template-columns:248px minmax(0,1fr);gap:16px;align-items:start}
+.layout,#appView{grid-template-columns:236px minmax(0,1fr);gap:16px;align-items:start}
 #nav{background:var(--msc-design-side);color:#fff;border:1px solid #ffffff16;border-radius:14px;padding:13px;position:sticky;top:88px;max-height:calc(100vh - 104px);overflow:auto;box-shadow:0 12px 30px #0002}
 .msc-shop-switch{border:1px solid #ffffff25;border-radius:10px;background:#ffffff0c;min-height:58px;margin:0 0 9px}
 .msc-shop-switch b{color:#fff}.msc-shop-switch small{color:#b7d2d0}
@@ -26,8 +26,7 @@ header.top{position:sticky;top:0;z-index:800;padding:12px 0 15px;margin:0 0 16px
 .msc-nav-submenu button:hover,.msc-nav-submenu button.active{background:#ffffff18;color:#fff}
 .msc-nav-footer{border-color:#ffffff2a}
 .msc-nav-badge{background:#d94b43}
-.content{background:var(--msc-design-card);border:1px solid var(--msc-design-line);border-radius:14px;padding:20px;color:var(--msc-design-ink);box-shadow:0 8px 26px #0000000a;backdrop-filter:none}
-body:not(.light) .content{box-shadow:0 12px 35px #0003}
+.content{background:transparent;border:0;border-radius:0;padding:0;color:var(--msc-design-ink);box-shadow:none;backdrop-filter:none}
 .msc-page-intro{margin:0 0 17px}
 .msc-page-intro h2,.page h2{color:var(--msc-design-ink);font-size:27px;font-weight:700}
 .msc-page-intro p,.page .muted{color:var(--msc-design-muted)}
