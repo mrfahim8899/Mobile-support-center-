@@ -16,9 +16,9 @@ No Firebase/Cloud Run deployment or billing setting is changed by this repositor
 
 
 ## Cloud Tasks queue configuration (MVP)
-Create a dedicated queue with bounded retry/backoff (for transient 5xx only):
+Create a dedicated queue with bounded concurrency and retry/backoff (for transient 5xx only):
 \`\`\`bash
-gcloud tasks queues create msc-product-import --location=asia-south1 --max-attempts=5 --min-backoff=10s --max-backoff=300s --max-doublings=4
+gcloud tasks queues create msc-product-import --location=asia-south1 --max-attempts=5 --max-concurrent-dispatches=2 --max-dispatches-per-second=0.5 --min-backoff=10s --max-backoff=300s --max-doublings=4
 \`\`\`
 Cloud Run should be deployed with authentication required, 2 GiB memory, 2 vCPU, a dedicated runtime service account, and a bounded request timeout. Grant the Cloud Tasks OIDC service account \`roles/run.invoker\` on this service. Grant the Firebase Functions runtime service account \`roles/iam.serviceAccountUser\` on the OIDC service account. Grant the Cloud Run runtime service account Firestore access and `roles/storage.objectCreator` on the Firebase Storage bucket. Do not use a default broad Editor role.
 
