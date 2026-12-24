@@ -289,6 +289,13 @@ app.post("/tasks/import-product", async (req,res) => {
     const jobRef = db().collection("productImportJobs").doc(jobId);
     const jobSnap = await jobRef.get();
     if (!jobSnap.exists || jobSnap.data().createdBy !== uid) return res.status(404).json({ error:"Import job not found." });
+    const existingDraftSnap = await db().collection("productImportDrafts").doc(jobId).get();
+    if (existingDraftSnap.exists) {
+      const existingDraft = existingDraftSnap.data();
+      if (existingDraft?.productStatus === "published") return res.status(200).json({ ok:true, jobId, alreadyPublished:true });
+      await jobRef.set({ jobStatus:"needs_review", draftId:jobId, updatedAt:new Date() }, { merge:true });
+      return res.status(200).json({ ok:true, jobId, draftId:jobId, alreadyCreated:true });
+    }
     await jobRef.set({ jobStatus:"fetching", updatedAt: new Date() }, { merge:true });
     let html = "";
     let response;
