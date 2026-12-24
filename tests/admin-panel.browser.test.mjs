@@ -218,7 +218,7 @@ try {
   const backupDownloadPromise=designPage.waitForEvent("download");
   await designPage.locator("#mscV4BackupBtn").click();
   const backupDownload=await backupDownloadPromise;
-  assert.match(backupDownload.suggestedFilename(),/mobile-service-center-backup-.*\\.json/);
+  assert.ok(backupDownload.suggestedFilename().startsWith("mobile-service-center-backup-") && backupDownload.suggestedFilename().endsWith(".json"));
   const backupJson=JSON.parse(fs.readFileSync(await backupDownload.path(),"utf8"));
   assert.equal(backupJson.projectId,"gen-lang-client-0403862543");
   assert.equal(backupJson.collections.products.length,1);
