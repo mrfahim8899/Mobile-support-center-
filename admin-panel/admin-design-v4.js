@@ -302,7 +302,7 @@
 
   async function startLiveDashboard() {
     try {
-      const [{ getApp, getApps, initializeApp }, { getAuth, onAuthStateChanged }, { collection, getFirestore, onSnapshot }] = await Promise.all([
+      const [{ getApp, getApps, initializeApp }, { getAuth, onAuthStateChanged }, { collection, getDocs, getFirestore }] = await Promise.all([
         import("https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js"),
         import("https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js"),
         import("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js")
@@ -395,9 +395,18 @@
               const more = document.createElement("small"); more.className = "muted"; more.textContent = "আরও " + (low.length - 30) + "টি পণ্য কম স্টকে আছে। Products পেজে সব দেখুন।"; host.append(more);
             }
           };
-          liveUnsubs.push(onSnapshot(collection(db, "orders"), (snapshot) => { orderRows = snapshot.docs.map((doc) => doc.data()); drawChart(); }, (error) => { if (chartStatus) chartStatus.textContent = "Orders পড়া যায়নি: " + error.message; }));
-          liveUnsubs.push(onSnapshot(collection(db, "posSales"), (snapshot) => { posRows = snapshot.docs.map((doc) => doc.data()); drawChart(); }, (error) => { if (chartStatus) chartStatus.textContent = "POS Sales পড়া যায়নি: " + error.message; }));
-          liveUnsubs.push(onSnapshot(collection(db, "products"), (snapshot) => { products = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })); drawLowStock(); }, (error) => { const host = $("mscLowStockList"); if (host) host.textContent = "Products পড়া যায়নি: " + error.message; }));
+          // Dashboard summaries are snapshots, not a second set of live listeners.
+          // The main Admin module already refreshes operational data on demand.
+          const [ordersSnapshot, posSnapshot, productsSnapshot] = await Promise.all([
+            getDocs(collection(db, "orders")),
+            getDocs(collection(db, "posSales")),
+            getDocs(collection(db, "products"))
+          ]);
+          orderRows = ordersSnapshot.docs.map((doc) => doc.data());
+          posRows = posSnapshot.docs.map((doc) => doc.data());
+          products = productsSnapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+          drawChart();
+          drawLowStock();
           if (!thresholdListenerAdded) {
             window.addEventListener("msc:v4-stock-threshold", drawLowStock);
             thresholdListenerAdded = true;

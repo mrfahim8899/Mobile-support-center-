@@ -527,11 +527,11 @@ function watch(collectionName, callback, group = false) {
       msg(collectionName + ": " + state.readErrors[collectionName], true);
     }
   };
+  // Load once on sign-in or explicit manual refresh. Re-reading every 12 seconds
+  // repeatedly scanned every document in six collections and exhausted free reads.
   refresh();
-  const timer = window.setInterval(refresh, 12000);
   state.unsubs.push(() => {
     stopped = true;
-    window.clearInterval(timer);
   });
 }
 
