@@ -165,7 +165,7 @@ function renderPosCart(root) {
   const method = node("select");method.id="posPaymentMethod";
   [["Cash","নগদ"],["bKash","bKash"],["Nagad","Nagad"],["Rocket","Rocket"]].forEach(([value,label])=>{const option=node("option",label);option.value=value;method.append(option);});
   const txn = node("input");txn.id="posTransactionId";txn.placeholder="Wallet Transaction ID (প্রযোজ্য হলে)";
-  const save = node("button","বিক্রয় সম্পন্ন করুন");save.type="button";save.disabled=!posCart.length;
+  const save = node("button","বিক্রয় সম্পন্ন করুন");save.id="posCompleteSale";save.type="button";save.disabled=!posCart.length;
   save.addEventListener("click", async()=>{
     const paymentMethod=method.value, transactionId=txn.value.trim();
     if(!posCart.length){alert("বিক্রয়ের জন্য পণ্য যোগ করুন।");return;}
