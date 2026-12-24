@@ -171,6 +171,7 @@ async function publishDraft(request, env, auth, id, origin) {
   const row = await env.DB.prepare("SELECT data_json FROM import_drafts WHERE id=?").bind(id).first();
   if (!row) return json({ ok:false, error:"Draft পাওয়া যায়নি।" },404,origin);
   const d = JSON.parse(row.data_json);
+  if (d.productStatus !== "draft" || d.jobStatus !== "needs_review") return json({ok:false,error:"শুধু Review সম্পন্ন Draft Publish করা যাবে।"},409,origin);
   if (isPlaceholderText(d.title_en) || isPlaceholderText(d.brand) || !d.category || !money(d.costPrice) || !money(d.sellingPrice)) return json({ok:false,error:"Title, Brand, Category, Cost Price এবং Selling Price পূরণ করুন।"},400,origin);
   if (!isCloudinaryUrl(d.imageUrl)) return json({ok:false,error:"Publish-এর আগে verified Cloudinary Product Image URL দিন।"},400,origin);
   if (d.mrp != null && (!money(d.mrp) || d.mrp <= d.sellingPrice)) return json({ok:false,error:"MRP অবশ্যই Selling Price-এর চেয়ে বেশি হতে হবে।"},400,origin);
@@ -246,6 +247,7 @@ export default {
         const row=await env.DB.prepare("SELECT data_json FROM import_drafts WHERE id=? AND created_by=?").bind(draftMatch[1],auth.uid).first();
         if(!row)return json({ok:false,error:"Draft পাওয়া যায়নি।"},404,origin);
         const old=JSON.parse(row.data_json), patch=await request.json();
+        if(old.productStatus!=="draft"||old.jobStatus!=="needs_review")return json({ok:false,error:"শুধু Review Draft সম্পাদনা করা যাবে।"},409,origin);
         const allowed=["title_en","title_bn","brand","sku","category","barcode","costPrice","mrp","sellingPrice","stock","warranty","compatibleModels","shortDesc_en","shortDesc_bn","specs","imageUrl"];
         for(const key of allowed) if(Object.hasOwn(patch,key)) old[key]=patch[key];
         if(Object.hasOwn(patch,"imageUrl")) old.imageStatus = isCloudinaryUrl(patch.imageUrl) ? "verified" : "missing";
