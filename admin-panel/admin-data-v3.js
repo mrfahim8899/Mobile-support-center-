@@ -1,6 +1,6 @@
 import { getApp, getApps, initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import { collection, collectionGroup, doc, getDoc, getDocs, getFirestore } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { collection, collectionGroup, doc, getDoc, getDocs, getFirestore, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
 const $ = (id) => document.getElementById(id);
 const configResponse = await fetch("./firebase-config.json", { cache: "no-store" });
@@ -11,6 +11,8 @@ const auth = getAuth(app);
 const db = getFirestore(app, shared.firestoreDatabaseId);
 let adminReady = false;
 let activeLoad = 0;
+let posCart = [];
+let posProducts = [];
 
 const money = (value) => "৳" + (Number.isFinite(Number(value)) ? Number(value).toLocaleString("en-BD", { maximumFractionDigits: 2 }) : "0");
 const dateText = (value) => {
@@ -98,6 +100,75 @@ function appendErrors(root, results) {
   const errors = Object.entries(results).filter(([, result]) => result.error);
   errors.forEach(([label, result]) => root.append(node("p", label + ": " + result.error, "notice")));
 }
+
+function renderPosCart(root) {
+  const cart = node("div", undefined, "glass card");
+  cart.append(node("h3", "বিক্রয় তালিকা"));
+  const list = node("div", undefined, "table-wrap");
+  const tableEl = node("table");
+  const head = node("tr");
+  ["পণ্য", "পরিমাণ", "একক মূল্য", "মোট", "অ্যাকশন"].forEach((label) => head.append(node("th", label)));
+  const thead = node("thead"); thead.append(head);
+  const tbody = node("tbody");
+  posCart.forEach((item, index) => {
+    const row = node("tr");
+    [item.name, String(item.quantity), money(item.price), money(item.price * item.quantity)].forEach((value) => row.append(node("td", value)));
+    const actionCell = node("td");
+    const remove = node("button", "বাদ দিন"); remove.type = "button";
+    remove.addEventListener("click", () => { posCart.splice(index, 1); renderPage("pointOfSale"); });
+    actionCell.append(remove); row.append(actionCell); tbody.append(row);
+  });
+  if (!posCart.length) { const row=node("tr"),cell=node("td","এখনো কোনো পণ্য যোগ করা হয়নি।");cell.colSpan=5;row.append(cell);tbody.append(row); }
+  tableEl.append(thead,tbody);list.append(tableEl);cart.append(list);
+  const total = posCart.reduce((sum,item)=>sum+item.price*item.quantity,0);
+  cart.append(node("p","সর্বমোট: "+money(total),"pos-total"));
+  const fields = node("div", undefined, "pos-checkout-fields");
+  const customer = node("input"); customer.id="posCustomerName";customer.placeholder="কাস্টমারের নাম (ঐচ্ছিক)";
+  const phone = node("input"); phone.id="posCustomerPhone";phone.placeholder="ফোন নম্বর (ঐচ্ছিক)";phone.inputMode="tel";
+  const method = node("select");method.id="posPaymentMethod";
+  [["Cash","নগদ"],["bKash","bKash"],["Nagad","Nagad"],["Rocket","Rocket"]].forEach(([value,label])=>{const option=node("option",label);option.value=value;method.append(option);});
+  const txn = node("input");txn.id="posTransactionId";txn.placeholder="Wallet Transaction ID (প্রযোজ্য হলে)";
+  const save = node("button","বিক্রয় সম্পন্ন করুন");save.type="button";save.disabled=!posCart.length;
+  save.addEventListener("click", async()=>{
+    const paymentMethod=method.value, transactionId=txn.value.trim();
+    if(!posCart.length){alert("বিক্রয়ের জন্য পণ্য যোগ করুন।");return;}
+    if(paymentMethod!=="Cash"&&!transactionId){alert("Wallet পেমেন্টের Transaction ID দিন।");return;}
+    save.disabled=true;save.textContent="সংরক্ষণ হচ্ছে…";
+    try{
+      const user=auth.currentUser;
+      if(!user)throw new Error("Admin session পাওয়া যায়নি।");
+      const saleRef=doc(collection(db,"posSales"));
+      const cartSnapshot=posCart.map(item=>({...item}));
+      const totalAmount=cartSnapshot.reduce((sum,item)=>sum+item.price*item.quantity,0);
+      await runTransaction(db,async(transaction)=>{
+        const productRefs=cartSnapshot.map(item=>doc(db,"products",item.productId));
+        const snapshots=[];
+        for(const productRef of productRefs)snapshots.push(await transaction.get(productRef));
+        const items=[];
+        snapshots.forEach((snapshot,index)=>{
+          const cartItem=cartSnapshot[index];
+          if(!snapshot.exists())throw new Error("পণ্য পাওয়া যায়নি: "+cartItem.name);
+          const product=snapshot.data();
+          const stock=Number(product.stockQuantity ?? product.stock ?? 0);
+          if(!Number.isSafeInteger(stock)||stock<cartItem.quantity)throw new Error("পর্যাপ্ত স্টক নেই: "+cartItem.name+" (বর্তমান স্টক "+stock+")");
+          if(product.productStatus==="draft"||product.productStatus==="archived"||product.inStock===false)throw new Error("এই পণ্যটি বিক্রির জন্য সক্রিয় নয়: "+cartItem.name);
+          const nextStock=stock-cartItem.quantity;
+          transaction.update(productRefs[index],{stockQuantity:nextStock,stock:nextStock,inStock:nextStock>0,updatedAt:serverTimestamp()});
+          items.push({productId:cartItem.productId,name:product.name||cartItem.name,category:product.category||"",quantity:cartItem.quantity,unitPrice:cartItem.price,lineTotal:cartItem.price*cartItem.quantity});
+        });
+        transaction.set(saleRef,{
+          saleId:saleRef.id,source:"admin_pos",items,subtotal:totalAmount,total:totalAmount,
+          customerName:customer.value.trim(),customerPhone:phone.value.trim(),
+          paymentMethod,paymentStatus:"Paid",transactionId:paymentMethod==="Cash"?"":transactionId,
+          status:"Completed",createdBy:user.uid,createdAt:serverTimestamp()
+        });
+      });
+      posCart=[];alert("বিক্রয় সংরক্ষিত হয়েছে। Sale ID: "+saleRef.id);renderPage("pointOfSale");
+    }catch(error){alert("বিক্রয় সংরক্ষণ হয়নি: "+(error.message||error));save.disabled=false;save.textContent="বিক্রয় সম্পন্ন করুন";}
+  });
+  fields.append(customer,phone,method,txn,save);cart.append(fields);root.append(cart);
+}
+
 function settingsButton() {
   const button = node("button", "Store Settings খুলুন");
   button.type = "button";
@@ -118,18 +189,19 @@ async function renderPage(pageId) {
   };
 
   if (pageId === "finances") {
-    const [orders, repairs] = await Promise.all([readCollection("orders"), readCollection("repairOrders", true)]);
-    const verified = orders.rows.filter((item) => ["Verified", "Delivered"].includes(String(item.status || "")));
-    const total = verified.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
+    const [orders, repairs, posSales] = await Promise.all([readCollection("orders"), readCollection("repairOrders", true), readCollection("posSales")]);
+    const recognizedOrders = orders.rows.filter((item) => item.paymentStatus === "Verified" || (item.paymentMethod === "Cash on Delivery" && item.status === "Delivered"));
+    const orderRevenue = recognizedOrders.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
+    const posRevenue = posSales.rows.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
     const pending = orders.rows.filter((item) => item.paymentStatus === "Pending verification").reduce((sum, item) => sum + (Number(item.total) || 0), 0);
-    const rows = orders.rows.map((item) => [item.orderId || item.id, item.customerName || item.name, item.paymentMethod, item.paymentStatus || item.status, money(item.total), dateText(item.createdAt)]);
-    const content = [statCards([["নিশ্চিত বিক্রয়", money(total)], ["যাচাই অপেক্ষমাণ", money(pending)], ["মোট অর্ডার", String(orders.rows.length)], ["রিপেয়ার বুকিং", String(repairs.rows.length)]]), table(["অর্ডার", "কাস্টমার", "পেমেন্ট", "অবস্থা", "পরিমাণ", "তারিখ"], rows)];
-    finish("আর্থিক হিসাব", "Orders ও Repair বুকিংয়ের Firestore রেকর্ড থেকে হিসাব করা হয়েছে; কোনো নমুনা ডেটা যোগ করা হয়নি।", content);
-    appendErrors(root, { "Orders": orders, "Repair bookings": repairs });
+    const rows = [...orders.rows.map((item) => [item.orderId || item.id, item.customerName || item.name, item.paymentMethod, item.paymentStatus || item.status, money(item.total), dateText(item.createdAt)]), ...posSales.rows.map((item) => [item.saleId || item.id, item.customerName || "Walk-in", item.paymentMethod, item.paymentStatus || item.status, money(item.total), dateText(item.createdAt)])];
+    const content = [statCards([["নিশ্চিত অনলাইন বিক্রয়", money(orderRevenue)], ["POS বিক্রয়", money(posRevenue)], ["যাচাই অপেক্ষমাণ", money(pending)], ["মোট অর্ডার", String(orders.rows.length + posSales.rows.length)]]), table(["অর্ডার / Sale ID", "কাস্টমার", "পেমেন্ট", "অবস্থা", "পরিমাণ", "তারিখ"], rows)];
+    finish("আর্থিক হিসাব", "Orders ও POS Sales-এর Firestore রেকর্ড থেকে হিসাব করা হয়েছে। COD কেবল Delivered হলে বিক্রয় হিসেবে গণনা করা হয়।", content);
+    appendErrors(root, { "Orders": orders, "Repair bookings": repairs, "POS Sales": posSales });
     return;
   }
   if (pageId === "analytics") {
-    const names = [["Products", "products"], ["Orders", "orders"], ["Customers", "users"], ["Repairs", "repairOrders"], ["Reviews", "reviews"], ["Questions", "questions"]];
+    const names = [["Products", "products"], ["Orders", "orders"], ["Customers", "users"], ["Repairs", "repairOrders"], ["Reviews", "reviews"], ["Questions", "questions"], ["POS Sales", "posSales"]];
     const results = await Promise.all(names.map(async ([label, name]) => [label, await readCollection(name, ["repairOrders", "reviews", "questions"].includes(name))]));
     const lookup = Object.fromEntries(results);
     const verifiedRevenue = (lookup.Orders?.rows || []).filter((item) => ["Verified", "Delivered"].includes(String(item.status || ""))).reduce((sum, item) => sum + (Number(item.total) || 0), 0);
@@ -162,10 +234,30 @@ async function renderPage(pageId) {
     const rows = Object.entries(store).map(([key, value]) => [key, typeof value === "object" ? JSON.stringify(value) : value]);
     finish(pageId === "onlineStore" ? "Online Store" : "Shop", "Firestore-এর সংরক্ষিত Store configuration; কোনো কাল্পনিক channel status দেখানো হচ্ছে না।", [missingSettingsNotice, table(["সেটিং", "সংরক্ষিত মান"], rows), settingsButton()].filter(Boolean));
   } else if (pageId === "pointOfSale") {
-    const orders = await readCollection("orders");
-    const rows = orders.rows.map((item) => [item.orderId || item.id, item.customerName || item.name, money(item.total), item.paymentMethod, item.status || item.paymentStatus, dateText(item.createdAt)]);
-    finish("Point of Sale", "বর্তমানে Firestore-এ থাকা অর্ডার রেকর্ড দেখানো হচ্ছে। আলাদা POS sale collection বা checkout flow এই রিপোজিটরিতে পাওয়া যায়নি; তাই নতুন POS বিক্রয় তৈরি করার ভান করা হচ্ছে না।", [table(["অর্ডার", "কাস্টমার", "মোট", "পেমেন্ট", "অবস্থা", "তারিখ"], rows)]);
-    appendErrors(root, { "Orders": orders });
+    const [products, sales] = await Promise.all([readCollection("products"), readCollection("posSales")]);
+    posProducts = products.rows.filter((item) => item.productStatus !== "draft" && item.productStatus !== "archived" && item.inStock !== false && Number(item.stockQuantity ?? item.stock ?? 0) > 0);
+    const selector = node("select"); selector.id="posProductSelect";
+    const placeholder=node("option","পণ্য নির্বাচন করুন");placeholder.value="";selector.append(placeholder);
+    posProducts.forEach((item)=>{const option=node("option",(item.name||item.id)+" · "+money(item.price)+" · স্টক "+Number(item.stockQuantity??item.stock??0));option.value=item.id;selector.append(option);});
+    const quantity=node("input");quantity.id="posQuantity";quantity.type="number";quantity.min="1";quantity.step="1";quantity.value="1";quantity.placeholder="পরিমাণ";
+    const add=node("button","তালিকায় যোগ করুন");add.type="button";add.disabled=!posProducts.length;
+    add.addEventListener("click",()=>{
+      const product=posProducts.find(item=>String(item.id)===selector.value);
+      const qty=Number(quantity.value);
+      if(!product||!Number.isSafeInteger(qty)||qty<1){alert("সঠিক পণ্য ও পরিমাণ নির্বাচন করুন।");return;}
+      const stock=Number(product.stockQuantity??product.stock??0);
+      const existing=posCart.find(item=>item.productId===String(product.id));
+      if(qty+(existing?.quantity||0)>stock){alert("পর্যাপ্ত স্টক নেই।");return;}
+      if(existing)existing.quantity+=qty;else posCart.push({productId:String(product.id),name:product.name||String(product.id),price:Number(product.price),quantity:qty});
+      renderPage("pointOfSale");
+    });
+    const picker=node("div",undefined,"pos-product-picker");picker.append(selector,quantity,add);
+    const rows=sales.rows.map((item)=>[item.saleId||item.id,item.customerName||"Walk-in",money(item.total),item.paymentMethod,item.status,dateText(item.createdAt)]);
+    const content=[node("p","এখানে সম্পন্ন বিক্রয় Firestore-এর posSales-এ সংরক্ষিত হয় এবং পণ্যের স্টক একই transaction-এ কমানো হয়।","notice"),picker];
+    finish("Point of Sale","অ্যাডমিন-নিয়ন্ত্রিত বিক্রয় ও ইনভেন্টরি ব্যবস্থাপনা।",content);
+    renderPosCart(root);
+    root.append(table(["Sale ID","কাস্টমার","মোট","পেমেন্ট","অবস্থা","তারিখ"],rows));
+    appendErrors(root,{"Products":products,"POS Sales":sales});
     return;
   }
   if (settings.error) {
