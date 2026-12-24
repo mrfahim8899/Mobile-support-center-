@@ -205,6 +205,23 @@
     registerDynamicTables();
   }
 
+  document.addEventListener("input", (event) => {
+    if (!event.target.matches("#mscGlobalSearch")) return;
+    tableIds.forEach((id) => {
+      const table = $(id);
+      if (!table) return;
+      pageState.set(id, { page: 1 });
+      renderPager(table);
+    });
+    if ($("productsPage") && !$("productsPage").classList.contains("hidden")) {
+      const localSearch = $("mscProductSearch");
+      if (localSearch && localSearch.value !== event.target.value) {
+        localSearch.value = event.target.value;
+        localSearch.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    }
+  });
+
   const productGrid = $("mscProductGrid");
   if (productGrid) {
     const observer = new MutationObserver(renderProductGridPager);
