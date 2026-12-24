@@ -277,11 +277,11 @@
     if (recent) recent.after(insights); else dashboard.append(insights);
     const threshold = $("mscLowStockThreshold");
     const savedValue = localStorage.getItem("msc-low-stock-threshold");
-    const saved = savedValue === null ? 2 : Number(savedValue);
-    threshold.value = Number.isInteger(saved) && saved >= 0 && saved <= 1000 ? saved : 2;
+    const saved = savedValue === null ? 5 : Number(savedValue);
+    threshold.value = Number.isInteger(saved) && saved >= 0 && saved <= 1000 ? saved : 5;
     threshold.addEventListener("change", () => {
       const next = Number(threshold.value);
-      if (!Number.isInteger(next) || next < 0 || next > 1000) { threshold.value = "2"; return; }
+      if (!Number.isInteger(next) || next < 0 || next > 1000) { threshold.value = "5"; return; }
       localStorage.setItem("msc-low-stock-threshold", String(next));
       window.dispatchEvent(new CustomEvent("msc:v4-stock-threshold"));
     });
