@@ -1208,7 +1208,7 @@ async function generateBulkProducts() {
       const detail = failures.map(item => item.name + ": " + item.error).join(" | ");
       throw new Error(detail || result?.error || "AI কোনো প্রোডাক্ট তৈরি করতে পারেনি।");
     }
-    bulkProductDrafts = result.products.slice(0,25).map(p=>({...p,price:priceRaw ? Number(priceRaw) : Number(p.suggestedPriceBDT),originalPrice:p.originalPriceBDT ?? "",stock:stockRaw ? Number(stockRaw) : 0,imageUrl:"",compatibility:p.compatibility||{}}));
+    bulkProductDrafts = result.products.slice(0,25).map(p=>({...p,price:priceRaw ? Number(priceRaw) : (Number(p.suggestedPriceBDT) > 0 ? Number(p.suggestedPriceBDT) : ""),originalPrice:p.originalPriceBDT ?? "",stock:stockRaw ? Number(stockRaw) : 0,imageUrl:"",compatibility:p.compatibility||{}}));
     renderGroundingEvidence("bulkGroundingEvidence", result);
     renderBulkPreview();
     const failures = Array.isArray(result.failedProducts) ? result.failedProducts : [];
@@ -1236,7 +1236,7 @@ async function saveBulkProducts() {
     const entries = drafts.map((p,i)=> {
       const id = startId+i;
       const images = p.imageUrl ? [p.imageUrl] : [];
-      return {path:"products/"+id,data:{id,name:String(p.name).trim(),brand:String(p.brand||"").trim(),modelSku:String(p.model||"").trim(),warranty:String(p.warranty||"Seller warranty (confirm with supplier)").trim(),specifications:p.specifications&&typeof p.specifications==="object"?p.specifications:{},description:String(p.description||"").trim(),price:Number(p.price),originalPrice:p.originalPrice===""||p.originalPrice==null?undefined:Number(p.originalPrice),stockQuantity:Number(p.stock),stock:Number(p.stock),inStock:Number(p.stock)>0,category:String(p.category).trim(),badge:String(p.badge||"").trim(),type:productTypeCode(p.category,p.type),productSubcategory:String(p.type||"").trim(),colors:Array.isArray(p.colors)?p.colors:[],...Object.fromEntries(COMPATIBILITY_FIELDS.map(([field])=>[field,parseModelList(p.compatibility?.[field])])),imageUrl:images[0]||"",images,createdAt:new Date(),updatedAt:new Date()},createOnly:true};
+      return {path:"products/"+id,data:{id,name:String(p.name).trim(),brand:String(p.brand||"").trim(),modelSku:String(p.model||"").trim(),warranty:String(p.warranty||"").trim(),specifications:p.specifications&&typeof p.specifications==="object"?p.specifications:{},description:String(p.description||"").trim(),price:Number(p.price),originalPrice:p.originalPrice===""||p.originalPrice==null?undefined:Number(p.originalPrice),stockQuantity:Number(p.stock),stock:Number(p.stock),inStock:Number(p.stock)>0,category:String(p.category).trim(),badge:String(p.badge||"").trim(),type:productTypeCode(p.category,p.type),productSubcategory:String(p.type||"").trim(),colors:Array.isArray(p.colors)?p.colors:[],...Object.fromEntries(COMPATIBILITY_FIELDS.map(([field])=>[field,parseModelList(p.compatibility?.[field])])),imageUrl:images[0]||"",images,createdAt:new Date(),updatedAt:new Date()},createOnly:true};
     });
     for (let offset=0;offset<entries.length;offset+=400) {
       $("bulkSaveStatus").textContent = "Firestore-এ "+Math.min(offset+400,entries.length)+"/"+entries.length+"টি সেভ হচ্ছে…";
