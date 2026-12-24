@@ -19,6 +19,7 @@ const json = (body, status = 200, origin = "") => {
 const clean = (v, n = 500) => typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, n) : "";
 const nullOrString = v => clean(v, 1000) || null;
 const money = v => { if (v == null || v === "") return null; const n = Number(String(v).replace(/[^0-9.]/g, "")); return Number.isFinite(n) && n > 0 ? n : null; };
+const isPlaceholderText = v => !clean(v) || /^(?:n\\/?a|unknown|unspecified|not available|not applicable|placeholder)$/i.test(clean(v));
 const isPrivateIp = host => /^(localhost|.*\.localhost|.*\.local|127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\]|\[fc|\[fd|\[fe80)/i.test(host);
 function validateProductUrl(raw) {
   let u;
@@ -163,7 +164,7 @@ async function publishDraft(request, env, auth, id, origin) {
   const row = await env.DB.prepare("SELECT data_json FROM import_drafts WHERE id=?").bind(id).first();
   if (!row) return json({ ok:false, error:"Draft পাওয়া যায়নি।" },404,origin);
   const d = JSON.parse(row.data_json);
-  if (!d.title_en || !d.brand || !d.category || !money(d.costPrice) || !money(d.sellingPrice)) return json({ok:false,error:"Title, Brand, Category, Cost Price এবং Selling Price পূরণ করুন।"},400,origin);
+  if (isPlaceholderText(d.title_en) || isPlaceholderText(d.brand) || !d.category || !money(d.costPrice) || !money(d.sellingPrice)) return json({ok:false,error:"Title, Brand, Category, Cost Price এবং Selling Price পূরণ করুন।"},400,origin);
   if (!d.imageUrl || !/^https:\/\/(?:res\.cloudinary\.com|cloudinary\.com)\//i.test(d.imageUrl) || /placeholder|no[-_ ]?image|logo/i.test(d.imageUrl)) return json({ok:false,error:"Publish-এর আগে verified Cloudinary Product Image URL দিন।"},400,origin);
   if (d.mrp != null && (!money(d.mrp) || d.mrp <= d.sellingPrice)) return json({ok:false,error:"MRP অবশ্যই Selling Price-এর চেয়ে বেশি হতে হবে।"},400,origin);
   const exists = await env.DB.prepare("SELECT product_id FROM published_sources WHERE source_url=? OR (? IS NOT NULL AND sku=?) OR (? IS NOT NULL AND barcode=?)")
@@ -240,6 +241,7 @@ export default {
         const old=JSON.parse(row.data_json), patch=await request.json();
         const allowed=["title_en","title_bn","brand","sku","category","barcode","costPrice","mrp","sellingPrice","stock","warranty","compatibleModels","shortDesc_en","shortDesc_bn","specs","imageUrl"];
         for(const key of allowed) if(Object.hasOwn(patch,key)) old[key]=patch[key];
+        if(Object.hasOwn(patch,"imageUrl")) old.imageStatus = /^https:\\/\\/(?:res\\.cloudinary\\.com|cloudinary\\.com)\\//i.test(patch.imageUrl||"") ? "verified" : "missing";
         if(!["Charger","Cable","Cover","Glass","Audio","PowerBank","Other"].includes(old.category))return json({ok:false,error:"Invalid category."},400,origin);
         await env.DB.prepare("UPDATE import_drafts SET data_json=?,updated_at=? WHERE id=?").bind(JSON.stringify(old),Date.now(),draftMatch[1]).run();
         return json({ok:true,draft:old},200,origin);
