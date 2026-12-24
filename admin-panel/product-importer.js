@@ -86,8 +86,8 @@ function draftChanges() {
     costPrice:numberOrNull($("costPrice").value),mrp:numberOrNull($("mrp").value),
     sellingPrice:numberOrNull($("sellingPrice").value),stock,
     warranty:$("warranty").value.trim()||null,
-    compatibleModels:$("compatibleModels").value.split(",").map(v=>v.trim()).filter(Boolean),
-    shortDesc_en:$("descEn").value.trim()||null,shortDesc_bn:$("descBn").value.trim()||null,specs
+    compatibleModels:(()=>{const values=$("compatibleModels").value.split(",").map(v=>v.trim()).filter(Boolean);return values.length?values:null;})(),
+    shortDesc_en:$("descEn").value.trim()||null,shortDesc_bn:$("descBn").value.trim()||null,specs:Object.keys(specs).length?specs:null
   };
 }
 $("loginBtn").addEventListener("click",async()=>{
