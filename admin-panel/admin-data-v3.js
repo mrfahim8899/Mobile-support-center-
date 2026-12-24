@@ -78,7 +78,8 @@ const titleToPage = {
   "Discounts": "discounts",
   "Online Store": "onlineStore",
   "Point of Sale": "pointOfSale",
-  "Shop": "shopChannel"
+  "Shop": "shopChannel",
+  "Point of Sale": "pointOfSale"
 };
 async function readCollection(name, group = false) {
   try {
@@ -204,7 +205,7 @@ async function renderPage(pageId) {
     const names = [["Products", "products"], ["Orders", "orders"], ["Customers", "users"], ["Repairs", "repairOrders"], ["Reviews", "reviews"], ["Questions", "questions"], ["POS Sales", "posSales"]];
     const results = await Promise.all(names.map(async ([label, name]) => [label, await readCollection(name, ["repairOrders", "reviews", "questions"].includes(name))]));
     const lookup = Object.fromEntries(results);
-    const verifiedRevenue = (lookup.Orders?.rows || []).filter((item) => ["Verified", "Delivered"].includes(String(item.status || ""))).reduce((sum, item) => sum + (Number(item.total) || 0), 0);
+    const verifiedRevenue = (lookup.Orders?.rows || []).filter((item) => item.paymentStatus === "Verified" || (item.paymentMethod === "Cash on Delivery" && item.status === "Delivered")).reduce((sum, item) => sum + (Number(item.total) || 0), 0) + (lookup["POS Sales"]?.rows || []).reduce((sum, item) => sum + (Number(item.total) || 0), 0);
     const cards = names.map(([label]) => [label, String(lookup[label]?.rows.length ?? "—")]);
     cards.push(["নিশ্চিত বিক্রয়", money(verifiedRevenue)]);
     const content = [statCards(cards), node("p", "এই পরিসংখ্যান সরাসরি Firestore collection থেকে গণনা করা। কোনো historical snapshot না থাকায় আগের সময়ের তুলনামূলক শতাংশ দেখানো হচ্ছে না।", "notice")];
@@ -235,7 +236,7 @@ async function renderPage(pageId) {
     finish(pageId === "onlineStore" ? "Online Store" : "Shop", "Firestore-এর সংরক্ষিত Store configuration; কোনো কাল্পনিক channel status দেখানো হচ্ছে না।", [missingSettingsNotice, table(["সেটিং", "সংরক্ষিত মান"], rows), settingsButton()].filter(Boolean));
   } else if (pageId === "pointOfSale") {
     const [products, sales] = await Promise.all([readCollection("products"), readCollection("posSales")]);
-    posProducts = products.rows.filter((item) => item.productStatus !== "draft" && item.productStatus !== "archived" && item.inStock !== false && Number(item.stockQuantity ?? item.stock ?? 0) > 0);
+    posProducts = products.rows.filter((item) => item.productStatus !== "draft" && item.productStatus !== "archived" && item.inStock !== false && Number.isFinite(Number(item.price)) && Number(item.price) > 0 && Number(item.stockQuantity ?? item.stock ?? 0) > 0);
     const selector = node("select"); selector.id="posProductSelect";
     const placeholder=node("option","পণ্য নির্বাচন করুন");placeholder.value="";selector.append(placeholder);
     posProducts.forEach((item)=>{const option=node("option",(item.name||item.id)+" · "+money(item.price)+" · স্টক "+Number(item.stockQuantity??item.stock??0));option.value=item.id;selector.append(option);});
