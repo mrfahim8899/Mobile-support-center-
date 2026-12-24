@@ -147,16 +147,18 @@ export const publishProductImportDraft = onCall(
       if (!latest.exists || latest.data()?.productStatus !== "draft" || latest.data()?.jobStatus !== "needs_review") {
         throw new HttpsError("aborted", "Draft ইতিমধ্যে পরিবর্তিত হয়েছে। আবার Refresh করুন।");
       }
-      const sourceDuplicate = await tx.get(firestore.collection("products").where("sourceUrl", "==", draft.sourceUrl).limit(1));
-      if (!sourceDuplicate.empty) throw new HttpsError("already-exists", "এই Source URL-এর Product আগে থেকেই আছে; কোনো Overwrite করা হয়নি।");
+      const sourceDuplicate = await tx.get(firestore.collection("productImportPrivate").where("sourceUrl", "==", draft.sourceUrl).limit(1));
+      const legacySourceDuplicate = await tx.get(firestore.collection("products").where("sourceUrl", "==", draft.sourceUrl).limit(1));
+      if (!sourceDuplicate.empty || !legacySourceDuplicate.empty) throw new HttpsError("already-exists", "এই Source URL-এর Product আগে থেকেই আছে; কোনো Overwrite করা হয়নি।");
       if (draft.sku) {
         const skuDuplicate = await tx.get(firestore.collection("products").where("modelSku", "==", draft.sku).limit(1));
         const legacySkuDuplicate = await tx.get(firestore.collection("products").where("sku", "==", draft.sku).limit(1));
         if (!skuDuplicate.empty || !legacySkuDuplicate.empty) throw new HttpsError("already-exists", "এই SKU আগে থেকেই আছে; কোনো Overwrite করা হয়নি।");
       }
       if (draft.barcode) {
-        const barcodeDuplicate = await tx.get(firestore.collection("products").where("barcode", "==", draft.barcode).limit(1));
-        if (!barcodeDuplicate.empty) throw new HttpsError("already-exists", "এই Barcode আগে থেকেই আছে; কোনো Overwrite করা হয়নি।");
+        const barcodeDuplicate = await tx.get(firestore.collection("productImportPrivate").where("barcode", "==", draft.barcode).limit(1));
+        const legacyBarcodeDuplicate = await tx.get(firestore.collection("products").where("barcode", "==", draft.barcode).limit(1));
+        if (!barcodeDuplicate.empty || !legacyBarcodeDuplicate.empty) throw new HttpsError("already-exists", "এই Barcode আগে থেকেই আছে; কোনো Overwrite করা হয়নি।");
       }
       const sellingPrice = draft.sellingPrice;
       tx.create(productRef, {
@@ -175,7 +177,8 @@ export const publishProductImportDraft = onCall(
       tx.create(privateRef, {
         sourceUrl: draft.sourceUrl, sourcePrice: draft.sourcePrice ?? null,
         sourceCurrency: draft.sourceCurrency ?? null, costPrice: draft.costPrice,
-        barcode: draft.barcode || null, fieldSources: draft.fieldSources || {},
+        barcode: draft.barcode || null, sourceAvailability: draft.sourceAvailability ?? null,
+        fieldSources: draft.fieldSources || {},
         createdAt: FieldValue.serverTimestamp(), approvedBy: uid
       });
       tx.update(draftRef, {
