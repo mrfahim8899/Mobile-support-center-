@@ -280,7 +280,7 @@ test("bulk product research keeps valid products when another model fails valida
     const request = new Request("https://worker.example/ai-bulk-products", {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.41" },
-      body: JSON.stringify({ text: "Samsung AB463651BU\\nSamsung Galaxy A05", defaultPrice: 0, defaultStock: 10 })
+      body: JSON.stringify({ text: "Samsung AB463651BU\nSamsung Galaxy A05", defaultPrice: 0, defaultStock: 10 })
     });
     const response = await worker.fetch(request, { EXA_API_KEY: "exa-test-key", GROQ_API_KEY: "groq-test-key" });
     const payload = await response.json();
