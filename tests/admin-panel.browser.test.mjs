@@ -113,11 +113,13 @@ try {
 
   await page.evaluate(()=>{globalThis.__firestoreTestState.products[0].data.price=120;});
   await page.locator('#nav [data-page="pointOfSale"]').click();
+  await page.locator("#posProductSelect option").filter({hasText:"৳120"}).waitFor({state:"attached"});
   await page.locator("#posProductSelect").selectOption("101");
   await page.locator("#posQuantity").fill("1");
   await page.getByRole("button",{name:"তালিকায় যোগ করুন"}).click();
+  await page.waitForFunction(()=>document.getElementById("posCompleteSale")&&!document.getElementById("posCompleteSale").disabled);
   await page.evaluate(()=>{globalThis.__firestoreTestState.products[0].data.price=130;});
-  await page.getByRole("button",{name:"বিক্রয় সম্পন্ন করুন"}).click();
+  await page.locator("#posCompleteSale").click();
   assert.equal(await page.evaluate(()=>globalThis.__firestoreTestState.posSales.length),1);
   assert.equal(await page.evaluate(()=>globalThis.__firestoreTestState.products[0].data.stockQuantity),3);
 
