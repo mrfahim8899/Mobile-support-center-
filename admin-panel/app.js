@@ -102,6 +102,7 @@ function parseModelList(value) {
 function productTypeCode(category, subcategory) {
   const label = String(category || "") + " " + String(subcategory || "");
   if (/earbud|tws|headphone|neckband|headset|audio/i.test(label)) return /speaker|mic|microphone/i.test(label) ? "spk" : "bud";
+  if (/replacement phone battery|repair part|display assembly|charging flex|power management ic|charging ic/i.test(label)) return "std";
   if (/charger|charging adapter|power adapter/i.test(label)) return "chg";
   if (/cable|wire/i.test(label)) return "cab";
   if (/power bank|battery|batt\b/i.test(label)) return "pb";
@@ -292,9 +293,10 @@ function closeRepairDetails() {
   clearAdminModalState("repairDetailsModal");
 }
 function closeVisibleAdminModal() {
-  const modalId = ["imagePreviewModal", "orderDetailsModal", "repairDetailsModal", "smartBulkImportModal"].find(id => $(id) && !$(id).classList.contains("hidden"));
+  const modalId = ["accessoriesDatabaseModal", "imagePreviewModal", "orderDetailsModal", "repairDetailsModal", "smartBulkImportModal"].find(id => $(id) && !$(id).classList.contains("hidden"));
   if (!modalId) return false;
-  if (modalId === "imagePreviewModal") closeImagePreview();
+  if (modalId === "accessoriesDatabaseModal") closeAccessoriesDatabase();
+  else if (modalId === "imagePreviewModal") closeImagePreview();
   else if (modalId === "orderDetailsModal") closeOrderDetails();
   else if (modalId === "repairDetailsModal") closeRepairDetails();
   else closeBulkImporter();
@@ -1776,7 +1778,7 @@ $("accessoriesDatabaseApplyBtn").addEventListener("click", () => {
   $("pCategory").value = item.category;
   $("pType").value = item.subCategory;
   const merged = { ...specs($("pSpecs").value), ...item.specifications };
-  $("pSpecs").value = Object.entries(merged).map(([key, value]) => key + "=" + value).join("\\n");
+  $("pSpecs").value = Object.entries(merged).map(([key, value]) => key + "=" + value).join("\n");
   $("pSpecs").dispatchEvent(new Event("input", { bubbles: true }));
   closeAccessoriesDatabase();
   window.showAdminToast?.("Accessories template ফর্মে যোগ হয়েছে। Brand, SKU, দাম, স্টক ও ছবি যাচাই করে Save করুন।", "success");
