@@ -22,5 +22,15 @@
 <div id="bottomOrderBadge">2</div><div id="bottomRepairBadge">1</div>
 </main>
 </div>
+<script>
+document.addEventListener("click",event=>{
+ const button=event.target.closest("#nav [data-page]");
+ if(!button)return;
+ const page=document.getElementById(button.dataset.page+"Page");
+ if(!page)return;
+ document.querySelectorAll(".page").forEach(item=>item.classList.add("hidden"));
+ page.classList.remove("hidden");
+});
+</script>
 <script src="/admin-panel/admin-ui-v2.js"></script>
 </body></html>
