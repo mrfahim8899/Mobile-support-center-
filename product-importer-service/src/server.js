@@ -1,6 +1,8 @@
 import express from "express";
 import { OAuth2Client } from "google-auth-library";
-import { Firestore } from "@google-cloud/firestore";
+import { initializeApp, getApps } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
+import { getStorage } from "firebase-admin/storage";
 import { chromium } from "playwright";
 import sharp from "sharp";
 import * as cheerio from "cheerio";
@@ -10,11 +12,10 @@ import net from "node:net";
 const app = express();
 app.use(express.json({ limit: "64kb" }));
 const authClient = new OAuth2Client();
-let dbInstance;
-function db() { return dbInstance || (dbInstance = new Firestore({ databaseId: process.env.FIRESTORE_DATABASE_ID })); }
+if (!getApps().length) initializeApp({ storageBucket: process.env.FIREBASE_STORAGE_BUCKET });
+const db = () => getFirestore(undefined, process.env.FIRESTORE_DATABASE_ID);
 const PORT = Number(process.env.PORT || 8080);
-const CLOUDINARY_CLOUD = process.env.CLOUDINARY_CLOUD_NAME || "dxzz341hj";
-const CLOUDINARY_PRESET = process.env.CLOUDINARY_UPLOAD_PRESET || "msc_unsigned";
+const STORAGE_BUCKET = process.env.FIREBASE_STORAGE_BUCKET;
 const ALLOWED_HOSTS = (process.env.PRODUCT_IMPORT_ALLOWED_HOSTS || "oraimoshop.com")
   .split(",").map((v) => v.trim().toLowerCase()).filter(Boolean);
 const MAX_HTML_BYTES = 3 * 1024 * 1024;
@@ -210,14 +211,22 @@ async function downloadImage(rawUrl, allowedRoot) {
   if (!metadata.width || !metadata.height || metadata.width < 180 || metadata.height < 180) throw new Error("Image is too small.");
   const webp = await sharp(buffer).rotate().resize({ width: 1400, height: 1400, fit: "inside", withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
   const hash = (await import("node:crypto")).createHash("sha256").update(webp).digest("hex");
-  const form = new FormData();
-  form.append("file", new Blob([webp], { type: "image/webp" }), "product.webp");
-  form.append("upload_preset", CLOUDINARY_PRESET);
-  form.append("folder", "msc-product-importer");
-  const upload = await fetch("https://api.cloudinary.com/v1_1/" + CLOUDINARY_CLOUD + "/image/upload", { method: "POST", body: form, signal: AbortSignal.timeout(20000) });
-  const payload = await upload.json().catch(() => ({}));
-  if (!upload.ok || !payload.secure_url?.startsWith("https://")) throw new Error("Image storage upload failed.");
-  return { url: payload.secure_url, hash };
+  if (!STORAGE_BUCKET) throw new Error("Firebase Storage bucket is not configured.");
+  const token = crypto.randomUUID();
+  const objectPath = "product-images/importer/" + hash + ".webp";
+  const file = getStorage().bucket(STORAGE_BUCKET).file(objectPath);
+  await file.save(webp, {
+    resumable: false,
+    validation: "crc32c",
+    metadata: {
+      contentType: "image/webp",
+      cacheControl: "public,max-age=31536000,immutable",
+      metadata: { firebaseStorageDownloadTokens: token, sourceHash: hash }
+    }
+  });
+  const encodedPath = encodeURIComponent(objectPath);
+  const bucketName = getStorage().bucket(STORAGE_BUCKET).name;
+  return { url: "https://firebasestorage.googleapis.com/v0/b/" + bucketName + "/o/" + encodedPath + "?alt=media&token=" + token, hash };
 }
 async function renderWithPlaywright(url) {
   const browser = await chromium.launch({ headless: true, args: ["--no-sandbox","--disable-dev-shm-usage"] });
