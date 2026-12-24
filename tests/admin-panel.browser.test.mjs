@@ -99,6 +99,16 @@ try {
   assert.equal(await page.evaluate(()=>globalThis.__firestoreTestState.posSales.length),1);
   assert.equal(await page.evaluate(()=>globalThis.__firestoreTestState.posSales[0].data.total),200);
 
+  await page.evaluate(()=>{globalThis.__firestoreTestState.products[0].data.price=120;});
+  await page.locator('#nav [data-page="pointOfSale"]').click();
+  await page.locator("#posProductSelect").selectOption("101");
+  await page.locator("#posQuantity").fill("1");
+  await page.getByRole("button",{name:"তালিকায় যোগ করুন"}).click();
+  await page.evaluate(()=>{globalThis.__firestoreTestState.products[0].data.price=130;});
+  await page.getByRole("button",{name:"বিক্রয় সম্পন্ন করুন"}).click();
+  assert.equal(await page.evaluate(()=>globalThis.__firestoreTestState.posSales.length),1);
+  assert.equal(await page.evaluate(()=>globalThis.__firestoreTestState.products[0].data.stockQuantity),3);
+
   const denied = await browser.newPage();
   await denied.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js",route=>route.fulfill({status:200,contentType:"text/javascript",body:appModule}));
   await denied.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js",route=>route.fulfill({status:200,contentType:"text/javascript",body:authModule}));
