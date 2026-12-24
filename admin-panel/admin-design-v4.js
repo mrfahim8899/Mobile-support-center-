@@ -154,6 +154,39 @@
     renderPager(table);
   });
 
+  let dynamicTableNumber = 0;
+  const dynamicTableObservers = [];
+  function registerDynamicTables() {
+    const content = document.querySelector("#appView .content");
+    if (!content) return;
+    content.querySelectorAll(".page .table-wrap table").forEach((table) => {
+      if (tableIds.includes(table.id) || table.dataset.mscV4Enhanced === "true") return;
+      table.dataset.mscV4Enhanced = "true";
+      if (!table.id) table.id = "mscV4DataTable" + (++dynamicTableNumber);
+      pageState.set(table.id, { page: 1 });
+      makePager(table);
+      table.addEventListener("click", (event) => {
+        const header = event.target.closest("th");
+        if (!header || !table.contains(header) || header.querySelector('input[type="checkbox"]')) return;
+        sortTable(table, header);
+      });
+      const body = table.tBodies[0];
+      if (body) {
+        const observer = new MutationObserver(() => renderPager(table));
+        observer.observe(body, { childList: true, subtree: true });
+        dynamicTableObservers.push(observer);
+      }
+      renderPager(table);
+    });
+  }
+  const appContent = document.querySelector("#appView .content");
+  if (appContent) {
+    const dynamicTableObserver = new MutationObserver(registerDynamicTables);
+    dynamicTableObserver.observe(appContent, { childList: true, subtree: true });
+    dynamicTableObservers.push(dynamicTableObserver);
+    registerDynamicTables();
+  }
+
   const productGrid = $("mscProductGrid");
   if (productGrid) {
     const observer = new MutationObserver(renderProductGridPager);
