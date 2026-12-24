@@ -17,6 +17,7 @@ let revenueOrders = [];
 let revenuePosSales = [];
 let revenueUnsubs = [];
 let revenueObserver = null;
+let revenueLoading = false;
 
 const money = (value) => "৳" + (Number.isFinite(Number(value)) ? Number(value).toLocaleString("en-BD", { maximumFractionDigits: 2 }) : "0");
 const dateText = (value) => {
@@ -120,6 +121,7 @@ function updateProductRevenue() {
 }
 function stopProductRevenueSync() {
   revenueLoadVersion++;
+  revenueLoading = false;
   revenueUnsubs.forEach((unsubscribe)=>unsubscribe());
   revenueUnsubs=[];
   if(revenueObserver){revenueObserver.disconnect();revenueObserver=null;}
@@ -127,8 +129,9 @@ function stopProductRevenueSync() {
 let revenueLoadVersion = 0;
 async function startProductRevenueSync() {
   const target=$("totalRevenue");
-  if(!target||revenueUnsubs.length)return;
+  if(!target||!adminReady||revenueLoading)return;
   const version = ++revenueLoadVersion;
+  revenueLoading = true;
   revenueObserver=new MutationObserver(updateProductRevenue);
   revenueObserver.observe(target,{childList:true,subtree:true,characterData:true});
   try {
@@ -142,8 +145,13 @@ async function startProductRevenueSync() {
     updateProductRevenue();
   } catch (error) {
     console.error("One-time revenue summary read failed:",error);
+  } finally {
+    if (version === revenueLoadVersion) revenueLoading = false;
   }
 }
+window.addEventListener("msc:admin-refresh", () => {
+  if (adminReady) startProductRevenueSync();
+});
 
 function renderPosCart(root) {
   const cart = node("div", undefined, "glass card");
