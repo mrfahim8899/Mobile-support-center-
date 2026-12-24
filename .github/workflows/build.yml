@@ -105,7 +105,10 @@ jobs:
           match = re.search(r'<script\s+type="module">(.*?)</script>', html, re.S)
           assert match, "customer storefront module script not found"
           Path("/tmp/storefront.mjs").write_text(match.group(1), encoding="utf-8")
-          assert 'onSnapshot(collection(db,"products")' in html, "Firestore product listener missing"
+          assert 'onSnapshot(collection(db,"products")' not in html, "Storefront products should not use a real-time listener"
+          assert 'query(collection(db,"products"),limit(PRODUCT_PAGE_SIZE))' in html, "Initial 20-product query missing"
+          assert 'startAfter(lastProductDoc)' in html, "Cursor-based product pagination missing"
+          assert 'persistentLocalCache' in html, "Persistent Firestore browser cache missing"
           assert 'batch.set(orderRef,data)' in html, "Firestore order write path missing"
           assert "./store-enhancements.css" in parser.stylesheets, "storefront enhancement stylesheet is not linked"
           assert "./store-enhancements.js" in html, "storefront enhancement module is not linked"
