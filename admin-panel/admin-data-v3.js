@@ -141,6 +141,11 @@ async function renderPage(pageId) {
     return;
   }
   const settings = await readStoreSettings();
+  if (settings.error) {
+    const title = pageId === "onlineStore" ? "Online Store" : pageId === "shopChannel" ? "Shop" : pageId === "discounts" ? "Discounts" : "Marketing";
+    finish(title, "Firestore settings পড়া যায়নি।", [node("p", settings.error, "notice")]);
+    return;
+  }
   if (pageId === "marketing") {
     const data = settings.data || {};
     const banners = Array.isArray(data.banners) ? data.banners : [];
