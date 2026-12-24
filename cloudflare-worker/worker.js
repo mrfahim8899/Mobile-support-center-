@@ -282,7 +282,7 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin, res
         "Product: " + subject
       ].join("\n");
       result = await callGroqWithRetry([
-        { role: "system", content: "You convert live research excerpts into valid JSON. Output JSON only." },
+        { role: "system", content: "You convert live research excerpts into compact JSON. Output JSON only." },
         { role: "user", content: compactPrompt + "\nLIVE SOURCES:\n" + evidence }
       ], Math.min(maxOutputTokens, 450));
       if (result.networkError) return { error: json({ ok: false, error: clean(result.networkError?.message, 300) || "Groq Free AI network request failed." }, 502, origin) };
