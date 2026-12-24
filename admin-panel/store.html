@@ -138,6 +138,22 @@ footer{color:#7b8798;border-color:#e5eaf1}
 <link rel="stylesheet" href="./store-visual-showcase.css">
 <link rel="stylesheet" href="./store-my-orders-fix.css">
 <link rel="stylesheet" href="./store-product-detail-popup.css">
+<style id="msc-mobile-product-layout-fix">
+/* Keep the product catalogue readable on phones and prevent page-level sideways scrolling. */
+html,body{max-width:100%;overflow-x:clip}
+@media(max-width:760px){
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;width:100%;min-width:0}
+  .grid>*{min-width:0}
+  .product{min-width:0;width:100%}
+  .pbody,.pname{min-width:0;overflow-wrap:anywhere}
+  .pactions{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pactions .btn{min-width:0;padding-left:5px;padding-right:5px;font-size:12px}
+  .photo{height:clamp(135px,34vw,180px)}
+}
+@media(max-width:380px){
+  .pactions{grid-template-columns:1fr}
+}
+</style>
 </head>
 <body>
 <header class="top"><div class="wrap topinner"><a class="brand" href="./store.html"><span class="logo"><img src="https://res.cloudinary.com/yzsx34jh/image/upload/v1798129326/mobile-support-centre/msc-brand-logo.webp" alt="Mobile Support Centre logo"></span><span><b>Mobile Support Centre</b><small>Shop · Service · Support</small></span></a><nav class="nav"><button class="btn" id="languageToggle" type="button" style="display:inline-flex">English</button><a class="btn" href="#products">প্রোডাক্ট</a><button class="btn" id="profileOpen" type="button" aria-label="প্রোফাইল" title="প্রোফাইল">👤</button><button class="btn primary" id="cartOpen">কার্ট <span id="cartCount">0</span></button></nav></div></header>
