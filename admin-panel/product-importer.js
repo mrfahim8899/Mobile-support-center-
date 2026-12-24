@@ -71,6 +71,7 @@ async function openDraft(id) {
     $("specs").value=JSON.stringify(selectedDraft.specs||{},null,2);
     $("imageUrl").value=safeText(selectedDraft.imageUrl);
     $("publishBtn").disabled=selectedDraft.productStatus==="published";
+    $("deleteDraftBtn").disabled=selectedDraft.productStatus==="published";
     status("editorStatus","");
     $("editorPanel").scrollIntoView({behavior:"smooth",block:"start"});
   }catch(e){status("editorStatus",e.message,true);}
@@ -112,6 +113,18 @@ $("saveDraftBtn").addEventListener("click",async()=>{
   if(!selectedDraftId)return;
   try{const changes=draftChanges();const result=await api("/drafts/"+selectedDraftId,{method:"PUT",body:JSON.stringify(changes)});selectedDraft=result.draft;status("editorStatus","Draft সংরক্ষণ হয়েছে।");}
   catch(e){status("editorStatus",e.message,true);}
+});
+$("deleteDraftBtn").addEventListener("click",async()=>{
+  if(!selectedDraftId)return;
+  if(!window.confirm("এই unpublished Draft এবং তার Import Job স্থায়ীভাবে মুছে ফেলবেন?"))return;
+  $("deleteDraftBtn").disabled=true;
+  try{
+    await api("/drafts/"+selectedDraftId,{method:"DELETE"});
+    selectedDraftId=null;selectedDraft=null;
+    $("editorPanel").classList.add("hidden");
+    status("startStatus","Draft মুছে ফেলা হয়েছে।");
+    await loadJobs();
+  }catch(e){status("editorStatus",e.message,true);$("deleteDraftBtn").disabled=false;}
 });
 $("publishBtn").addEventListener("click",async()=>{
   if(!selectedDraftId)return;
