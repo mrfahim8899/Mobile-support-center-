@@ -102,7 +102,7 @@ jobs:
           parser.feed(html)
           assert parser.ids.count("profileOpen") == 1, "profileOpen must exist exactly once"
           assert "./store-olive-theme.css" in parser.stylesheets, "olive theme stylesheet is not linked"
-          match = re.search(r'<script\\s+type="module">(.*?)</script>', html, re.S)
+          match = re.search(r'<script\s+type="module">(.*?)</script>', html, re.S)
           assert match, "customer storefront module script not found"
           Path("/tmp/storefront.mjs").write_text(match.group(1), encoding="utf-8")
           assert 'onSnapshot(collection(db,"products")' in html, "Firestore product listener missing"
