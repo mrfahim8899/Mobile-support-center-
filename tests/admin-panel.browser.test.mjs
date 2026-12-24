@@ -235,7 +235,36 @@ try {
   assert.deepEqual(designErrors,[]);
   await designPage.close();
 
-  console.log("Admin Panel browser smoke tests: PASS (7 data pages, POS stock transaction, non-admin gate, product tabs/search/filter/grid/list/selection/bulk edit/export/delete)");
+  const uiPage = await browser.newPage();
+  const uiErrors = [];
+  uiPage.on("pageerror", error => uiErrors.push(error.message));
+  await uiPage.goto("http://127.0.0.1:4173/tests/fixtures/admin-ui-v2-browser.html");
+  await uiPage.locator('#nav [data-page="orders"]').click();
+  await uiPage.locator("#ordersPage").waitFor({state:"visible"});
+  await uiPage.locator('#nav [data-page="repairs"]').click();
+  await uiPage.locator("#repairsPage").waitFor({state:"visible"});
+  await uiPage.locator("#mscGlobalSearch").fill("Test Charger");
+  await uiPage.locator("#productsPage").waitFor({state:"visible"});
+  assert.equal(await uiPage.locator("#productsTable tbody tr").first().isVisible(),true);
+  await uiPage.locator('button[aria-label="Notifications"]').click();
+  assert.equal(await uiPage.locator("#mscNotificationPanel").evaluate(el=>el.classList.contains("open")),true);
+  await uiPage.locator(".msc-profile-btn").click();
+  assert.equal(await uiPage.locator("#mscProfilePanel").evaluate(el=>el.classList.contains("open")),true);
+  await uiPage.locator(".msc-mobile-menu-toggle").click();
+  assert.equal(await uiPage.locator("body").evaluate(el=>el.classList.contains("msc-sidebar-collapsed")),true);
+  await uiPage.locator(".msc-stat-menu-btn").first().click();
+  assert.equal(await uiPage.locator(".msc-stat-menu.open").count(),1);
+  assert.equal(await uiPage.locator("#mscOrdersBadge").innerText(),"2");
+  const productExportPromise=uiPage.waitForEvent("download");
+  await uiPage.locator("#mscExportProductsBtn").click();
+  const productExport=await productExportPromise;
+  assert.match(productExport.suggestedFilename(),/mobile-service-center-products\.csv/);
+  await uiPage.locator("#nav [data-page=\"marketing\"]").click();
+  assert.equal(await uiPage.locator("#mscMarketingSubmenu").evaluate(el=>el.classList.contains("open")),true);
+  assert.deepEqual(uiErrors,[]);
+  await uiPage.close();
+
+  console.log("Admin Panel browser smoke tests: PASS (real-data pages, dashboard chart/low stock, table sorting/pagination, backup, navigation/toolbar, POS, product bulk actions and admin gate)");
 
 } finally {
   await browser.close();
