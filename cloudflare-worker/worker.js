@@ -236,10 +236,10 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin, res
       return { networkError: error };
     }
   };
-  const callGroqWithRetry = async (messages, tokenLimit) => {
+  const callGroqWithRetry = async (messages, tokenLimit, useJsonMode = true) => {
     let result;
     for (let attempt = 0; attempt < 3; attempt++) {
-      result = await callGroq(messages, tokenLimit);
+      result = await callGroq(messages, tokenLimit, useJsonMode);
       if (result.networkError || result.response?.status !== 429 || attempt === 2) return result;
       const message = clean(result.data?.error?.message || result.data?.message, 500);
       const headerWait = Number(result.response.headers.get("Retry-After"));
