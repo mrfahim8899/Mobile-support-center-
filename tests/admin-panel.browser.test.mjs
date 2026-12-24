@@ -208,7 +208,7 @@ try {
   assert.equal(await designPage.locator("#mscLowStockThreshold").inputValue(),"5");
   const contrastAudit = await designPage.evaluate(() => {
     const luminance = (color) => {
-      const values = color.match(/[\\d.]+/g)?.slice(0,3).map(Number) || [];
+      const values = color.match(/[\d.]+/g)?.slice(0,3).map(Number) || [];
       if (values.length !== 3) return 0;
       const linear = values.map((v) => { const x=v/255; return x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4; });
       return 0.2126*linear[0]+0.7152*linear[1]+0.0722*linear[2];
