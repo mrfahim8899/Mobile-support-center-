@@ -195,6 +195,10 @@ try {
   const orderPager=designPage.locator('[data-msc-v4-pager="ordersTable"]');
   await orderPager.getByRole("button",{name:"Next"}).click();
   await orderPager.getByText("11–12 / 12").waitFor();
+  const gridPager = designPage.locator('[data-msc-v4-grid-pager]');
+  await gridPager.getByRole("button",{name:"Next"}).click();
+  await gridPager.getByText("11–12 / 12").waitFor();
+  assert.equal(await designPage.locator("#mscProductGrid .msc-product-card:visible").count(),2);
   await designPage.locator("#ordersTable thead th").first().click();
   assert.equal(await designPage.locator("#ordersTable tbody tr").first().locator("td").first().innerText(),"Order 01");
   await designPage.locator("#mscV4BackupBtn").waitFor({state:"visible"});
