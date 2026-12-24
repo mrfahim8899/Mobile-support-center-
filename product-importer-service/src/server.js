@@ -205,7 +205,7 @@ export function draftFrom(product, jobId) {
   if (!product.sourcePrice) warnings.push("সোর্স দাম পাওয়া যায়নি; Admin নিজে যাচাই করবেন।");
   if (!product.images.length) warnings.push("পণ্যের ছবি পাওয়া যায়নি; Publish বন্ধ থাকবে।");
   if (!product.brand) warnings.push("Brand নিশ্চিত নয়।");
-  if (!product.sku) warnings.push("Model/SKU পাওয়া যায়নি।");
+  if (!product.sku) warnings.push("Source Model/SKU পাওয়া যায়নি; অভ্যন্তরীণ SKU তৈরি করা হয়েছে।");
   if (!product.description) warnings.push("Description পাওয়া যায়নি।");
   if (product.sourceCurrency && product.sourceCurrency !== "BDT") warnings.push("Source currency BDT নয়; Admin-এর যাচাই প্রয়োজন।");
   return {
@@ -216,9 +216,9 @@ export function draftFrom(product, jobId) {
     costPrice: null, mrp: null, sellingPrice: product.sourceCurrency === "BDT" ? product.sourcePrice : null,
     stock: null, barcode: cleanText(product.barcode,80),
     shortDesc_en: cleanText(product.description,1200), shortDesc_bn: null,
-    specs: product.specs || {}, variants: [],
+    specs: Object.keys(product.specs || {}).length ? product.specs : null,
     compatibleModels: product.compatibleModels || null, images: [], variants: null, warnings,
-    fieldSources: product.fieldSources || {},
+    fieldSources: { ...(product.fieldSources || {}), sku: product.sku ? (product.fieldSources?.sku || "jsonld:sku") : "generated:sourceUrl-hash" },
     sourceAvailability: product.stock, imageStatus: "pending",
     createdAt: new Date(), updatedAt: new Date()
   };
