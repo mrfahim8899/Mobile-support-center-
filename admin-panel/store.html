@@ -463,12 +463,12 @@ $("reviewsNext")?.addEventListener("click",()=> $("reviewsCarousel")?.scrollBy({
   const box=$("cartItems");
   if(box&&!$("cartDeliverySummary")){
    const summary=document.createElement("div");summary.id="cartDeliverySummary";summary.className="delivery-preview";summary.style.cssText="padding:14px 0;border-top:1px solid var(--line);display:grid;gap:9px";
-   summary.innerHTML=deliveryMarkup("cart")+'<div class="delivery-totals" style="display:grid;gap:6px"><div>পণ্যের মূল্য: <strong id="cartSubtotalValue">৳০</strong></div><div>ডেলিভারি চার্জ: <strong id="cartDeliveryValue">৳১৩০</strong></div><div style="font-size:17px">সর্বমোট: <strong id="cartGrandTotalValue">৳১৩০</strong></div></div>';
+   summary.innerHTML=deliveryMarkup("cart")+'<div class="delivery-totals" style="display:grid;gap:6px"><div>পণ্যের মূল্য: <strong id="cartSubtotalValue">৳০</strong></div><div>ডেলিভারি চার্জ: <strong id="cartDeliveryValue">৳১৩০</strong></div><div style="font-size:17px">সর্বমোট: <strong id="cartGrandTotalValue">৳১৩০</strong></div></div><div class="copy-row"><span>bKash: <b>'+esc(settings.checkout?.bkashNumber||"01789106501")+'</b></span><button class="btn" data-copy="bkash">Copy</button><span>Nagad: <b>'+esc(settings.checkout?.nagadNumber||"01847663254")+'</b></span><button class="btn" data-copy="nagad">Copy</button></div>';
    box.appendChild(summary);$("cartDeliveryZone").addEventListener("change",e=>{selectedDeliveryZone=e.target.value;syncDeliveryUI()});
   }
   const form=$("checkoutForm");
   if(form&&!$("checkoutDeliverySummary")){const summary=document.createElement("div");summary.id="checkoutDeliverySummary";summary.className="delivery-preview group full";summary.style.cssText="padding:12px;border-radius:12px;background:var(--msc-soft,#e6ece2);color:var(--msc-olive,#3e5132);font-weight:700";const paymentGroup=$("paymentMethod")?.closest(".group");if(paymentGroup)paymentGroup.parentNode.insertBefore(summary,paymentGroup);else form.querySelector(".formgrid")?.appendChild(summary)}
-  if(form&&!$("checkoutDeliveryZone")){const holder=document.createElement("div");holder.innerHTML=deliveryMarkup("checkout");const paymentGroup=$("paymentMethod")?.closest(".group");const grid=form.querySelector(".formgrid");if(paymentGroup)grid.insertBefore(holder.firstElementChild,paymentGroup);else grid?.appendChild(holder.firstElementChild);$("checkoutDeliveryZone").addEventListener("change",e=>{selectedDeliveryZone=e.target.value;syncDeliveryUI()})}
+  if(form&&!$("checkoutDeliveryZone")){const holder=document.createElement("div");holder.innerHTML=deliveryMarkup("checkout");const paymentGroup=$("paymentMethod")?.closest(".group");const grid=form.querySelector(".formgrid");if(paymentGroup){while(holder.firstChild)grid.insertBefore(holder.firstChild,paymentGroup)}else while(holder.firstChild)grid?.appendChild(holder.firstChild);$("checkoutDeliveryZone").addEventListener("change",e=>{selectedDeliveryZone=e.target.value;syncDeliveryUI()})}
   syncDeliveryUI();
  }
  const originalRenderCart=renderCart;
@@ -477,6 +477,7 @@ $("reviewsNext")?.addEventListener("click",()=> $("reviewsCarousel")?.scrollBy({
  updatePaymentHint=function(){previousCheckoutHint();syncDeliveryUI()};
  $("customerCity").addEventListener("input",()=>{selectedDeliveryZone=isPekuaUpazila($("customerCity").value)?"pekua":"outside";syncDeliveryUI();previousCheckoutHint()});
  installDeliveryControls();
+ document.addEventListener("click",async e=>{const b=e.target.closest("[data-copy]");if(!b)return;const val=b.dataset.copy==="bkash"?(settings.checkout?.bkashNumber||"01789106501"):(settings.checkout?.nagadNumber||"01847663254");try{await navigator.clipboard.writeText(val);const old=b.textContent;b.textContent="Copied";setTimeout(()=>b.textContent=old,1300)}catch{b.textContent=val}});
 })();
 </script>
 <script>
