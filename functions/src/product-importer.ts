@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { getApp } from "firebase-admin/app";
 import { lookup } from "node:dns/promises";
 import net from "node:net";
 import { CloudTasksClient } from "@google-cloud/tasks";
@@ -15,7 +16,7 @@ const serviceUrl = defineString("PRODUCT_IMPORT_SERVICE_URL");
 const taskServiceAccount = defineString("PRODUCT_IMPORT_TASK_SERVICE_ACCOUNT");
 const allowedHosts = defineString("PRODUCT_IMPORT_ALLOWED_HOSTS", { default: "oraimoshop.com" });
 const tasks = new CloudTasksClient();
-const db = () => getFirestore(undefined, databaseId.value());
+const db = () => getFirestore(getApp(), databaseId.value());
 
 function requireAdmin(request: { auth?: { uid: string; token: Record<string, unknown> } | null }): string {
   const uid = request.auth?.uid;
