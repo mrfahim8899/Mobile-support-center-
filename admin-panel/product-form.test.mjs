@@ -127,3 +127,11 @@ test("Bulk Import keeps successful product previews when individual research ite
   assert.match(app, /const failures = Array\.isArray\(result\.failedProducts\)/);
   assert.match(app, /প্রিভিউ প্রস্তুত:/);
 });
+
+
+test("Bulk Import uses flexible evidence-based validation and keeps missing optional fields editable", () => {
+  assert.match(worker, /normalizeGroundedProduct\(grounded\.data, index \+ 1, categoryPrefix, defaultPrice, "flexible"\)/);
+  assert.match(worker, /if \(!flexible && invalidOriginalPrice\)/);
+  assert.match(app, /Number\(p\.suggestedPriceBDT\) > 0 \? Number\(p\.suggestedPriceBDT\) : ""/);
+  assert.ok(app.includes('warranty:String(p.warranty||"").trim()'));
+});
