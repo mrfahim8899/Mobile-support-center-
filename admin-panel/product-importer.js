@@ -57,6 +57,7 @@ async function openDraft(id) {
   $("editorPanel").classList.remove("hidden");
   $("draftMeta").textContent="Source: "+selectedDraft.sourceUrl+" • Job: "+selectedDraft.jobStatus+" • Product: "+selectedDraft.productStatus;
   $("warnings").textContent=(selectedDraft.warnings||[]).join(" • ")||"কোনো সতর্কতা নেই।";
+  $("fieldSources").textContent=JSON.stringify(selectedDraft.fieldSources||{},null,2);
   $("draftImages").replaceChildren();
   for(const url of selectedDraft.images||[]){const img=document.createElement("img");img.src=url;img.alt="সংরক্ষিত Product Image";$("draftImages").append(img);}
   $("titleEn").value=safeText(selectedDraft.title_en);$("titleBn").value=safeText(selectedDraft.title_bn);
