@@ -221,3 +221,14 @@ body:not(.light) th { color:#e6f2f1; }
 body:not(.light) .msc-pagination,
 body:not(.light) .msc-stock-threshold,
 body:not(.light) .msc-backup-status { color:#b4c9c8; }
+
+
+/* Keep the Settings navigation labels clearly white in the sidebar. */
+#nav > button[data-page="settings"],
+#nav > button[data-page="appControl"] {
+  color: #fff;
+}
+#nav > button[data-page="settings"]::before,
+#nav > button[data-page="appControl"]::before {
+  color: #fff;
+}
