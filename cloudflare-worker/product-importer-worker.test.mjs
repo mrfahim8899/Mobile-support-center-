@@ -57,3 +57,11 @@ test("extracts verified JSON-LD fields and leaves unknown commercial values null
   assert.equal(draft.productStatus, "draft");
   assert.equal(draft.imageStatus, "missing");
 });
+
+test("extracts OpenGraph fallback metadata when JSON-LD is absent", () => {
+  const html = '<html><head><meta property="og:title" content="Oraimo FreePods"><meta property="og:description" content="Bluetooth earbuds"><meta property="og:image" content="https://oraimoshop.com/images/freepods.jpg"></head></html>';
+  const draft = parsePage(html, "https://oraimoshop.com/product/freepods");
+  assert.equal(draft.title_en, "Oraimo FreePods");
+  assert.equal(draft.shortDesc_en, "Bluetooth earbuds");
+  assert.equal(draft.imageCandidate, "https://oraimoshop.com/images/freepods.jpg");
+});
