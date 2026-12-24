@@ -118,7 +118,12 @@ service cloud.firestore {
 
       // The mirrored order is readable by its owner/admin, but customers cannot
       // modify payment verification fields in either order copy.
-      match /orders/{orderId} {
+      // Point of Sale records are private to trusted admins.
+    match /posSales/{saleId} {
+      allow read, create, update, delete: if admin();
+    }
+
+    match /orders/{orderId} {
         allow create: if owner(userId) &&
           request.resource.data.userId == userId &&
           validCustomerPaymentSubmission();
