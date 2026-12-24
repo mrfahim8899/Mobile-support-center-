@@ -188,7 +188,8 @@ try {
   designPage.on("pageerror", error => designErrors.push(error.message));
   await designPage.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js",route=>route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Type":"text/javascript"},body:appModule}));
   await designPage.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js",route=>route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Type":"text/javascript"},body:authModule}));
-  await designPage.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js",route=>route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Type":"text/javascript"},body:firestoreModule}));
+  const designFirestoreModule = firestoreModule.replace("stockQuantity:5,stock:5,inStock:true","stockQuantity:2,stock:2,inStock:true");
+  await designPage.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js",route=>route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Type":"text/javascript"},body:designFirestoreModule}));
   await designPage.goto("http://127.0.0.1:4173/tests/fixtures/admin-design-v4-browser.html?admin=1");
   try {
     await designPage.waitForFunction(()=>document.querySelectorAll("#mscSalesChart .msc-sales-day").length===7,{timeout:10000});
@@ -204,7 +205,7 @@ try {
     throw error;
   }
   await designPage.locator("#mscLowStockList").getByText("Test Charger").waitFor({state:"visible"});
-  assert.equal(await designPage.locator("#mscLowStockThreshold").inputValue(),"5");
+  assert.equal(await designPage.locator("#mscLowStockThreshold").inputValue(),"2");
   const orderPager=designPage.locator('[data-msc-v4-pager="ordersTable"]');
   await orderPager.getByRole("button",{name:"Next"}).click();
   await orderPager.getByText("11–12 / 12").waitFor();
