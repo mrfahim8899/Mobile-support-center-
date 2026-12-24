@@ -1,0 +1,16 @@
+# Mobile Support Center — Product Importer Cloud Run service
+
+This service is invoked only by Cloud Tasks using an OIDC identity token. It accepts one allowlisted HTTPS product URL, extracts Product JSON-LD/OpenGraph/HTML, optionally renders the page with Playwright, converts eligible images to WebP with Sharp, and uploads them to the existing Cloudinary unsigned preset.
+
+## Required environment
+- `FIRESTORE_DATABASE_ID`
+- `PRODUCT_IMPORT_ALLOWED_HOSTS` (comma-separated exact domains; MVP default is `oraimoshop.com`)
+- `CLOUD_RUN_URL` (service URL; used as OIDC audience)
+- `TASK_INVOKER_SERVICE_ACCOUNT` (Cloud Tasks OIDC service-account email)
+- `CLOUDINARY_CLOUD_NAME` (default: `dxzz341hj`)
+- `CLOUDINARY_UPLOAD_PRESET` (default: `msc_unsigned`)
+
+## Deploy prerequisites
+Enable Cloud Run, Cloud Tasks, Firestore and Artifact Registry APIs. Create a queue and a dedicated service account. Deploy this folder as a Cloud Run service with authentication required; grant the task service account `roles/run.invoker`, and the runtime service account only the Firestore access it needs. Configure the Cloud Tasks queue to target `POST /tasks/import-product` and send an OIDC token with the dedicated service account.
+
+No Firebase/Cloud Run deployment or billing setting is changed by this repository change. CAPTCHA, 403 and rate-limit responses are not bypassed.
