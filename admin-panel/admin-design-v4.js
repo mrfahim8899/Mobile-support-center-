@@ -198,7 +198,8 @@
     const recent = $("recentOrders")?.closest(".card");
     if (recent) recent.after(insights); else dashboard.append(insights);
     const threshold = $("mscLowStockThreshold");
-    const saved = Number(localStorage.getItem("msc-low-stock-threshold"));
+    const savedValue = localStorage.getItem("msc-low-stock-threshold");
+    const saved = savedValue === null ? 5 : Number(savedValue);
     threshold.value = Number.isInteger(saved) && saved >= 0 && saved <= 1000 ? saved : 5;
     threshold.addEventListener("change", () => {
       const next = Number(threshold.value);
