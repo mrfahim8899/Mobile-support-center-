@@ -1,8 +1,16 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const campaignLink = document.querySelector('#mscMarketingSubmenu button[data-page="marketing"]');
-  if (campaignLink) campaignLink.textContent = "Campaigns";
+  const renameCampaignLink = () => {
+    const campaignLink = document.querySelector('#mscMarketingSubmenu button[data-page="marketing"]');
+    if (!campaignLink) return false;
+    campaignLink.textContent = "Campaigns";
+    return true;
+  };
+  if (!renameCampaignLink() && $("nav")) {
+    const navObserver = new MutationObserver(() => { if (renameCampaignLink()) navObserver.disconnect(); });
+    navObserver.observe($("nav"), { childList: true, subtree: true });
+  }
   const pageSize = 10;
   const tableIds = ["productsTable", "ordersTable", "repairsTable", "customersTable", "feedbackTable"];
   const pageState = new Map();
