@@ -191,15 +191,15 @@ function draftFrom(product, jobId) {
     stock: null, barcode: cleanText(product.barcode,80), warranty: null,
     shortDesc_en: cleanText(product.description,1200), shortDesc_bn: null,
     specs: product.specs || {}, variants: [],
-    compatibleModels: [], images: [], warnings,
+    compatibleModels: null, images: [], variants: null, warnings,
     fieldSources: product.fieldSources || {},
     sourceAvailability: product.stock, imageStatus: "pending",
     createdAt: new Date(), updatedAt: new Date()
   };
 }
-async function downloadImage(rawUrl, pageHost) {
+async function downloadImage(rawUrl, allowedRoot) {
   const url = await validateAllowedUrl(rawUrl);
-  if (url.hostname !== pageHost && !url.hostname.endsWith("." + pageHost)) throw new Error("Image host is outside the source domain.");
+  if (url.hostname !== allowedRoot && !url.hostname.endsWith("." + allowedRoot)) throw new Error("Image host is outside the source domain.");
   const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(12000), headers: { "User-Agent": "MobileSupportCenterProductImporter/1.0" } });
   if (response.status >= 300 && response.status < 400) throw new Error("Image redirect blocked for safety.");
   if (!response.ok) throw new Error("Image fetch failed.");
@@ -287,9 +287,10 @@ app.post("/tasks/import-product", async (req,res) => {
     const draft = draftFrom(product, jobId);
     const uploaded = [];
     const imageErrors = [];
+    const allowedRoot = ALLOWED_HOSTS.find((domain) => source.hostname === domain || source.hostname.endsWith("." + domain));
     for (const imageUrl of product.images.slice(0, MAX_IMAGES)) {
       try {
-        const stored = await downloadImage(imageUrl, source.hostname);
+        const stored = await downloadImage(imageUrl, allowedRoot);
         if (!uploaded.includes(stored)) uploaded.push(stored);
       } catch (error) { imageErrors.push(String(error.message || error)); }
     }
@@ -309,7 +310,8 @@ app.post("/tasks/import-product", async (req,res) => {
         jobStatus:"failed", error:message, manualEntryRequired:/403|CAPTCHA|Block|blocked/i.test(message), updatedAt:new Date()
       }, { merge:true }).catch(() => {});
     }
-    return res.status(200).json({ ok:false, error:message });
+    const manual = /SOURCE_BLOCKED|CAPTCHA|403|Rate Limit|allowlist|Allowlist/i.test(message);
+    return res.status(manual ? 200 : 503).json({ ok:false, error:message, manualEntryRequired:manual });
   }
 });
-app.listen(PORT, () => console.log("MSC Product Importer listening on", PORT));
+if (process.env.NODE_ENV !== "test") app.listen(PORT, () => console.log("MSC Product Importer listening on", PORT));
