@@ -1,4 +1,5 @@
 import express from "express";
+import { createHash, randomUUID } from "node:crypto";
 import { OAuth2Client } from "google-auth-library";
 import { initializeApp, getApps } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
@@ -12,7 +13,7 @@ import net from "node:net";
 const app = express();
 app.use(express.json({ limit: "64kb" }));
 const authClient = new OAuth2Client();
-if (!getApps().length) initializeApp({ storageBucket: process.env.FIREBASE_STORAGE_BUCKET });
+if (process.env.NODE_ENV !== "test" && !getApps().length) initializeApp({ storageBucket: process.env.FIREBASE_STORAGE_BUCKET });
 const db = () => getFirestore(undefined, process.env.FIRESTORE_DATABASE_ID);
 const PORT = Number(process.env.PORT || 8080);
 const STORAGE_BUCKET = process.env.FIREBASE_STORAGE_BUCKET;
@@ -174,7 +175,7 @@ function cleanText(value, max=3000) {
 export function draftFrom(product, jobId) {
   const category = categoryFor([product.title, product.description].join(" "));
   const title = cleanText(product.title,180);
-  const model = cleanText(product.sku,120);
+  const model = cleanText(product.sku,120) || ("MSC-" + createHash("sha256").update(product.sourceUrl).digest("hex").slice(0,10).toUpperCase());
   const warnings = [];
   if (!product.sourcePrice) warnings.push("সোর্স দাম পাওয়া যায়নি; Admin নিজে যাচাই করবেন।");
   if (!product.images.length) warnings.push("পণ্যের ছবি পাওয়া যায়নি; Publish বন্ধ থাকবে।");
@@ -210,9 +211,9 @@ async function downloadImage(rawUrl, allowedRoot) {
   const metadata = await sharp(buffer, { limitInputPixels: 25_000_000 }).metadata();
   if (!metadata.width || !metadata.height || metadata.width < 180 || metadata.height < 180) throw new Error("Image is too small.");
   const webp = await sharp(buffer).rotate().resize({ width: 1400, height: 1400, fit: "inside", withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
-  const hash = (await import("node:crypto")).createHash("sha256").update(webp).digest("hex");
+  const hash = createHash("sha256").update(webp).digest("hex");
   if (!STORAGE_BUCKET) throw new Error("Firebase Storage bucket is not configured.");
-  const token = crypto.randomUUID();
+  const token = randomUUID();
   const objectPath = "product-images/importer/" + hash + ".webp";
   const file = getStorage().bucket(STORAGE_BUCKET).file(objectPath);
   await file.save(webp, {
