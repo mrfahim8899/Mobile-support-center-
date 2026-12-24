@@ -182,8 +182,8 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin, res
       body: JSON.stringify({
         query,
         type: "auto",
-        numResults: researchOptions.numResults || 8,
-        contents: { text: { maxCharacters: researchOptions.maxCharacters || 1800 }, maxAgeHours: 0, livecrawlTimeout: 12000 }
+        numResults: researchOptions.numResults || 4,
+        contents: { text: { maxCharacters: researchOptions.maxCharacters || 650 }, maxAgeHours: 0, livecrawlTimeout: 12000 }
       })
     });
   } catch (error) {
@@ -196,15 +196,15 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin, res
   }
   const results = Array.isArray(searchData?.results) ? searchData.results : [];
   const sources = results.filter(item => typeof item?.url === "string" && /^https?:\/\//i.test(item.url))
-    .slice(0, researchOptions.numResults || 8).map(item => ({ title: clean(item.title || new URL(item.url).hostname, 180), url: item.url }));
+    .slice(0, researchOptions.numResults || 4).map(item => ({ title: clean(item.title || new URL(item.url).hostname, 180), url: item.url }));
   if (!sources.length) return { error: json({ ok: false, error: "Exa live search returned no usable source URLs. No unverified product data was accepted." }, 502, origin) };
 
-  const evidence = results.slice(0, researchOptions.numResults || 8).map((item, index) =>
+  const evidence = results.slice(0, researchOptions.numResults || 4).map((item, index) =>
     "SOURCE " + (index + 1) + "\nTitle: " + clean(item.title, 180) +
     "\nURL: " + clean(item.url, 1000) +
     "\nPublished: " + clean(item.publishedDate || "not provided", 40) +
-    "\nContent: " + clean(item.text || (Array.isArray(item.highlights) ? item.highlights.join(" ") : ""), researchOptions.maxCharacters || 1800)
-  ).join("\n\n").slice(0, researchOptions.maxEvidenceChars || 8000);
+    "\nContent: " + clean(item.text || (Array.isArray(item.highlights) ? item.highlights.join(" ") : ""), researchOptions.maxCharacters || 650)
+  ).join("\n\n").slice(0, researchOptions.maxEvidenceChars || 3200);
 
   const systemPrompt = [
     "You are a careful live-web-research product catalog specialist for a Bangladesh mobile repair and accessories retailer.",
@@ -225,7 +225,7 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin, res
           model: "openai/gpt-oss-20b",
           messages,
           temperature: 0.1,
-          max_tokens: Math.min(tokenLimit, 3500),
+          max_tokens: Math.min(tokenLimit, 900),
           response_format: { type: "json_object" }
         })
       });
@@ -235,8 +235,22 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin, res
       return { networkError: error };
     }
   };
+  const callGroqWithRetry = async (messages, tokenLimit) => {
+    let result;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      result = await callGroq(messages, tokenLimit);
+      if (result.networkError || result.response?.status !== 429 || attempt === 2) return result;
+      const message = clean(result.data?.error?.message || result.data?.message, 500);
+      const headerWait = Number(result.response.headers.get("Retry-After"));
+      const bodyWait = Number(message.match(/try again in\s+([0-9.]+)\s*s/i)?.[1]);
+      const waitSeconds = Number.isFinite(headerWait) && headerWait > 0 ? headerWait
+        : Number.isFinite(bodyWait) && bodyWait > 0 ? bodyWait : 6;
+      await new Promise(resolve => setTimeout(resolve, Math.min(Math.max(Math.ceil(waitSeconds), 1), 12) * 1000));
+    }
+    return result;
+  };
   const userEvidence = prompt + "\n\nLIVE EXA SEARCH EVIDENCE:\n" + evidence;
-  let result = await callGroq([
+  let result = await callGroqWithRetry([
     { role: "system", content: systemPrompt },
     { role: "user", content: userEvidence }
   ], maxOutputTokens);
@@ -246,7 +260,8 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin, res
     const message = clean(result.data?.error?.message || result.data?.message, 500);
     const headerWait = Number(result.response.headers.get("Retry-After"));
     const bodyWait = Number(message.match(/try again in\s+([0-9.]+)\s*s/i)?.[1]);
-    const waitSeconds = Number.isFinite(headerWait) && headerWait > 0 ? headerWait : bodyWait;
+    const waitSeconds = Number.isFinite(headerWait) && headerWait > 0 ? headerWait
+      : Number.isFinite(bodyWait) && bodyWait > 0 ? bodyWait : 6;
     const errorResponse = json({ ok: false, error: message || "Groq free-tier rate limit reached." }, 429, origin);
     if (Number.isFinite(waitSeconds) && waitSeconds > 0) errorResponse.headers.set("Retry-After", String(waitSeconds));
     return { error: errorResponse };
@@ -256,10 +271,10 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin, res
     const failedGeneration = result.data?.error?.failed_generation || result.data?.failed_generation;
     if (result.response.status === 400 && (failedGeneration || /failed_generation/i.test(message))) {
       const compactPrompt = "Create one compact JSON product object. Use only the live evidence below. Required: name, model, category. Include brand and only verified technical specifications when available. Do not invent price, warranty, colors or compatibility. Omit unknown optional fields. Keep description to one short factual sentence or omit it. Return valid JSON only. Product: " + subject;
-      result = await callGroq([
+      result = await callGroqWithRetry([
         { role: "system", content: "You are a factual product catalog assistant. Return a single valid compact JSON object only. No markdown." },
         { role: "user", content: compactPrompt + "\nLIVE SOURCES:\n" + evidence }
-      ], Math.min(maxOutputTokens, 900));
+      ], Math.min(maxOutputTokens, 500));
       if (result.networkError) return { error: json({ ok: false, error: clean(result.networkError?.message, 300) || "Groq Free AI network request failed." }, 502, origin) };
     }
   }
@@ -298,7 +313,7 @@ async function generateProductDetails(env, modelName, origin) {
     "Product name/model supplied by admin: " + modelName
   ].join("\n");
   try {
-    const grounded = await requestGroundedResearch(env, prompt, 2400, origin);
+    const grounded = await requestGroundedResearch(env, prompt, 700, origin);
     if (grounded.error) return grounded.error;
     const product = normalizeGroundedProduct(grounded.data, 1);
     return json({
@@ -388,18 +403,9 @@ async function generateBulkProductDetails(env, data, origin) {
       "Return a single valid compact JSON object only, no markdown. Product: " + modelName
     ].join("\n");
     try {
-      let grounded = await requestGroundedResearch(env, prompt, 1000, origin, {
-        numResults: 4, maxCharacters: 900, maxEvidenceChars: 3600
+      let grounded = await requestGroundedResearch(env, prompt, 550, origin, {
+        numResults: 4, maxCharacters: 650, maxEvidenceChars: 2600
       });
-      // Respect Groq's actual retry window, including the wait time embedded in its 429 message.
-      for (let attempt = 0; grounded.error && grounded.error.status === 429 && attempt < 2; attempt++) {
-        const retryAfter = Number(grounded.error.headers.get("Retry-After"));
-        const delaySeconds = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 6;
-        await new Promise(resolve => setTimeout(resolve, Math.min(delaySeconds, 20) * 1000));
-        grounded = await requestGroundedResearch(env, prompt, 1000, origin, {
-          numResults: 4, maxCharacters: 900, maxEvidenceChars: 3600
-        });
-      }
       if (grounded.error) {
         const details = await grounded.error.json().catch(() => ({}));
         failedProducts.push({ name: modelName, error: clean(details.error, 500) || "Live research failed for this product." });
