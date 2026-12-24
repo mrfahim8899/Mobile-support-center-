@@ -10,7 +10,7 @@ const json = (body, status = 200, origin = "") => {
   const headers = new Headers({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Vary": "Origin", "X-Content-Type-Options": "nosniff" });
   if (CORS_ORIGINS.has(origin)) {
     headers.set("Access-Control-Allow-Origin", origin);
-    headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
+    headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
     headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
     headers.set("Access-Control-Max-Age", "86400");
   }
@@ -31,8 +31,8 @@ const isPrivateIp = host => /^(localhost|.*\.localhost|.*\.local|127\.|10\.|192\
 function validateProductUrl(raw) {
   let u;
   try { u = new URL(raw); } catch { throw new Error("সঠিক Product URL দিন।"); }
-  if (u.protocol !== "https:" || u.username || u.password || u.port || !ALLOWED_HOSTS.has(u.hostname.toLowerCase()) || isPrivateIp(u.hostname)) {
-    throw new Error("শুধু allowlisted Oraimo HTTPS Product URL গ্রহণযোগ্য।");
+  if (u.protocol !== "https:" || u.username || u.password || u.port || !ALLOWED_HOSTS.has(u.hostname.toLowerCase()) || isPrivateIp(u.hostname) || !/^\\/product\\/[a-z0-9][a-z0-9-]*\\/?$/i.test(u.pathname)) {
+    throw new Error("শুধু Oraimo-এর নির্দিষ্ট HTTPS Product Page URL গ্রহণযোগ্য (যেমন /product/product-name)।");
   }
   u.hash = "";
   return u.toString();
@@ -236,7 +236,7 @@ async function publishDraft(request, env, auth, id, origin) {
 export default {
   async fetch(request, env) {
     const origin=request.headers.get("Origin")||"";
-    if(request.method==="OPTIONS") return CORS_ORIGINS.has(origin)?new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"GET, POST, PUT, OPTIONS","Access-Control-Allow-Headers":"Authorization, Content-Type","Access-Control-Max-Age":"86400","Vary":"Origin"}}):json({ok:false,error:"Origin not allowed"},403);
+    if(request.method==="OPTIONS") return CORS_ORIGINS.has(origin)?new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"GET, POST, PUT, DELETE, OPTIONS","Access-Control-Allow-Headers":"Authorization, Content-Type","Access-Control-Max-Age":"86400","Vary":"Origin"}}):json({ok:false,error:"Origin not allowed"},403);
     if(origin&&!CORS_ORIGINS.has(origin)) return json({ok:false,error:"Origin not allowed"},403);
     const path=new URL(request.url).pathname.replace(/\/+$/,"");
     try {
@@ -273,6 +273,17 @@ export default {
         if(!["Charger","Cable","Cover","Glass","Audio","PowerBank","Other"].includes(old.category))return json({ok:false,error:"Invalid category."},400,origin);
         await env.DB.prepare("UPDATE import_drafts SET data_json=?,updated_at=? WHERE id=?").bind(JSON.stringify(old),Date.now(),draftMatch[1]).run();
         return json({ok:true,draft:old},200,origin);
+      }
+      if(draftMatch&&request.method==="DELETE") {
+        const row=await env.DB.prepare("SELECT data_json FROM import_drafts WHERE id=? AND created_by=?").bind(draftMatch[1],auth.uid).first();
+        if(!row)return json({ok:false,error:"Draft পাওয়া যায়নি।"},404,origin);
+        const draft=JSON.parse(row.data_json);
+        if(draft.productStatus!=="draft"||draft.jobStatus!=="needs_review")return json({ok:false,error:"শুধু unpublished review Draft মুছে ফেলা যাবে।"},409,origin);
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM import_drafts WHERE id=? AND created_by=?").bind(draftMatch[1],auth.uid),
+          env.DB.prepare("DELETE FROM import_jobs WHERE id=? AND created_by=? AND product_status='draft'").bind(draftMatch[1],auth.uid)
+        ]);
+        return json({ok:true,deleted:true},200,origin);
       }
       const publishMatch=path.match(/\/drafts\/([a-f0-9]{32})\/publish$/);
       if(publishMatch&&request.method==="POST")return await publishDraft(request,env,auth,publishMatch[1],origin);
