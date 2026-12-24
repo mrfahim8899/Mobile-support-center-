@@ -6,6 +6,7 @@ const schema = readFileSync(new URL("../ADMIN_PRODUCT_SCHEMA.md", import.meta.ur
 const functions = readFileSync(new URL("../functions/src/product-importer.ts", import.meta.url), "utf8");
 const service = readFileSync(new URL("../product-importer-service/src/server.js", import.meta.url), "utf8");
 const ui = readFileSync(new URL("../admin-panel/product-importer.js", import.meta.url), "utf8");
+const worker = readFileSync(new URL("../cloudflare-worker/product-importer-worker.js", import.meta.url), "utf8");
 test("importer collections are admin-readable and client cannot create jobs, publish or delete drafts", () => {
  assert.match(rules, /match \/productImportJobs\/{jobId}[\s\S]*?allow read: if admin\(\);[\s\S]*?allow write: if false;/);
  assert.match(rules, /match \/productImportDrafts\/{draftId}[\s\S]*?allow create, delete: if false;/);
@@ -23,10 +24,12 @@ test("server blocks non-allowlisted URLs, non-public addresses and CAPTCHA bypas
  assert.match(service, /CAPTCHA বা Block বাইপাস করা হবে না/);
  assert.match(service, /route\.abort\("blockedbyclient"\)/);
 });
-test("publishing requires admin, cost price and stored image, and never overwrites duplicates", () => {
- assert.match(functions, /request\.auth\?\.token\.admin !== true/);
- assert.match(functions, /validMoney\(draft\.costPrice\)/);
- assert.match(functions, /draft\.imageStatus !== "stored"/);
- assert.match(functions, /sourceDuplicate/); assert.match(functions, /skuDuplicate/); assert.match(functions, /barcodeDuplicate/);
- assert.match(functions, /tx\.create\(productRef/); assert.match(ui, /publishProductImportDraft/);
+test("free Cloudflare Worker requires admin, cost price and verified hosted image, and creates Firestore docs only", () => {
+ assert.match(worker, /claims\.admin !== true/);
+ assert.match(worker, /money\(d\.costPrice\)/);
+ assert.match(worker, /res\\.cloudinary\\.com/);
+ assert.match(worker, /currentDocument:\{exists:false\}/);
+ assert.match(worker, /published_sources/);
+ assert.match(ui, /api\("\/drafts\/"+selectedDraftId+"\/publish"/);
+ assert.match(ui, /msc-product-importer\.fahimpekua87\.workers\.dev/);
 });
