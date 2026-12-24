@@ -44,6 +44,9 @@ const firestoreModule = [
   "};",
   "const settings={banners:[{title:'Test Banner',subtitle:'Banner description',active:true,imageUrl:'https://example.com/banner.jpg'}],notice:{enabled:true,text:'Test notice'},coupons:[{code:'TEST10',type:'percent',value:10,active:true}],store:{name:'Mobile Service Center',phone:'01700000000'}};",
   "globalThis.__firestoreTestState=state;",
+  "const watchers={};",
+  "function makeSnapshot(name){return {docs:(state[name]||[]).map(item=>({id:item.id,ref:{path:name+'/'+item.id},data:()=>item.data}))};}",
+  "function notify(name){(watchers[name]||[]).forEach(callback=>callback(makeSnapshot(name)));}",
   "export function getFirestore(){return state}",
   "export function collection(db,name){return {kind:'collection',name}}",
   "export function collectionGroup(db,name){return {kind:'group',name}}",
@@ -61,6 +64,7 @@ const firestoreModule = [
   " const rows=state[ref.name]||[];",
   " return {docs:rows.map(item=>({id:item.id,ref:{path:ref.name+'/'+item.id},data:()=>item.data}))};",
   "}",
+  "export function onSnapshot(ref,callback){watchers[ref.name]??=[];watchers[ref.name].push(callback);queueMicrotask(()=>callback(makeSnapshot(ref.name)));return ()=>{watchers[ref.name]=watchers[ref.name].filter(item=>item!==callback)}}",
   "export function serverTimestamp(){return new Date()}",
   "export async function runTransaction(db,callback){",
   " const updates=[],sets=[];",
@@ -72,6 +76,7 @@ const firestoreModule = [
   " await callback(tx);",
   " for(const [ref,data] of updates){const [name,id]=ref.path.split('/');const item=(state[name]||[]).find(x=>x.id===id);if(!item)throw new Error('Missing test document '+ref.path);item.data={...item.data,...data};}",
   " for(const [ref,data] of sets){const [name,id]=ref.path.split('/');state[name]??=[];state[name].push({id,data});}",
+  " for(const name of new Set([...updates.map(([ref])=>ref.path.split('/')[0]),...sets.map(([ref])=>ref.path.split('/')[0])]))notify(name);",
   "}"
 ].join("\n");
 
@@ -83,6 +88,7 @@ try {
   await page.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js",route=>route.fulfill({status:200,contentType:"text/javascript",body:authModule}));
   await page.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js",route=>route.fulfill({status:200,contentType:"text/javascript",body:firestoreModule}));
   await page.goto("http://127.0.0.1:4173/tests/fixtures/admin-data-browser.html?admin=1");
+  await page.waitForFunction(()=>document.getElementById("totalRevenue")?.textContent==="৳200");
   for(const [id,expected] of [["finances","নিশ্চিত অনলাইন বিক্রয়"],["analytics","POS Sales"],["marketing","Test Banner"],["discounts","TEST10"],["onlineStore","Mobile Service Center"],["shopChannel","Mobile Service Center"]]){
     await page.locator('#nav [data-page="'+id+'"]').click();
     await page.locator("#"+id+"Page").getByText(expected,{exact:false}).waitFor({state:"visible",timeout:5000});
@@ -98,6 +104,7 @@ try {
   assert.equal(await page.evaluate(()=>globalThis.__firestoreTestState.products[0].data.stockQuantity),3);
   assert.equal(await page.evaluate(()=>globalThis.__firestoreTestState.posSales.length),1);
   assert.equal(await page.evaluate(()=>globalThis.__firestoreTestState.posSales[0].data.total),200);
+  await page.waitForFunction(()=>document.getElementById("totalRevenue")?.textContent==="৳400");
 
   await page.evaluate(()=>{globalThis.__firestoreTestState.products[0].data.price=120;});
   await page.locator('#nav [data-page="pointOfSale"]').click();
