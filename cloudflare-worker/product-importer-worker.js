@@ -56,8 +56,12 @@ async function requireAdmin(request) {
 }
 function htmlText(s) { return clean(s.replace(/<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&").replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/\s+/g, " "), 1500); }
 function meta(html, key) {
-  const re = new RegExp('<meta[^>]+(?:property|name)=["\\']' + key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + '["\\'][^>]+content=["\\']([^"\\']*)["\\']', "i");
-  return html.match(re)?.[1] || "";
+  for (const tag of html.match(/<meta\\b[^>]*>/gi) || []) {
+    const name = tag.match(/(?:property|name)=["']([^"']+)["']/i)?.[1];
+    const value = tag.match(/content=["']([^"']*)["']/i)?.[1];
+    if (name?.toLowerCase() === key.toLowerCase() && value) return value;
+  }
+  return "";
 }
 function parsePage(html, sourceUrl) {
   const out = { title_en: null, title_bn: null, brand: null, sku: null, category: "Other", barcode: null, sourcePrice: null, sourceCurrency: null, costPrice: null, mrp: null, sellingPrice: null, stock: null, warranty: null, compatibleModels: null, shortDesc_en: null, shortDesc_bn: null, specs: {}, variants: null, images: [], fieldSources: {}, sourceUrl, imageCandidate: null, warnings: [] };
