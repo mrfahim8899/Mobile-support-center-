@@ -307,7 +307,7 @@ app.post("/tasks/import-product", async (req,res) => {
     draft.images = uploaded;
     draft.imageStatus = uploaded.length ? "stored" : "missing";
     if (imageErrors.length) draft.warnings.push("কিছু ছবি সংরক্ষণ করা যায়নি।");
-    if (!uploaded.length) draft.warnings.push("Cloudinary-তে কোনো ছবি সংরক্ষণ হয়নি; Publish বন্ধ থাকবে।");
+    if (!uploaded.length) draft.warnings.push("Firebase Storage-এ কোনো ছবি সংরক্ষণ হয়নি; Publish বন্ধ থাকবে।");
     const draftRef = db().collection("productImportDrafts").doc(jobId);
     await draftRef.create(draft);
     await jobRef.set({ jobStatus:"needs_review", draftId:jobId, updatedAt:new Date(), warnings:draft.warnings }, { merge:true });
@@ -316,7 +316,7 @@ app.post("/tasks/import-product", async (req,res) => {
     const message = String(error?.message || error).slice(0,500);
     const jobId = req.body?.jobId;
     if (jobId && /^[A-Za-z0-9_-]{20,40}$/.test(jobId)) {
-      await db.collection("productImportJobs").doc(jobId).set({
+      await db().collection("productImportJobs").doc(jobId).set({
         jobStatus:"failed", error:message, manualEntryRequired:/403|CAPTCHA|Block|blocked/i.test(message), updatedAt:new Date()
       }, { merge:true }).catch(() => {});
     }
