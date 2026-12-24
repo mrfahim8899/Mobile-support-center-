@@ -13,7 +13,7 @@
   const createNavButton = (id,label,icon) => {
     let b=existing.get(id);
     if(!b){b=make("button");b.type="button";b.dataset.page=id;b.addEventListener("click",()=>{});}
-    b.dataset.page=id;b.dataset.icon=icon;b.replaceChildren();
+    b.dataset.page=id;b.dataset.icon=icon;b.removeAttribute("data-i18n");b.replaceChildren();
     const span=make("span","msc-nav-text",label);b.append(span);
     if(id==="orders"){const badge=make("span","msc-nav-badge");badge.id="mscOrdersBadge";badge.textContent="0";b.append(badge);}
     return b;
@@ -66,8 +66,7 @@
     if(tools){
       const toggle=make("button","msc-icon-btn msc-mobile-menu-toggle","☰");toggle.type="button";toggle.setAttribute("aria-label","Toggle navigation");toggle.title="Toggle sidebar";
       toggle.addEventListener("click",()=>{if(innerWidth<=850)document.body.classList.toggle("msc-sidebar-open");else document.body.classList.toggle("msc-sidebar-collapsed");});
-      tools.prepend(toggle);
-      const searchWrap=make("div","msc-global-search");const search=make("input");search.type="search";search.placeholder="Search products, orders, customers…";search.setAttribute("aria-label","Global search");search.id="mscGlobalSearch";searchWrap.append(search);tools.prepend(searchWrap);
+      const searchWrap=make("div","msc-global-search");const search=make("input");search.type="search";search.placeholder="Search products, orders, customers…";search.setAttribute("aria-label","Global search");search.id="mscGlobalSearch";searchWrap.append(search);tools.prepend(searchWrap);tools.prepend(toggle);
       const notificationWrap=make("div","msc-notification-wrap");const notification=make("button","msc-icon-btn","♧");notification.type="button";notification.setAttribute("aria-label","Notifications");notification.title="Notifications";
       const panel=make("div","msc-notification-panel");panel.id="mscNotificationPanel";panel.append(make("b","","Notifications"),make("p","","Loading current order and repair alerts…"));
       notification.addEventListener("click",()=>{panel.classList.toggle("open");profilePanel.classList.remove("open");});
@@ -93,7 +92,7 @@
     exportBtn.addEventListener("click",()=>{
       const rows=[...$("productsTable").querySelectorAll("tr")];
       const header=["Image URL","Name","Product ID","Category","Price","Stock","Actions"];
-      const data=[header,...rows.map(tr=>[tr.querySelector("img")?.src||"",tr.cells[1]?.innerText.replace(/\s+/g," ").trim()||"",tr.cells[2]?.innerText||"",tr.cells[3]?.innerText||"",tr.cells[4]?.innerText||"",tr.cells[5]?.innerText||"",""])];
+      const data=[header,...rows.map(tr=>[tr.querySelector("img")?.src||"",tr.cells[1]?.querySelector("b")?.textContent||tr.cells[1]?.innerText.replace(/\s+/g," ").trim()||"",tr.cells[1]?.querySelector("small")?.textContent||"",tr.cells[2]?.innerText||"",tr.cells[3]?.innerText||"",tr.cells[4]?.innerText||"",""])];
       if(rows.length===0){window.showAdminToast?.("Export করার মতো কোনো পণ্য নেই।","update");return;}
       const csv=data.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
       const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"});const url=URL.createObjectURL(blob);const a=make("a");a.href=url;a.download="mobile-service-center-products.csv";a.click();URL.revokeObjectURL(url);
