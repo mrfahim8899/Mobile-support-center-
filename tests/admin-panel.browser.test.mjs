@@ -170,8 +170,10 @@ try {
   assert.deepEqual(await productsPage.evaluate(()=>window.lastBulkEdit.ids),["202","101"]);
   assert.equal(await productsPage.evaluate(()=>window.lastBulkEdit.productStatus),"archived");
 
-  const downloadPromise=productsPage.waitForEvent("download");
+  await productsPage.waitForFunction(()=>document.getElementById("mscSelectedCount")?.textContent==="0 selected");
   await productsPage.locator("#mscProductGrid input[value="+"202"+"]").check();
+  await productsPage.waitForFunction(()=>document.getElementById("mscSelectedCount")?.textContent==="1 selected"&&!document.getElementById("mscBulkBar")?.classList.contains("hidden"));
+  const downloadPromise=productsPage.waitForEvent("download");
   await productsPage.locator("#mscBulkExport").click();
   const download=await downloadPromise;
   assert.match(download.suggestedFilename(),/selected-products\.csv/);
