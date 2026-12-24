@@ -184,7 +184,7 @@ export function draftFrom(product, jobId) {
   if (!product.description) warnings.push("Description পাওয়া যায়নি।");
   if (product.sourceCurrency && product.sourceCurrency !== "BDT") warnings.push("Source currency BDT নয়; Admin-এর যাচাই প্রয়োজন।");
   return {
-    sourceUrl: product.sourceUrl, jobId, jobStatus: "needs_review", productStatus: "draft",
+    sourceUrl: product.sourceUrl, jobId, jobStatus: "needs_review", productStatus: "draft", currency: "BDT",
     sku: model, brand: cleanText(product.brand,80), category,
     title_en: title, title_bn: null,
     sourcePrice: product.sourcePrice, sourceCurrency: product.sourceCurrency,
@@ -198,7 +198,7 @@ export function draftFrom(product, jobId) {
     createdAt: new Date(), updatedAt: new Date()
   };
 }
-async function downloadImage(rawUrl, allowedRoot) {
+async function downloadImage(rawUrl, allowedRoot, jobId) {
   const url = await validateAllowedUrl(rawUrl);
   if (url.hostname !== allowedRoot && !url.hostname.endsWith("." + allowedRoot)) throw new Error("Image host is outside the source domain.");
   const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(12000), headers: { "User-Agent": "MobileSupportCenterProductImporter/1.0" } });
@@ -213,10 +213,11 @@ async function downloadImage(rawUrl, allowedRoot) {
   const webp = await sharp(buffer).rotate().resize({ width: 1400, height: 1400, fit: "inside", withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
   const hash = createHash("sha256").update(webp).digest("hex");
   if (!STORAGE_BUCKET) throw new Error("Firebase Storage bucket is not configured.");
-  const token = randomUUID();
-  const objectPath = "product-images/importer/" + hash + ".webp";
+  const token = createHash("sha256").update(jobId + ":" + hash).digest("hex");
+  const objectPath = "product-images/importer/" + jobId + "-" + hash + ".webp";
   const file = getStorage().bucket(STORAGE_BUCKET).file(objectPath);
-  await file.save(webp, {
+  const [exists] = await file.exists();
+  if (!exists) await file.save(webp, {
     resumable: false,
     validation: "crc32c",
     metadata: {
@@ -301,7 +302,7 @@ app.post("/tasks/import-product", async (req,res) => {
     const allowedRoot = ALLOWED_HOSTS.find((domain) => source.hostname === domain || source.hostname.endsWith("." + domain));
     for (const imageUrl of product.images.slice(0, MAX_IMAGES)) {
       try {
-        const stored = await downloadImage(imageUrl, allowedRoot);
+        const stored = await downloadImage(imageUrl, allowedRoot, jobId);
         if (!imageHashes.has(stored.hash)) { uploaded.push(stored.url); imageHashes.add(stored.hash); }
       } catch (error) { imageErrors.push(String(error.message || error)); }
     }
