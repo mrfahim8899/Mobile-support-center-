@@ -121,9 +121,24 @@
   const search=$("mscGlobalSearch");
   search?.addEventListener("input",()=>{
     const q=search.value.trim().toLocaleLowerCase();
-    const current=document.querySelector(".page:not(.hidden)");
-    if(!current)return;
-    current.querySelectorAll("tbody tr").forEach(row=>{row.hidden=!!q&&!row.innerText.toLocaleLowerCase().includes(q);});
+    const targets=[
+      ["products","productsTable"],["orders","ordersTable"],["customers","customersTable"],
+      ["repairs","repairsTable"],["feedback","feedbackTable"]
+    ];
+    let firstMatch=null;
+    for(const [pageId,tableId] of targets){
+      const table=$(tableId);if(!table)continue;
+      let matches=0;
+      table.querySelectorAll("tbody tr").forEach(row=>{
+        const match=!q||row.innerText.toLocaleLowerCase().includes(q);
+        row.hidden=!match;if(q&&match)matches++;
+      });
+      if(q&&matches>0&&!firstMatch)firstMatch=pageId;
+    }
+    if(q&&firstMatch){
+      const current=document.querySelector(".page:not(.hidden)");
+      if(current?.id!==firstMatch+"Page")nav.querySelector('[data-page="'+firstMatch+'"]')?.click();
+    }
   });
   document.addEventListener("click",e=>{
     const btn=e.target.closest("#nav [data-page],#mobileBottomNav [data-page]");
