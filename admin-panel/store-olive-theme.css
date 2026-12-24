@@ -153,3 +153,18 @@ footer{border-color:var(--msc-line)!important;color:var(--msc-muted)!important}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+/* Additional controls bound to the existing storefront handlers. */
+.nav #profileOpen{display:inline-flex!important;align-items:center;justify-content:center;min-width:44px;padding-inline:12px}
+.pactions{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pactions>a{grid-column:1/-1}
+#quickContent .tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#quickContent #quickWhatsApp{grid-column:1/-1}
+@media(max-width:650px){
+  .nav #profileOpen{display:inline-flex!important}
+  .pactions{grid-template-columns:1fr}
+  .pactions>a{grid-column:auto}
+  #quickContent .tools{grid-template-columns:1fr}
+  #quickContent #quickWhatsApp{grid-column:auto}
+}
