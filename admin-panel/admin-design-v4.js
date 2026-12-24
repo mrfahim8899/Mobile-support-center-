@@ -36,7 +36,7 @@
       if (index < start || index >= start + pageSize) row.classList.add("msc-v4-page-hidden");
     });
     pager.replaceChildren();
-    if (filtered.length <= pageSize) {
+    if (filtered.length <= pageSize || wrap.classList.contains("hidden")) {
       pager.hidden = true;
       return;
     }
@@ -88,6 +88,45 @@
     renderPager(table);
   }
 
+  function renderProductGridPager() {
+    const grid = $("mscProductGrid");
+    if (!grid) return;
+    let pager = grid.nextElementSibling;
+    if (!pager?.matches('[data-msc-v4-grid-pager]')) {
+      pager = document.createElement("div");
+      pager.className = "msc-pagination";
+      pager.dataset.mscV4GridPager = "true";
+      grid.after(pager);
+    }
+    const cards = [...grid.querySelectorAll(".msc-product-card")];
+    cards.forEach((card) => card.classList.remove("msc-v4-page-hidden"));
+    const state = pageState.get("productsGrid") || { page: 1 };
+    pageState.set("productsGrid", state);
+    const totalPages = Math.max(1, Math.ceil(cards.length / pageSize));
+    state.page = Math.min(state.page, totalPages);
+    const start = (state.page - 1) * pageSize;
+    cards.forEach((card, index) => {
+      if (index < start || index >= start + pageSize) card.classList.add("msc-v4-page-hidden");
+    });
+    pager.replaceChildren();
+    if (grid.classList.contains("hidden") || cards.length <= pageSize) {
+      pager.hidden = true;
+      return;
+    }
+    pager.hidden = false;
+    const info = document.createElement("span");
+    info.textContent = (start + 1) + "–" + Math.min(start + pageSize, cards.length) + " / " + cards.length;
+    const previous = document.createElement("button");
+    previous.type = "button"; previous.textContent = "Previous"; previous.disabled = state.page <= 1;
+    previous.addEventListener("click", () => { state.page--; renderProductGridPager(); });
+    const current = document.createElement("button");
+    current.type = "button"; current.className = "msc-page-current"; current.textContent = state.page + " / " + totalPages; current.disabled = true;
+    const next = document.createElement("button");
+    next.type = "button"; next.textContent = "Next"; next.disabled = state.page >= totalPages;
+    next.addEventListener("click", () => { state.page++; renderProductGridPager(); });
+    pager.append(info, previous, current, next);
+  }
+
   tableIds.forEach((id) => {
     const table = $(id);
     if (!table) return;
@@ -113,6 +152,35 @@
     }
     renderPager(table);
   });
+
+  const productGrid = $("mscProductGrid");
+  if (productGrid) {
+    const observer = new MutationObserver(renderProductGridPager);
+    observer.observe(productGrid, { childList: true, subtree: true });
+    observers.push(observer);
+    document.addEventListener("input", (event) => {
+      if (event.target.matches("#mscProductSearch")) {
+        pageState.set("productsGrid", { page: 1 });
+        pageState.set("productsTable", { page: 1 });
+        setTimeout(() => { const table = $("productsTable"); if (table) renderPager(table); renderProductGridPager(); }, 0);
+      }
+    });
+    document.addEventListener("change", (event) => {
+      if (event.target.matches("#mscProductCategoryFilter")) {
+        pageState.set("productsGrid", { page: 1 });
+        pageState.set("productsTable", { page: 1 });
+        setTimeout(() => { const table = $("productsTable"); if (table) renderPager(table); renderProductGridPager(); }, 0);
+      }
+    });
+    document.addEventListener("click", (event) => {
+      if (event.target.closest("#mscProductTabs [data-tab], [data-product-view]")) {
+        pageState.set("productsGrid", { page: 1 });
+        pageState.set("productsTable", { page: 1 });
+        setTimeout(() => { const table = $("productsTable"); if (table) renderPager(table); renderProductGridPager(); }, 0);
+      }
+    });
+    renderProductGridPager();
+  }
 
   function addDashboardInsights() {
     const dashboard = $("dashboardPage");
