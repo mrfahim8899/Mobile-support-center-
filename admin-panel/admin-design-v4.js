@@ -277,8 +277,16 @@
       const app = getApps().length ? getApp() : initializeApp(config.firebaseConfig);
       const auth = getAuth(app);
       const db = getFirestore(app, config.firestoreDatabaseId);
+      let liveUnsubs = [];
       onAuthStateChanged(auth, async (user) => {
-        if (!user) return;
+        liveUnsubs.forEach((unsubscribe) => { try { unsubscribe(); } catch {} });
+        liveUnsubs = [];
+        if (!user) {
+          $("mscSalesChart")?.replaceChildren();
+          if ($("mscLowStockList")) $("mscLowStockList").textContent = "অ্যাডমিন লগইন প্রয়োজন।";
+          if ($("mscSalesChartStatus")) $("mscSalesChartStatus").textContent = "অ্যাডমিন লগইন প্রয়োজন।";
+          return;
+        }
         try {
           const token = await user.getIdTokenResult(true);
           if (token.claims?.admin !== true) throw new Error("Admin claim required.");
@@ -346,11 +354,15 @@
               const more = document.createElement("small"); more.className = "muted"; more.textContent = "আরও " + (low.length - 30) + "টি পণ্য কম স্টকে আছে। Products পেজে সব দেখুন।"; host.append(more);
             }
           };
-          onSnapshot(collection(db, "orders"), (snapshot) => { orderRows = snapshot.docs.map((doc) => doc.data()); drawChart(); }, (error) => { if (chartStatus) chartStatus.textContent = "Orders পড়া যায়নি: " + error.message; });
-          onSnapshot(collection(db, "posSales"), (snapshot) => { posRows = snapshot.docs.map((doc) => doc.data()); drawChart(); }, (error) => { if (chartStatus) chartStatus.textContent = "POS Sales পড়া যায়নি: " + error.message; });
-          onSnapshot(collection(db, "products"), (snapshot) => { products = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })); drawLowStock(); }, (error) => { const host = $("mscLowStockList"); if (host) host.textContent = "Products পড়া যায়নি: " + error.message; });
+          liveUnsubs.push(onSnapshot(collection(db, "orders"), (snapshot) => { orderRows = snapshot.docs.map((doc) => doc.data()); drawChart(); }, (error) => { if (chartStatus) chartStatus.textContent = "Orders পড়া যায়নি: " + error.message; }));
+          liveUnsubs.push(onSnapshot(collection(db, "posSales"), (snapshot) => { posRows = snapshot.docs.map((doc) => doc.data()); drawChart(); }, (error) => { if (chartStatus) chartStatus.textContent = "POS Sales পড়া যায়নি: " + error.message; }));
+          liveUnsubs.push(onSnapshot(collection(db, "products"), (snapshot) => { products = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })); drawLowStock(); }, (error) => { const host = $("mscLowStockList"); if (host) host.textContent = "Products পড়া যায়নি: " + error.message; }));
           window.addEventListener("msc:v4-stock-threshold", drawLowStock);
         } catch (error) {
+          liveUnsubs.forEach((unsubscribe) => { try { unsubscribe(); } catch {} });
+          liveUnsubs = [];
+          $("mscSalesChart")?.replaceChildren();
+          if ($("mscLowStockList")) $("mscLowStockList").textContent = "Admin access ছাড়া স্টক ডেটা দেখানো যাবে না।";
           const status = $("mscSalesChartStatus");
           if (status) status.textContent = "ড্যাশবোর্ড ডেটা লোড হয়নি: " + error.message;
         }
