@@ -4,7 +4,6 @@ import { Firestore } from "@google-cloud/firestore";
 import { chromium } from "playwright";
 import sharp from "sharp";
 import * as cheerio from "cheerio";
-import { createHash } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import net from "node:net";
 
@@ -13,7 +12,6 @@ app.use(express.json({ limit: "64kb" }));
 const authClient = new OAuth2Client();
 const db = new Firestore({ databaseId: process.env.FIRESTORE_DATABASE_ID });
 const PORT = Number(process.env.PORT || 8080);
-const PROJECT_ID = process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT;
 const CLOUDINARY_CLOUD = process.env.CLOUDINARY_CLOUD_NAME || "dxzz341hj";
 const CLOUDINARY_PRESET = process.env.CLOUDINARY_UPLOAD_PRESET || "msc_unsigned";
 const ALLOWED_HOSTS = (process.env.PRODUCT_IMPORT_ALLOWED_HOSTS || "oraimoshop.com")
@@ -67,7 +65,7 @@ function firstString(...values) {
   }
   return null;
 }
-function numericPrice(value) {
+export function numericPrice(value) {
   if (value === null || value === undefined || value === "") return null;
   const parsed = Number(String(value).replace(/[,\s৳$€£]/g, ""));
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
@@ -85,7 +83,7 @@ function findProductJsonLd(value) {
   }
   return null;
 }
-function parseHtml(html, sourceUrl) {
+export function parseHtml(html, sourceUrl) {
   const $ = cheerio.load(html);
   let product = null;
   $('script[type="application/ld+json"]').each((_, element) => {
@@ -158,7 +156,7 @@ function mergeProduct(a, b) {
   merged.fieldSources = { ...(a.fieldSources || {}), ...(b.fieldSources || {}) };
   return merged;
 }
-function categoryFor(text) {
+export function categoryFor(text) {
   const s = String(text || "").toLowerCase();
   if (/charger|adapter|powercube/.test(s)) return "Charger";
   if (/cable|wire/.test(s)) return "Cable";
@@ -171,7 +169,7 @@ function categoryFor(text) {
 function cleanText(value, max=3000) {
   return typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,max) : null;
 }
-function draftFrom(product, jobId) {
+export function draftFrom(product, jobId) {
   const category = categoryFor([product.title, product.description].join(" "));
   const title = cleanText(product.title,180);
   const model = cleanText(product.sku,120);
