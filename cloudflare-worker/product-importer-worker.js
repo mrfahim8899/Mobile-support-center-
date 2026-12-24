@@ -31,7 +31,7 @@ const isPrivateIp = host => /^(localhost|.*\.localhost|.*\.local|127\.|10\.|192\
 function validateProductUrl(raw) {
   let u;
   try { u = new URL(raw); } catch { throw new Error("সঠিক Product URL দিন।"); }
-  if (u.protocol !== "https:" || u.username || u.password || u.port || !ALLOWED_HOSTS.has(u.hostname.toLowerCase()) || isPrivateIp(u.hostname) || !/^\\/product\\/[a-z0-9][a-z0-9-]*\\/?$/i.test(u.pathname)) {
+  if (u.protocol !== "https:" || u.username || u.password || u.port || !ALLOWED_HOSTS.has(u.hostname.toLowerCase()) || isPrivateIp(u.hostname) || !/^\/product\/[a-z0-9][a-z0-9-]*\/?$/i.test(u.pathname)) {
     throw new Error("শুধু Oraimo-এর নির্দিষ্ট HTTPS Product Page URL গ্রহণযোগ্য (যেমন /product/product-name)।");
   }
   u.hash = "";
