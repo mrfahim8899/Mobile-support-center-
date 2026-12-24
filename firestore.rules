@@ -44,7 +44,9 @@ service cloud.firestore {
 
     match /productImportPrivate/{productId} {
       allow read: if admin();
-      allow write: if false;
+      // The free Cloudflare Worker publishes this private cost/source record atomically with the product.
+      allow create: if admin();
+      allow update, delete: if false;
     }
 
     match /productImportDrafts/{draftId} {
