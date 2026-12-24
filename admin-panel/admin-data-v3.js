@@ -266,11 +266,6 @@ async function renderPage(pageId) {
     appendErrors(root,{"Products":products,"POS Sales":sales});
     return;
   }
-  if (settings.error) {
-    if (requestId === activeLoad) root.replaceChildren(sectionHeading(pageId === "onlineStore" ? "Online Store" : pageId === "shopChannel" ? "Shop" : pageId === "discounts" ? "Discounts" : "Marketing", "Firestore settings পড়া যায়নি।", []), node("p", settings.error, "notice"));
-  } else if (!settings.exists) {
-    root.append(node("p", "app_config/store_settings ডকুমেন্টটি এখনো Firestore-এ নেই।", "notice"), settingsButton());
-  }
 }
 document.addEventListener("click", (event) => {
   const button = event.target.closest('#nav [data-page], #mobileBottomNav [data-page]');
