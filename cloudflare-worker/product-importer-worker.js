@@ -92,58 +92,80 @@ async function readHtmlLimited(response, maxBytes = MAX_HTML) {
   return new TextDecoder().decode(bytes);
 }
 function parsePage(html, sourceUrl) {
-  const out = { jobStatus: "needs_review", productStatus: "draft", title_en: null, title_bn: null, brand: null, sku: null, category: "Other", barcode: null, sourcePrice: null, sourceCurrency: null, currency: "BDT", costPrice: null, mrp: null, sellingPrice: null, stock: null, warranty: null, compatibleModels: null, shortDesc_en: null, shortDesc_bn: null, specs: {}, variants: null, images: [], imageStatus: "missing", sourceAvailability: null, fieldSources: {}, sourceUrl, imageCandidate: null, warnings: [] };
-  const add = (field, value, source) => { if (value != null && value !== "") { out[field] = value; out.fieldSources[field] = source; } };
-  const blocks = [...html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
-  for (const match of blocks) {
-    try {
-      const parsed = JSON.parse(match[1]);
-      const nodes = Array.isArray(parsed) ? parsed : parsed["@graph"] ? parsed["@graph"] : [parsed];
-      const product = nodes.find(x => String(x?.["@type"] || "").toLowerCase().includes("product"));
-      if (!product) continue;
-      add("title_en", clean(product.name, 180), "JSON-LD Product.name");
-      add("brand", clean(typeof product.brand === "string" ? product.brand : product.brand?.name, 80), "JSON-LD Product.brand");
-      add("sku", clean(product.sku || product.mpn, 120), "JSON-LD Product.sku/mpn");
-      add("barcode", clean(product.gtin13 || product.gtin12 || product.gtin14 || product.gtin, 80), "JSON-LD Product.gtin");
-      add("shortDesc_en", clean(product.description, 1000), "JSON-LD Product.description");
-      const offer = Array.isArray(product.offers) ? product.offers[0] : product.offers;
-      if (offer) { add("sourcePrice", money(offer.price), "JSON-LD Offer.price"); add("sourceCurrency", clean(offer.priceCurrency, 8).toUpperCase(), "JSON-LD Offer.priceCurrency"); }
-      const image = Array.isArray(product.image) ? product.image[0] : typeof product.image === "object" ? product.image?.url : product.image;
-      if (typeof image === "string") { try { const u = new URL(image, sourceUrl); if (u.protocol === "https:") out.imageCandidate = u.toString(); } catch {} }
-      break;
-    } catch {}
+  const out = { jobStatus:"needs_review", productStatus:"draft", title_en:null, title_bn:null, brand:null, sku:null, category:"Other", barcode:null, sourcePrice:null, sourceCurrency:null, currency:"BDT", costPrice:null, mrp:null, sellingPrice:null, stock:null, warranty:null, compatibleModels:null, shortDesc_en:null, shortDesc_bn:null, specs:{}, variants:null, images:[], imageStatus:"missing", sourceAvailability:null, fieldSources:{}, sourceUrl, imageCandidate:null, warnings:[] };
+  const add=(field,value,source)=>{ if(value!==null&&value!==undefined&&value!==""){out[field]=value;out.fieldSources[field]=source;} };
+  const nodes=[];
+  const visit=value=>{
+    if(Array.isArray(value)){for(const item of value)visit(item);return;}
+    if(!value||typeof value!=="object")return;
+    nodes.push(value);
+    if(value["@graph"])visit(value["@graph"]);
+    if(value.itemListElement)visit(value.itemListElement);
+    if(value.item)visit(value.item);
+  };
+  for(const match of html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)){
+    try{visit(JSON.parse(match[1]));}catch{}
   }
-  if (!out.title_en) add("title_en", htmlText(meta(html, "og:title") || meta(html, "twitter:title") || html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || ""), "OpenGraph/title");
-  if (!out.shortDesc_en) add("shortDesc_en", htmlText(meta(html, "og:description") || meta(html, "description")), "OpenGraph/meta description");
-  if (!out.imageCandidate) {
-    const image = meta(html, "og:image");
-    try { const u = new URL(image, sourceUrl); if (image && u.protocol === "https:") out.imageCandidate = u.toString(); } catch {}
-  }
-  if (!out.brand) add("brand", clean(meta(html,"product:brand") || meta(html,"brand"),80), "meta brand");
-  if (!out.sku) add("sku", clean(meta(html,"product:retailer_item_id") || meta(html,"sku"),120), "meta sku");
-  if (!out.sourcePrice) add("sourcePrice", money(meta(html,"product:price:amount") || meta(html,"og:price:amount")), "OpenGraph product price");
-  if (!out.sourceCurrency) add("sourceCurrency", clean(meta(html,"product:price:currency") || meta(html,"og:price:currency"),8).toUpperCase(), "OpenGraph currency");
-  if (!out.imageCandidate) {
-    const candidate=meta(html,"og:image") || meta(html,"twitter:image");
-    try { const u=new URL(candidate,sourceUrl); if(candidate&&u.protocol==="https:") out.imageCandidate=u.toString(); } catch {}
-  }
-  if (!Object.keys(out.specs).length) {
-    const specs={};
-    for (const row of html.matchAll(/<(?:tr|li)[^>]*>[\s\S]*?<\/(?:tr|li)>/gi)) {
-      const cells=[...row[0].matchAll(/<(?:th|td)[^>]*>([\s\S]*?)<\/(?:th|td)>/gi)].map(x=>htmlText(x[1]));
-      if(cells.length===2&&cells[0]&&cells[1]&&cells[0].length<80&&cells[1].length<300) specs[cells[0]]=cells[1];
+  const product=nodes.find(x=>String(x["@type"]||"").toLowerCase().split(/[ ,]/).some(t=>t==="product"||t.endsWith(":product")));
+  if(product){
+    add("title_en",clean(product.name,180),"JSON-LD Product.name");
+    add("brand",clean(typeof product.brand==="string"?product.brand:product.brand?.name,80),"JSON-LD Product.brand");
+    add("sku",clean(product.sku||product.mpn||product.model,120),"JSON-LD Product.sku/mpn/model");
+    add("barcode",clean(product.gtin13||product.gtin12||product.gtin14||product.gtin8||product.gtin,80),"JSON-LD Product.gtin");
+    add("shortDesc_en",clean(product.description,1000),"JSON-LD Product.description");
+    add("warranty",clean(product.warranty?.name||product.warranty,120),"JSON-LD Product.warranty");
+    const offer=Array.isArray(product.offers)?product.offers[0]:product.offers;
+    if(offer){
+      add("sourcePrice",money(offer.price||offer.lowPrice),"JSON-LD Offer.price");
+      add("sourceCurrency",clean(offer.priceCurrency,8).toUpperCase(),"JSON-LD Offer.priceCurrency");
+      add("sourceAvailability",clean(String(offer.availability||"").split("/").pop(),50),"JSON-LD Offer.availability");
     }
-    out.specs=specs;
+    const category=clean(product.category,100);
+    if(category){add("category",classifyCategory(category),"JSON-LD Product.category");}
+    const properties=Array.isArray(product.additionalProperty)?product.additionalProperty:[];
+    for(const p of properties){const k=clean(p?.name,80),v=clean(typeof p?.value==="object"?p.value?.value:p?.value,300);if(k&&v)out.specs[k]=v;}
+    const imageValues=Array.isArray(product.image)?product.image:[product.image];
+    for(const value of imageValues){
+      const raw=typeof value==="string"?value:value?.url||value?.contentUrl;
+      try{const u=new URL(raw,sourceUrl);if(u.protocol==="https:"&&!out.images.includes(u.toString()))out.images.push(u.toString());}catch{}
+    }
+    out.imageCandidate=out.images[0]||null;
   }
-  if (!out.brand) add("brand", clean(meta(html,"product:brand") || meta(html,"brand"),80), "meta brand");
-  if (!out.sku) add("sku", clean(meta(html,"product:retailer_item_id") || meta(html,"sku"),120), "meta sku");
-  if (!out.sourcePrice) add("sourcePrice", money(meta(html,"product:price:amount") || meta(html,"og:price:amount")), "OpenGraph product price");
-  if (!out.sourceCurrency) add("sourceCurrency", clean(meta(html,"product:price:currency") || meta(html,"og:price:currency"),8).toUpperCase(), "OpenGraph currency");
-  if (!out.title_en) out.warnings.push("Product title could not be extracted.");
-  if (!out.brand) out.warnings.push("Brand needs manual verification.");
-  if (!out.sourcePrice) out.warnings.push("Source price unavailable; left null.");
-  if (!out.imageCandidate) out.warnings.push("Product image unavailable; source page did not expose an image.");
+  if(!out.title_en)add("title_en",htmlText(meta(html,"og:title")||meta(html,"twitter:title")||html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]||""),"OpenGraph/title");
+  if(!out.shortDesc_en)add("shortDesc_en",htmlText(meta(html,"og:description")||meta(html,"description")),"OpenGraph/meta description");
+  if(!out.brand)add("brand",clean(meta(html,"product:brand")||meta(html,"brand"),80),"meta brand");
+  if(!out.sku)add("sku",clean(meta(html,"product:retailer_item_id")||meta(html,"sku"),120),"meta sku");
+  if(!out.sourcePrice)add("sourcePrice",money(meta(html,"product:price:amount")||meta(html,"og:price:amount")),"OpenGraph product price");
+  if(!out.sourceCurrency)add("sourceCurrency",clean(meta(html,"product:price:currency")||meta(html,"og:price:currency"),8).toUpperCase(),"OpenGraph currency");
+  if(!out.category){
+    const category=meta(html,"product:category")||meta(html,"og:category")||meta(html,"article:section");
+    if(category)add("category",classifyCategory(category),"meta category");
+  }
+  if(!out.imageCandidate){
+    const candidate=meta(html,"og:image")||meta(html,"twitter:image");
+    try{const u=new URL(candidate,sourceUrl);if(candidate&&u.protocol==="https:"){out.imageCandidate=u.toString();out.images.push(u.toString());}}catch{}
+  }
+  if(!Object.keys(out.specs).length){
+    for(const row of html.matchAll(/<(?:tr|li)[^>]*>[\s\S]*?<\/(?:tr|li)>/gi)){
+      const cells=[...row[0].matchAll(/<(?:th|td)[^>]*>([\s\S]*?)<\/(?:th|td)>/gi)].map(x=>htmlText(x[1]));
+      if(cells.length===2&&cells[0]&&cells[1]&&cells[0].length<80&&cells[1].length<300)out.specs[cells[0]]=cells[1];
+    }
+  }
+  if(!out.title_en)out.warnings.push("Product title could not be extracted.");
+  if(!out.brand)out.warnings.push("Brand needs manual verification.");
+  if(!out.sourcePrice)out.warnings.push("Source price unavailable; left null.");
+  if(!out.imageCandidate)out.warnings.push("Product image unavailable; source page did not expose an image.");
   return out;
+}
+function classifyCategory(value){
+  const v=String(value||"").toLowerCase();
+  if(/charger|adapter|power adapter|gan/.test(v))return "Charger";
+  if(/cable|cord|wire/.test(v))return "Cable";
+  if(/cover|case|back cover/.test(v))return "Cover";
+  if(/glass|screen protector|tempered/.test(v))return "Glass";
+  if(/audio|earbud|headphone|headset|speaker|bluetooth/.test(v))return "Audio";
+  if(/power.?bank|portable battery/.test(v))return "PowerBank";
+  return "Other";
 }
 async function processJob(message, env) {
   const { id, sourceUrl } = message.body;
