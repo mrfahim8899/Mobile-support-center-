@@ -120,6 +120,10 @@ try {
   await productsPage.locator('[data-product-view="grid"]').click();
   assert.equal(await productsPage.locator("#mscProductGrid").isVisible(),true);
   await productsPage.locator('#mscProductGrid input[value="202"]').check();
+  await productsPage.locator('[data-product-view="list"]').click();
+  assert.equal(await productsPage.locator("#mscProductTableWrap").isVisible(),true);
+  await productsPage.locator('[data-product-view="grid"]').click();
+  assert.equal(await productsPage.locator("#mscProductGrid").isVisible(),true);
   assert.equal(await productsPage.locator("#mscBulkBar").isVisible(),true);
   assert.equal(await productsPage.locator("#mscSelectedCount").innerText(),"1 selected");
 
