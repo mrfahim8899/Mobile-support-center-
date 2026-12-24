@@ -132,6 +132,22 @@ const toFs = value => {
   return { mapValue: { fields: Object.fromEntries(Object.entries(value).map(([k,v]) => [k,toFs(v)])) } };
 };
 const firestoreName = (collection, id) => `projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/${collection}/${encodeURIComponent(id)}`;
+async function firestoreHasMatch(token, collection, field, value) {
+  if (!value) return false;
+  const url = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents:runQuery`;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ structuredQuery: {
+      from: [{ collectionId: collection }],
+      where: { fieldFilter: { field: { fieldPath: field }, op: "EQUAL", value: toFs(value) } },
+      limit: 1
+    }})
+  });
+  if (!response.ok) throw new Error("Firestore duplicate check failed.");
+  const rows = await response.json();
+  return Array.isArray(rows) && rows.some(row => row.document);
+}
 async function firestoreCommit(token, writes) {
   const r = await fetch(`https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents:commit`, {
     method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
@@ -151,6 +167,16 @@ async function publishDraft(request, env, auth, id, origin) {
   const exists = await env.DB.prepare("SELECT product_id FROM published_sources WHERE source_url=? OR (? IS NOT NULL AND sku=?) OR (? IS NOT NULL AND barcode=?)")
     .bind(d.sourceUrl,d.sku||null,d.sku||null,d.barcode||null,d.barcode||null).first();
   if (exists) return json({ok:false,error:"Source URL/SKU/Barcode আগে Import হয়েছে; overwrite বন্ধ।"},409,origin);
+  const [sourceExists, skuModelExists, skuLegacyExists, barcodeExists, privateSourceExists] = await Promise.all([
+    firestoreHasMatch(auth.token, "productImportPrivate", "sourceUrl", d.sourceUrl),
+    firestoreHasMatch(auth.token, "products", "modelSku", d.sku),
+    firestoreHasMatch(auth.token, "products", "sku", d.sku),
+    firestoreHasMatch(auth.token, "products", "barcode", d.barcode),
+    firestoreHasMatch(auth.token, "productImportPrivate", "barcode", d.barcode)
+  ]);
+  if (sourceExists || skuModelExists || skuLegacyExists || barcodeExists || privateSourceExists) {
+    return json({ok:false,error:"এই Source URL/SKU/Barcode-এর Product আগে থেকেই আছে; overwrite বন্ধ।"},409,origin);
+  }
   const productId = String(Date.now());
   const product = {
     id:Number(productId), name:d.title_en, title_bn:d.title_bn||null, brand:d.brand, modelSku:d.sku||null,
