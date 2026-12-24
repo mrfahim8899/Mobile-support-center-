@@ -338,7 +338,7 @@ async function generateBulkProductDetails(env, data, origin) {
 
   // Research each model independently so one incomplete product cannot discard the others.
   const names = [...new Set(source.split(/[\r\n,;]+/)
-    .map(value => value.replace(/^\s*(?:[-*•]+|\\d+[.)、])\\s*/, "").trim())
+    .map(value => value.replace(/^\s*(?:[-*•]+|\d+[.)、])\s*/, "").trim())
     .filter(value => value.length >= 2))].slice(0, 25);
   if (!names.length) return json({ ok: false, error: "No product names could be read from the supplied list." }, 400, origin);
 
