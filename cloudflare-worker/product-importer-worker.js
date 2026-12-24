@@ -251,3 +251,5 @@ export default {
   },
   async queue(batch,env) { for(const message of batch.messages) { await processJob(message,env); message.ack(); } }
 };
+
+export { validateProductUrl, parsePage };
