@@ -1,6 +1,6 @@
 import { getApp, getApps, initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import { collection, collectionGroup, doc, getDoc, getDocs, getFirestore, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { collection, collectionGroup, doc, getDoc, getDocs, getFirestore, onSnapshot, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
 const $ = (id) => document.getElementById(id);
 const configResponse = await fetch("./firebase-config.json", { cache: "no-store" });
@@ -13,6 +13,10 @@ let adminReady = false;
 let activeLoad = 0;
 let posCart = [];
 let posProducts = [];
+let revenueOrders = [];
+let revenuePosSales = [];
+let revenueUnsubs = [];
+let revenueObserver = null;
 
 const money = (value) => "৳" + (Number.isFinite(Number(value)) ? Number(value).toLocaleString("en-BD", { maximumFractionDigits: 2 }) : "0");
 const dateText = (value) => {
@@ -100,6 +104,38 @@ async function readStoreSettings() {
 function appendErrors(root, results) {
   const errors = Object.entries(results).filter(([, result]) => result.error);
   errors.forEach(([label, result]) => root.append(node("p", label + ": " + result.error, "notice")));
+}
+
+
+function updateProductRevenue() {
+  const target=$("totalRevenue");
+  if(!target||!adminReady)return;
+  const recognized=revenueOrders.filter((item)=>{
+    const status=String(item.status||item.trackingStatus||"");
+    return status!=="Cancelled"&&(item.paymentStatus==="Verified"||(item.paymentMethod==="Cash on Delivery"&&status==="Delivered"));
+  }).reduce((sum,item)=>sum+(Number(item.total)||0),0);
+  const pos=revenuePosSales.reduce((sum,item)=>sum+(Number(item.total)||0),0);
+  const formatted="৳"+(recognized+pos).toLocaleString("en-BD",{maximumFractionDigits:2});
+  if(target.textContent!==formatted)target.textContent=formatted;
+}
+function stopProductRevenueSync() {
+  revenueUnsubs.forEach((unsubscribe)=>unsubscribe());
+  revenueUnsubs=[];
+  if(revenueObserver){revenueObserver.disconnect();revenueObserver=null;}
+}
+function startProductRevenueSync() {
+  const target=$("totalRevenue");
+  if(!target||revenueUnsubs.length)return;
+  revenueUnsubs.push(onSnapshot(collection(db,"orders"),(snapshot)=>{
+    revenueOrders=snapshot.docs.map((item)=>item.data());
+    updateProductRevenue();
+  },(error)=>console.error("Revenue orders listener failed:",error)));
+  revenueUnsubs.push(onSnapshot(collection(db,"posSales"),(snapshot)=>{
+    revenuePosSales=snapshot.docs.map((item)=>item.data());
+    updateProductRevenue();
+  },(error)=>console.error("Revenue POS listener failed:",error)));
+  revenueObserver=new MutationObserver(updateProductRevenue);
+  revenueObserver.observe(target,{childList:true,subtree:true,characterData:true});
 }
 
 function renderPosCart(root) {
@@ -279,12 +315,15 @@ onAuthStateChanged(auth, async (user) => {
   adminReady = false;
   if (!user) {
     activeLoad++;
+    stopProductRevenueSync();
+    adminReady=false;
     return;
   }
   try {
     const token = await user.getIdTokenResult(true);
     if (token.claims?.admin !== true) throw new Error("Admin custom claim is required.");
     adminReady = true;
+    startProductRevenueSync();
   } catch (error) {
     activeLoad++;
     console.error("Admin data module access denied:", error);
