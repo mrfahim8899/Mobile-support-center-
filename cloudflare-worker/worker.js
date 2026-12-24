@@ -269,12 +269,22 @@ async function requestGroundedResearch(env, prompt, maxOutputTokens, origin, res
   if (!result.response.ok) {
     const message = clean(result.data?.error?.message || result.data?.message, 500);
     const failedGeneration = result.data?.error?.failed_generation || result.data?.failed_generation;
-    if (result.response.status === 400 && (failedGeneration || /failed_generation/i.test(message))) {
-      const compactPrompt = "Create one compact JSON product object. Use only the live evidence below. Required: name, model, category. Include brand and only verified technical specifications when available. Do not invent price, warranty, colors or compatibility. Omit unknown optional fields. Keep description to one short factual sentence or omit it. Return valid JSON only. Product: " + subject;
+    // Groq may report constrained-JSON generation failures as HTTP 400 without
+    // populating failed_generation in a stable response field. Retry every 400
+    // once with a deliberately short, schema-light prompt.
+    if (result.response.status === 400) {
+      const compactPrompt = [
+        "Return exactly one valid JSON object, with no markdown or explanation.",
+        "Use only facts explicitly supported by the live source excerpts below.",
+        "Required keys: name, model, category. Add brand, type, warranty, badge, colors, description, specifications, suggestedPriceBDT, originalPriceBDT, priceBasis and compatibleModels only when directly supported.",
+        "specifications must be a simple JSON object of short English key/value strings. compatibleModels must be an object with battery, display, parts, cover and glass arrays; use empty arrays when no compatibility is verified.",
+        "Never guess. Omit unsupported optional values. Do not return null, comments, trailing commas or markdown.",
+        "Product: " + subject
+      ].join("\n");
       result = await callGroqWithRetry([
-        { role: "system", content: "You are a factual product catalog assistant. Return a single valid compact JSON object only. No markdown." },
+        { role: "system", content: "You convert live research excerpts into valid JSON. Output JSON only." },
         { role: "user", content: compactPrompt + "\nLIVE SOURCES:\n" + evidence }
-      ], Math.min(maxOutputTokens, 500));
+      ], Math.min(maxOutputTokens, 450));
       if (result.networkError) return { error: json({ ok: false, error: clean(result.networkError?.message, 300) || "Groq Free AI network request failed." }, 502, origin) };
     }
   }
