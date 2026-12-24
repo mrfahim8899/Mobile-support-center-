@@ -80,7 +80,7 @@ async function readLimited(response, maxBytes) {
   }
   return Buffer.concat(chunks, total);
 }
-function isCaptchaHtml(html) {
+export function isCaptchaHtml(html) {
   return /captcha|g-recaptcha|hcaptcha|cf-challenge|challenge-platform|turnstile|verify you are human|access denied/i.test(String(html || ""));
 }
 function firstString(...values) {
