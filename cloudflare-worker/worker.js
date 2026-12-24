@@ -90,55 +90,65 @@ function normalizeCompatibility(raw, family, name, type, specifications) {
   return result;
 }
 
-function normalizeGroundedProduct(raw, index, categoryPrefix = "", defaultPrice = 0) {
+function normalizeGroundedProduct(raw, index, categoryPrefix = "", defaultPrice = 0, validationMode = "strict") {
+  const flexible = validationMode === "flexible";
   const name = clean(raw?.name, 180);
   const brand = clean(raw?.brand, 80);
   const model = clean(raw?.model, 120);
   const category = clean(raw?.category, 100) || categoryPrefix;
   const type = clean(raw?.type, 100);
-  const warranty = clean(raw?.warranty, 160) || "Seller warranty (confirm with supplier)";
+  const rawWarranty = clean(raw?.warranty, 160);
+  const warranty = flexible && (!rawWarranty || /seller warranty\s*\(confirm with supplier\)/i.test(rawWarranty))
+    ? "" : rawWarranty || "Seller warranty (confirm with supplier)";
   const description = clean(raw?.description, 3000);
-  const specifications = raw?.specifications && typeof raw.specifications === "object" && !Array.isArray(raw.specifications)
-    ? Object.fromEntries(Object.entries(raw.specifications).slice(0, 35).map(([key, value]) => [clean(key, 80), clean(value, 500)]).filter(([key, value]) => key && value))
-    : {};
-  const rawSuggestedPrice = Number(raw?.suggestedPriceBDT);
+  const rawSpecifications = raw?.specifications && typeof raw.specifications === "object" && !Array.isArray(raw.specifications)
+    ? raw.specifications : {};
+  const specifications = Object.fromEntries(Object.entries(rawSpecifications).slice(0, 35)
+    .map(([key, value]) => [clean(key, 80), clean(value, 500)])
+    .filter(([key, value]) => key && value && (!flexible || !isPlaceholder(value))));
+  const rawSuggestedPrice = raw?.suggestedPriceBDT == null || raw?.suggestedPriceBDT === "" ? NaN : Number(raw.suggestedPriceBDT);
   const useDefaultPrice = (!Number.isFinite(rawSuggestedPrice) || rawSuggestedPrice <= 0) && Number(defaultPrice) > 0;
   const suggestedPriceBDT = useDefaultPrice ? Number(defaultPrice) : rawSuggestedPrice;
-  const originalPriceBDT = raw?.originalPriceBDT == null ? null : Number(raw.originalPriceBDT);
+  const rawOriginalPrice = raw?.originalPriceBDT == null || raw?.originalPriceBDT === "" ? null : Number(raw.originalPriceBDT);
+  const invalidOriginalPrice = rawOriginalPrice !== null &&
+    (!Number.isFinite(rawOriginalPrice) || !Number.isFinite(suggestedPriceBDT) || rawOriginalPrice <= suggestedPriceBDT);
+  const originalPriceBDT = flexible && invalidOriginalPrice ? null : rawOriginalPrice;
   const priceBasis = useDefaultPrice ? "Admin-provided default price; not independently verified by live search." : clean(raw?.priceBasis, 500);
   const colors = Array.isArray(raw?.colors) ? raw.colors.slice(0, 12).map(value => clean(value, 40)).filter(value => value && !isPlaceholder(value)) : [];
   const family = productFamily({ name, model, category, type });
   const required = PRODUCT_SPEC_FIELDS[family] || PRODUCT_SPEC_FIELDS.other;
   const missing = [];
   if (!name || isPlaceholder(name)) missing.push("Product Name");
-  if (!brand || isPlaceholder(brand)) missing.push("Brand");
+  if (!flexible && (!brand || isPlaceholder(brand))) missing.push("Brand");
   if (!model || isPlaceholder(model)) missing.push("Model / SKU");
   if (!category || isPlaceholder(category)) missing.push("Category");
-  if (!type || isPlaceholder(type)) missing.push("Type / Sub-category");
-  if (isPlaceholder(warranty)) missing.push("Warranty terms");
-  const sentenceCount = (description.match(/[.!?](?:\s|$)/g) || []).length;
-  if (!description || isPlaceholder(description) || sentenceCount < 3 || sentenceCount > 4) missing.push("3–4 sentence English description");
-  for (const key of required) {
-    const value = specifications[key];
-    if (!value || isPlaceholder(value)) {
-      missing.push("Specification: " + key);
-      continue;
+  if (!flexible && (!type || isPlaceholder(type))) missing.push("Type / Sub-category");
+  if (!flexible && isPlaceholder(warranty)) missing.push("Warranty terms");
+  const sentenceCount = (description.match(/[.!?](?:\\s|$)/g) || []).length;
+  if (!flexible && (!description || isPlaceholder(description) || sentenceCount < 3 || sentenceCount > 4)) missing.push("3–4 sentence English description");
+  if (!flexible) {
+    for (const key of required) {
+      const value = specifications[key];
+      if (!value || isPlaceholder(value)) {
+        missing.push("Specification: " + key);
+        continue;
+      }
+      if (family === "battery" && ["Capacity (mAh)", "Voltage"].includes(key)) {
+        const numeric = Number(String(value).match(/\\d+(?:\\.\\d+)?/)?.[0]);
+        if (!Number.isFinite(numeric) || numeric <= 0) missing.push("Positive numeric " + key);
+      }
     }
-    if (family === "battery" && ["Capacity (mAh)", "Voltage"].includes(key)) {
-      const numeric = Number(String(value).match(/\d+(?:\.\d+)?/)?.[0]);
-      if (!Number.isFinite(numeric) || numeric <= 0) missing.push("Positive numeric " + key);
+    for (const [key, value] of Object.entries(specifications)) {
+      if (isPlaceholder(value)) missing.push("Verified value for " + key);
     }
+    if (!Number.isFinite(suggestedPriceBDT) || suggestedPriceBDT <= 0) missing.push("Bangladesh market price (BDT)");
+    if (!priceBasis || isPlaceholder(priceBasis)) missing.push("Bangladesh market price source/basis");
   }
-  for (const [key, value] of Object.entries(specifications)) {
-    if (isPlaceholder(value)) missing.push("Verified value for " + key);
-  }
-  if (!Number.isFinite(suggestedPriceBDT) || suggestedPriceBDT <= 0) missing.push("Bangladesh market price (BDT)");
-  if (!priceBasis || isPlaceholder(priceBasis)) missing.push("Bangladesh market price source/basis");
-  if (originalPriceBDT !== null && (!Number.isFinite(originalPriceBDT) || originalPriceBDT <= suggestedPriceBDT)) {
+  if (!flexible && invalidOriginalPrice) {
     throw new Error("AI product " + (index + 1) + " returned an invalid MRP price.");
   }
   if (missing.length) throw new Error("Exa Live Search could not verify complete details for product " + (index + 1) + " (" + (name || model || "unnamed") + "). Missing: " + missing.join(", ") + ". Refine the model name or verify supplier details; no placeholder data was saved.");
-  if (/[\u0980-\u09FF]/.test(description) || Object.entries(specifications).some(([key, value]) => /[\u0980-\u09FF]/.test(key + value))) {
+  if (/[\\u0980-\\u09FF]/.test(description) || Object.entries(specifications).some(([key, value]) => /[\\u0980-\\u09FF]/.test(key + value))) {
     throw new Error("AI product " + (index + 1) + " returned non-English description/specifications. Retry the search.");
   }
   return {
@@ -147,8 +157,8 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "", defaultPrice 
     colors,
     description,
     specifications,
-    suggestedPriceBDT,
-    ...(originalPriceBDT !== null ? { originalPriceBDT } : {}),
+    suggestedPriceBDT: Number.isFinite(suggestedPriceBDT) && suggestedPriceBDT > 0 ? suggestedPriceBDT : null,
+    ...(originalPriceBDT !== null && Number.isFinite(originalPriceBDT) && originalPriceBDT > 0 ? { originalPriceBDT } : {}),
     compatibility: normalizeCompatibility(raw, family, name, type, specifications),
     priceBasis
   };
@@ -351,13 +361,13 @@ async function generateBulkProductDetails(env, data, origin) {
     const prompt = [
       "You are a live web-research product catalog specialist for a Bangladesh mobile repair and accessories retailer.",
       "MANDATORY: use Exa Live Search for this exact product before answering. Search manufacturer documents, trusted repair-part catalogues and current Bangladesh retailer listings. Do not rely on memory alone.",
-      "Return exactly one JSON object with keys name, brand, model, warranty, category, type, badge, colors, description, specifications, suggestedPriceBDT, originalPriceBDT, priceBasis and compatibleModels.",
-      "For a smartphone/feature phone include Display, Processor, RAM & Storage, Rear Camera, Front Camera, Battery & Charging, OS / Network and SIM. For other product families include all meaningful family-specific technical fields.",
-      "Use only details supported by the supplied live search evidence. Never invent missing specifications, compatibility, warranty, colors or prices. If a fact is not verified, omit it.",
-      "A positive suggestedPriceBDT and priceBasis are required only when Bangladesh retail price evidence is found. The admin may supply a default price separately.",
+      "Return exactly one JSON object with keys name, brand, model, warranty, category, type, badge, colors, description, specifications, suggestedPriceBDT, originalPriceBDT, priceBasis and compatibleModels. Only name, model and category are mandatory identity fields; omit unknown optional fields.",
+      "For a smartphone/feature phone include any verified fields among Display, Processor, RAM & Storage, Rear Camera, Front Camera, Battery & Charging, OS / Network and SIM. For other product families include all meaningful family-specific technical fields that the evidence supports.",
+      "Use only details supported by the supplied live search evidence. Never invent missing specifications, compatibility, warranty, colors or prices. Missing optional details must be omitted, not treated as a product failure.",
+      "Return suggestedPriceBDT and priceBasis only when Bangladesh retail price evidence is found. If no price is verified, omit both; the admin can enter a selling price in the preview. Never invent an MRP; omit originalPriceBDT unless a credible source explicitly lists it.",
       "Warranty must be source-confirmed or 'Seller warranty (confirm with supplier)' without an invented duration. Do not claim Original, OEM or Service Pack without evidence.",
       "compatibleModels must contain arrays battery, display, parts, cover and glass; populate only verified compatibility.",
-      "Write a unique 3–4 sentence professional commercial English description. Description and specification keys/values must be English only.",
+      "Write a professional commercial English description when evidence supports it; otherwise omit it. Return every supported technical specification you can verify, even if other specification fields are unavailable. Description and specification keys/values must be English only.",
       "Return valid JSON only, no markdown or commentary.",
       "Product name/model supplied by admin: " + modelName
     ].join("\n");
@@ -374,7 +384,7 @@ async function generateBulkProductDetails(env, data, origin) {
         failedProducts.push({ name: modelName, error: clean(details.error, 500) || "Live research failed for this product." });
         continue;
       }
-      const product = normalizeGroundedProduct(grounded.data, index + 1, categoryPrefix, defaultPrice);
+      const product = normalizeGroundedProduct(grounded.data, index + 1, categoryPrefix, defaultPrice, "flexible");
       products.push(product);
       for (const item of grounded.sources || []) sources.push({ ...item, productName: modelName });
       searchQueries.push(...(grounded.searchQueries || []));
