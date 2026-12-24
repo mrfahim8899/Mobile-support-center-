@@ -136,7 +136,13 @@ try {
 
   const productsPage = await browser.newPage();
   productsPage.on("dialog",dialog=>dialog.accept());
+  productsPage.on("pageerror",error=>console.error("Product management browser page error:",error.message));
+  productsPage.on("console",message=>{if(message.type()==="error")console.error("Product management console error:",message.text());});
+  productsPage.on("requestfailed",request=>console.error("Product management request failed:",request.url(),request.failure()?.errorText));
   await productsPage.goto("http://127.0.0.1:4173/tests/fixtures/product-management-browser.html");
+  await productsPage.waitForTimeout(100);
+  const productFixtureState=await productsPage.evaluate(()=>({table:!!document.getElementById("productsTable"),wrap:!!document.getElementById("mscProductTableWrap"),script:[...performance.getEntriesByType("resource")].some(x=>x.name.includes("product-management-v2.js")),tabs:document.getElementById("mscProductTabs")?.innerHTML||""}));
+  console.log("Product fixture state:",JSON.stringify(productFixtureState));
   await productsPage.locator("#mscProductTabs").getByRole("button",{name:/Drafts/}).click();
   assert.equal(await productsPage.locator('#productsTable tr input[value="101"]').isVisible(),false);
   assert.equal(await productsPage.locator('#productsTable tr input[value="202"]').isVisible(),true);
