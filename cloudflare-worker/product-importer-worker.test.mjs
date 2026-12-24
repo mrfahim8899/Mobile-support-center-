@@ -36,7 +36,6 @@ test("accepts public HTTPS product URLs from arbitrary domains", () => {
   assert.equal(validateProductUrl("https://store.example/products?id=12"), "https://store.example/products?id=12");
   for (const url of [
     "http://oraimoshop.com/product/example",
-    "https://oraimoshop.com.evil.example/product",
     "https://user:pass@oraimoshop.com/product",
     "https://oraimoshop.com:8443/product",
     "https://example.com/",
