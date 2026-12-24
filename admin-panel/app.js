@@ -1712,13 +1712,14 @@ $("pSpecsJsonFile").addEventListener("change", async event => {
 });
 $("pSpecsJsonApplyBtn").addEventListener("click", () => {
   if (!pendingSpecificationJson) return;
+  const importedCount = Object.keys(pendingSpecificationJson).length;
   const current = specs($("pSpecs").value);
   const merged = $("pSpecsJsonMode").value === "replace" ? {} : { ...current };
   Object.assign(merged, pendingSpecificationJson);
-  $("pSpecs").value = Object.entries(merged).map(([key, value]) => key + "=" + value).join("\\n");
+  $("pSpecs").value = Object.entries(merged).map(([key, value]) => key + "=" + value).join("\n");
   $("pSpecs").dispatchEvent(new Event("input", { bubbles: true }));
   closeSpecsJsonModal();
-  window.showAdminToast?.("JSON থেকে " + Object.keys(pendingSpecificationJson || {}).length + "টি Specification যোগ হয়েছে। Save product চাপলে সংরক্ষিত হবে।", "success");
+  window.showAdminToast?.("JSON থেকে " + importedCount + "টি Specification যোগ হয়েছে। Save product চাপলে সংরক্ষিত হবে।", "success");
 });
 $("cancelProduct").onclick = clearForm;
 $("productForm").onsubmit = saveProduct;
