@@ -2,7 +2,7 @@
 /* Mobile Service Center Admin UI — additive layout layer */
 :root{--msc-ui-bg:#111c2b;--msc-ui-card:rgba(25,38,57,.88);--msc-ui-border:#c89b3c55;--msc-ui-gold:#d4af37;--msc-ui-muted:#aab7ca}
 #appView{grid-template-columns:252px minmax(0,1fr);gap:18px;align-items:start}
-#nav{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;padding:14px;display:flex;flex-direction:column;gap:5px;scrollbar-width:thin}
+#nav{display:flex!important;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;padding:14px;display:flex;flex-direction:column;gap:5px;scrollbar-width:thin}
 .msc-shop-switch{display:flex;align-items:center;gap:10px;width:100%;min-height:60px;padding:9px 10px;margin-bottom:10px;border:1px solid var(--msc-ui-border);border-radius:14px;background:#c89b3c12;text-align:left}
 .msc-shop-switch img{width:36px;height:36px;object-fit:contain;background:#fff;border-radius:10px;padding:2px}
 .msc-shop-switch span{display:block;min-width:0;flex:1}.msc-shop-switch b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--msc-ui-gold)}.msc-shop-switch small{display:block;color:var(--msc-ui-muted);font-size:11px}
@@ -47,7 +47,7 @@
 .msc-placeholder-page{padding:20px;border:1px dashed var(--msc-ui-border);border-radius:14px;background:#c89b3c0a}
 .msc-placeholder-page h2{margin-top:0}
 .msc-placeholder-page p{color:var(--msc-ui-muted)}
-.msc-mobile-menu-toggle{display:none}
+.msc-mobile-menu-toggle{display:grid}
 .msc-sidebar-collapsed #appView{grid-template-columns:76px minmax(0,1fr)}
 .msc-sidebar-collapsed #nav{padding:10px 7px}
 .msc-sidebar-collapsed #nav .msc-shop-switch{justify-content:center;padding:8px 4px}
