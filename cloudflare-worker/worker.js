@@ -124,7 +124,7 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "", defaultPrice 
   if (!category || isPlaceholder(category)) missing.push("Category");
   if (!flexible && (!type || isPlaceholder(type))) missing.push("Type / Sub-category");
   if (!flexible && isPlaceholder(warranty)) missing.push("Warranty terms");
-  const sentenceCount = (description.match(/[.!?](?:\\s|$)/g) || []).length;
+  const sentenceCount = (description.match(/[.!?](?:\s|$)/g) || []).length;
   if (!flexible && (!description || isPlaceholder(description) || sentenceCount < 3 || sentenceCount > 4)) missing.push("3–4 sentence English description");
   if (!flexible) {
     for (const key of required) {
@@ -134,7 +134,7 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "", defaultPrice 
         continue;
       }
       if (family === "battery" && ["Capacity (mAh)", "Voltage"].includes(key)) {
-        const numeric = Number(String(value).match(/\\d+(?:\\.\\d+)?/)?.[0]);
+        const numeric = Number(String(value).match(/\d+(?:\.\d+)?/)?.[0]);
         if (!Number.isFinite(numeric) || numeric <= 0) missing.push("Positive numeric " + key);
       }
     }
@@ -148,7 +148,7 @@ function normalizeGroundedProduct(raw, index, categoryPrefix = "", defaultPrice 
     throw new Error("AI product " + (index + 1) + " returned an invalid MRP price.");
   }
   if (missing.length) throw new Error("Exa Live Search could not verify complete details for product " + (index + 1) + " (" + (name || model || "unnamed") + "). Missing: " + missing.join(", ") + ". Refine the model name or verify supplier details; no placeholder data was saved.");
-  if (/[\\u0980-\\u09FF]/.test(description) || Object.entries(specifications).some(([key, value]) => /[\\u0980-\\u09FF]/.test(key + value))) {
+  if (/[\u0980-\u09FF]/.test(description) || Object.entries(specifications).some(([key, value]) => /[\u0980-\u09FF]/.test(key + value))) {
     throw new Error("AI product " + (index + 1) + " returned non-English description/specifications. Retry the search.");
   }
   return {
