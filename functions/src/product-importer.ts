@@ -158,43 +158,54 @@ export const publishProductImportDraft = onCall(
       if (!latest.exists || latest.data()?.productStatus !== "draft" || latest.data()?.jobStatus !== "needs_review") {
         throw new HttpsError("aborted", "Draft ইতিমধ্যে পরিবর্তিত হয়েছে। আবার Refresh করুন।");
       }
-      const sourceDuplicate = await tx.get(firestore.collection("productImportPrivate").where("sourceUrl", "==", draft.sourceUrl).limit(1));
-      const legacySourceDuplicate = await tx.get(firestore.collection("products").where("sourceUrl", "==", draft.sourceUrl).limit(1));
+      const currentDraft = latest.data()!;
+      if (!validMoney(currentDraft.costPrice)) throw new HttpsError("failed-precondition", "Cost Price না থাকলে Publish করা যাবে না।");
+      if (typeof currentDraft.title_en !== "string" || !currentDraft.title_en.trim() || typeof currentDraft.brand !== "string" || !currentDraft.brand.trim() || !ALLOWED_CATEGORIES.includes(currentDraft.category)) {
+        throw new HttpsError("failed-precondition", "Product Name, Brand ও Category যাচাই করুন।");
+      }
+      if (!validMoney(currentDraft.sellingPrice)) throw new HttpsError("failed-precondition", "Selling Price দিতে হবে।");
+      if (validMoney(currentDraft.mrp) && currentDraft.mrp <= currentDraft.sellingPrice) throw new HttpsError("failed-precondition", "MRP অবশ্যই Selling Price-এর চেয়ে বেশি হতে হবে।");
+      const currentImages = Array.isArray(currentDraft.images) ? currentDraft.images.filter((v: unknown) =>
+        typeof v === "string" && /^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/[^/]+\/o\/product-images%2Fimporter%2F/.test(v) && !placeholder.test(v)
+      ) : [];
+      if (!currentImages.length || currentDraft.imageStatus !== "stored") throw new HttpsError("failed-precondition", "Firebase Storage-এ সঠিক Product Image সংরক্ষণ না হলে Publish করা যাবে না।");
+      const sourceDuplicate = await tx.get(firestore.collection("productImportPrivate").where("sourceUrl", "==", currentDraft.sourceUrl).limit(1));
+      const legacySourceDuplicate = await tx.get(firestore.collection("products").where("sourceUrl", "==", currentDraft.sourceUrl).limit(1));
       if (!sourceDuplicate.empty || !legacySourceDuplicate.empty) throw new HttpsError("already-exists", "এই Source URL-এর Product আগে থেকেই আছে; কোনো Overwrite করা হয়নি।");
-      if (draft.sku) {
-        const skuDuplicate = await tx.get(firestore.collection("products").where("modelSku", "==", draft.sku).limit(1));
-        const legacySkuDuplicate = await tx.get(firestore.collection("products").where("sku", "==", draft.sku).limit(1));
+      if (currentDraft.sku) {
+        const skuDuplicate = await tx.get(firestore.collection("products").where("modelSku", "==", currentDraft.sku).limit(1));
+        const legacySkuDuplicate = await tx.get(firestore.collection("products").where("sku", "==", currentDraft.sku).limit(1));
         if (!skuDuplicate.empty || !legacySkuDuplicate.empty) throw new HttpsError("already-exists", "এই SKU আগে থেকেই আছে; কোনো Overwrite করা হয়নি।");
       }
-      if (draft.barcode) {
-        const barcodeDuplicate = await tx.get(firestore.collection("productImportPrivate").where("barcode", "==", draft.barcode).limit(1));
-        const legacyBarcodeDuplicate = await tx.get(firestore.collection("products").where("barcode", "==", draft.barcode).limit(1));
+      if (currentDraft.barcode) {
+        const barcodeDuplicate = await tx.get(firestore.collection("productImportPrivate").where("barcode", "==", currentDraft.barcode).limit(1));
+        const legacyBarcodeDuplicate = await tx.get(firestore.collection("products").where("barcode", "==", currentDraft.barcode).limit(1));
         if (!barcodeDuplicate.empty || !legacyBarcodeDuplicate.empty) throw new HttpsError("already-exists", "এই Barcode আগে থেকেই আছে; কোনো Overwrite করা হয়নি।");
       }
-      const sellingPrice = draft.sellingPrice;
-      const compatibilityField = draft.category === "Cover" ? "compatibleCoverModels" : draft.category === "Glass" ? "compatibleGlassModels" : "compatiblePartModels";
-      const compatibility = Array.isArray(draft.compatibleModels) ? draft.compatibleModels : [];
-      const typeCode = draft.category === "Charger" ? "chg" : draft.category === "Cable" ? "cab" : draft.category === "Cover" ? "cas" : draft.category === "PowerBank" ? "pb" : draft.category === "Audio" ? (/speaker|microphone|\bmic\b/i.test(draft.title_en) ? "spk" : "bud") : "std";
+      const sellingPrice = currentDraft.sellingPrice;
+      const compatibilityField = currentDraft.category === "Cover" ? "compatibleCoverModels" : currentDraft.category === "Glass" ? "compatibleGlassModels" : "compatiblePartModels";
+      const compatibility = Array.isArray(currentDraft.compatibleModels) ? currentDraft.compatibleModels : [];
+      const typeCode = currentDraft.category === "Charger" ? "chg" : currentDraft.category === "Cable" ? "cab" : currentDraft.category === "Cover" ? "cas" : currentDraft.category === "PowerBank" ? "pb" : currentDraft.category === "Audio" ? (/speaker|microphone|\bmic\b/i.test(currentDraft.title_en) ? "spk" : "bud") : "std";
       tx.create(productRef, {
-        id: Number(productId), name: draft.title_en, title_bn: draft.title_bn || null, brand: draft.brand,
-        modelSku: draft.sku || null, warranty: draft.warranty || null,
-        specifications: draft.specs || {}, description: draft.shortDesc_en || "",
-        price: sellingPrice, currency: "BDT", originalPrice: validMoney(draft.mrp) ? draft.mrp : null,
-        category: draft.category, type: typeCode,
-        productSubcategory: draft.category, imageUrl: images[0], images: images.slice(0,4),
-        stockQuantity: Number.isInteger(draft.stock) && draft.stock >= 0 ? draft.stock : null,
-        stock: Number.isInteger(draft.stock) && draft.stock >= 0 ? draft.stock : null,
-        inStock: Number.isInteger(draft.stock) && draft.stock >= 0 ? draft.stock > 0 : null,
-        [compatibilityField]: compatibility, shortDesc_bn: draft.shortDesc_bn || null,
+        id: Number(productId), name: currentDraft.title_en, title_bn: currentDraft.title_bn || null, brand: currentDraft.brand,
+        modelSku: currentDraft.sku || null, warranty: currentDraft.warranty || null,
+        specifications: currentDraft.specs || {}, description: currentDraft.shortDesc_en || "",
+        price: sellingPrice, currency: "BDT", originalPrice: validMoney(currentDraft.mrp) ? currentDraft.mrp : null,
+        category: currentDraft.category, type: typeCode,
+        productSubcategory: currentDraft.category, imageUrl: currentImages[0], images: currentImages.slice(0,4),
+        stockQuantity: Number.isInteger(currentDraft.stock) && currentDraft.stock >= 0 ? currentDraft.stock : null,
+        stock: Number.isInteger(currentDraft.stock) && currentDraft.stock >= 0 ? currentDraft.stock : null,
+        inStock: Number.isInteger(currentDraft.stock) && currentDraft.stock >= 0 ? currentDraft.stock > 0 : null,
+        [compatibilityField]: compatibility, shortDesc_bn: currentDraft.shortDesc_bn || null,
         productStatus: "published",
         createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
         createdBy: uid
       });
       tx.create(privateRef, {
-        sourceUrl: draft.sourceUrl, sourcePrice: draft.sourcePrice ?? null,
-        sourceCurrency: draft.sourceCurrency ?? null, costPrice: draft.costPrice,
-        barcode: draft.barcode || null, sourceAvailability: draft.sourceAvailability ?? null,
-        fieldSources: draft.fieldSources || {},
+        sourceUrl: currentDraft.sourceUrl, sourcePrice: currentDraft.sourcePrice ?? null,
+        sourceCurrency: currentDraft.sourceCurrency ?? null, costPrice: currentDraft.costPrice,
+        barcode: currentDraft.barcode || null, sourceAvailability: currentDraft.sourceAvailability ?? null,
+        fieldSources: currentDraft.fieldSources || {},
         createdAt: FieldValue.serverTimestamp(), approvedBy: uid
       });
       tx.update(draftRef, {
