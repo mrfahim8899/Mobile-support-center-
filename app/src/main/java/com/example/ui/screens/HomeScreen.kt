@@ -145,146 +145,142 @@ fun HomeScreen(
             }
             Spacer(modifier = Modifier.height(20.dp))
         }
-        // Auto-animated Banner Slideshow for Authentic iPhone & Accessories
+        // Compact Hero Banner: 358dp at 390dp screen width, 136dp height.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 5.dp)
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .height(136.dp)
+                .clip(RoundedCornerShape(16.dp))
                 .background(
                     brush = Brush.linearGradient(
                         colors = listOf(
                             MaterialTheme.colorScheme.primaryContainer,
                             MaterialTheme.colorScheme.surfaceVariant
                         )
-                    ),
-                    shape = RoundedCornerShape(20.dp)
+                    )
                 )
-                .padding(10.dp)
+                .padding(16.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        Text(
-                            text = if (isBangla) "✨ ১০০% অরিজিনাল অ্যাপল গ্যাজেট" else "✨ 100% Authentic Apple Gear",
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                    // Banner Dots indicator
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        repeat(3) { idx ->
-                            Box(
-                                modifier = Modifier
-                                    .size(if (idx == bannerIndex) 14.dp else 6.dp, 6.dp)
-                                    .background(
-                                        color = if (idx == bannerIndex) MaterialTheme.colorScheme.primary else Color.LightGray,
-                                        shape = RoundedCornerShape(3.dp)
-                                    )
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // Admin-managed banner carousel; retain built-in promotions when none are configured.
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
                 if (activeBanners.isNotEmpty()) {
                     val banner = activeBanners[bannerIndex.coerceIn(0, activeBanners.lastIndex)]
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (banner.imageUrl.isNotBlank()) ProductImage(
+                    if (banner.imageUrl.isNotBlank()) {
+                        ProductImage(
                             imageUrl = banner.imageUrl,
                             contentDescription = banner.title,
-                            modifier = Modifier.fillMaxWidth().height(82.dp).clip(RoundedCornerShape(12.dp))
+                            modifier = Modifier.fillMaxWidth().height(24.dp).clip(RoundedCornerShape(6.dp))
                         )
-                        Text(banner.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                        if (banner.subtitle.isNotBlank()) Text(banner.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                        if (banner.buttonText.isNotBlank()) Button(onClick = { onSetCategory("All"); onNavigate(Screen.Shop) }) { Text(banner.buttonText) }
+                    }
+                    Text(
+                        text = banner.title,
+                        fontSize = 15.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                    if (banner.subtitle.isNotBlank()) {
+                        Text(
+                            text = banner.subtitle,
+                            fontSize = 11.sp,
+                            lineHeight = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (banner.buttonText.isNotBlank()) {
+                        Button(
+                            onClick = { onSetCategory("All"); onNavigate(Screen.Shop) },
+                            modifier = Modifier.fillMaxWidth().height(44.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            shape = RoundedCornerShape(10.dp)
+                        ) { Text(banner.buttonText, maxLines = 1) }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(18.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = RoundedCornerShape(5.dp)
+                        ) {
+                            Text(
+                                text = if (isBangla) "১০০% অরিজিনাল অ্যাপল গ্যাজেট" else "100% Authentic Apple Gear",
+                                color = Color.White,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                maxLines = 1
+                            )
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            activeBanners.forEachIndexed { index, _ ->
-                                Box(Modifier.size(if (index == bannerIndex) 14.dp else 6.dp, 6.dp).background(if (index == bannerIndex) MaterialTheme.colorScheme.primary else Color.LightGray, RoundedCornerShape(3.dp)))
+                            repeat(3) { idx ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(if (idx == bannerIndex) 12.dp else 6.dp, 6.dp)
+                                        .background(
+                                            color = if (idx == bannerIndex) MaterialTheme.colorScheme.primary else Color.LightGray,
+                                            shape = RoundedCornerShape(3.dp)
+                                        )
+                                )
                             }
                         }
                     }
-                } else when (bannerIndex) {
-                    0 -> {
-                        Column {
-                            Text(
-                                text = if (isBangla) "iPhone 16 Pro Max\nম্যাগসেফ কেস ও এক্সেসরিজ" else "iPhone 16 Pro Max\nMagSafe Cases & Gear",
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                lineHeight = 29.sp
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = if (isBangla) "আসল সিলিকন কেস এবং টেম্পার্ড গ্লাস এখন স্টকএ।" else "Silky touch silicone cases & camera lens protection.",
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                    val heroTitle = when (bannerIndex) {
+                        0 -> if (isBangla) "iPhone 16 Pro Max · MagSafe Gear" else "iPhone 16 Pro Max · MagSafe Gear"
+                        1 -> if (isBangla) "AirPods Pro (2nd Gen) · ANC" else "AirPods Pro (2nd Gen) · ANC"
+                        else -> if (isBangla) "Apple Fast Charger · MagSafe" else "Apple Fast Charger · MagSafe"
                     }
-                    1 -> {
-                        Column {
-                            Text(
-                                text = if (isBangla) "AirPods Pro (2nd Gen)\nও বেটস স্টুডিও বাডস" else "AirPods Pro (2nd Gen)\nSpatial Audio & ANC",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                lineHeight = 25.sp
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = if (isBangla) "অ্যাক্টিভ নয়েজ ক্যান্সেলেশন এবং দুর্দান্ত অডিও কোয়ালিটি।" else "Active noise cancellation with rich adaptive sound.",
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                    val heroSubtitle = when (bannerIndex) {
+                        0 -> if (isBangla) "সিলিকন কেস ও টেম্পার্ড গ্লাস" else "Silicone cases & camera lens protection"
+                        1 -> if (isBangla) "অ্যাক্টিভ নয়েজ ক্যান্সেলেশন ও উন্নত অডিও" else "Active noise cancellation with rich sound"
+                        else -> if (isBangla) "নিরাপদ ও দ্রুত চার্জিং" else "Original adapters with fast, safe charging"
                     }
-                    else -> {
-                        Column {
-                            Text(
-                                text = if (isBangla) "অ্যাপল ফাস্ট চার্জার\nও ম্যাগসেফ পাওয়ার ব্যাংক" else "Apple 35W Dual Charger\n& MagSafe Battery Pack",
-                                style = MaterialTheme.typography.headlineLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                lineHeight = 34.sp
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = if (isBangla) "নিরাপদ ও দ্রুত চার্জিংয়ের জন্য অরিজিনাল অ্যাডাপ্টার।" else "Original power adapters with smart thermal protection.",
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Button(
-                        onClick = { onSetCategory("All"); onNavigate(Screen.Shop) },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("shop_now_btn")
+                    Text(
+                        text = heroTitle,
+                        fontSize = 15.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = heroSubtitle,
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(if (isBangla) "শপ দেখুন" else "Shop Now")
-                    }
-                    OutlinedButton(
-                        onClick = { onNavigate(Screen.RepairBooking) },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("repair_cta_btn")
-                    ) {
-                        Icon(Icons.Outlined.Build, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isBangla) "রিপেয়ার বুক করুন" else "Book Repair")
+                        Button(
+                            onClick = { onSetCategory("All"); onNavigate(Screen.Shop) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f).fillMaxHeight().testTag("shop_now_btn"),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                        ) {
+                            Text(if (isBangla) "শপ দেখুন" else "Shop Now", fontSize = 12.sp, maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { onNavigate(Screen.RepairBooking) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f).fillMaxHeight().testTag("repair_cta_btn"),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                        ) {
+                            Icon(Icons.Outlined.Build, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (isBangla) "রিপেয়ার বুক" else "Book Repair", fontSize = 12.sp, maxLines = 1)
+                        }
                     }
                 }
             }
