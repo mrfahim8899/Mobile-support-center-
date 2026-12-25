@@ -437,6 +437,7 @@ async function loadData(){
   if(snap.exists())settings={...settings,...snap.data(),store:{...settings.store,...(snap.data().store||{})},checkout:{...settings.checkout,...(snap.data().checkout||{})},notice:{...settings.notice,...(snap.data().notice||{})}};
  }catch(err){console.warn("Store settings read skipped",err)}
  renderStore();
+ loadPublicProductReviews();
 }
 $("installHint")?.remove();renderStore();renderCart();boot();
 
@@ -478,7 +479,7 @@ async function loadPublicProductReviews(){
  try{
   // Product documents are already public; each nested reviews subcollection is read independently.
   const results=await Promise.all(products.map(async p=>{
-   try{const snap=await getDocs(collection(db,"products",p.id,"reviews"));return snap.docs.map(d=>({data:d.data(),product:p.name||p.title||"পণ্য"}))}
+   try{const snap=await getDocs(query(collection(db,"products",p.id,"reviews"),limit(3)));return snap.docs.map(d=>({data:d.data(),product:p.name||p.title||"পণ্য"}))}
    catch(err){if(err.code!=="permission-denied")console.warn("Review read failed",p.id,err);return[]}
   }));
   reviewCards=results.flat().map(({data,product})=>{
