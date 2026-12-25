@@ -294,9 +294,10 @@ function closeRepairDetails() {
   clearAdminModalState("repairDetailsModal");
 }
 function closeVisibleAdminModal() {
-  const modalId = ["accessoriesDatabaseModal", "imagePreviewModal", "orderDetailsModal", "repairDetailsModal", "smartBulkImportModal"].find(id => $(id) && !$(id).classList.contains("hidden"));
+  const modalId = ["productFullJsonModal", "accessoriesDatabaseModal", "imagePreviewModal", "orderDetailsModal", "repairDetailsModal", "smartBulkImportModal"].find(id => $(id) && !$(id).classList.contains("hidden"));
   if (!modalId) return false;
-  if (modalId === "accessoriesDatabaseModal") closeAccessoriesDatabase();
+  if (modalId === "productFullJsonModal") closeProductFullJsonModal();
+  else if (modalId === "accessoriesDatabaseModal") closeAccessoriesDatabase();
   else if (modalId === "imagePreviewModal") closeImagePreview();
   else if (modalId === "orderDetailsModal") closeOrderDetails();
   else if (modalId === "repairDetailsModal") closeRepairDetails();
@@ -1727,6 +1728,82 @@ $("pSpecsJsonApplyBtn").addEventListener("click", () => {
   $("pSpecs").dispatchEvent(new Event("input", { bubbles: true }));
   closeSpecsJsonModal();
   window.showAdminToast?.("JSON থেকে " + importedCount + "টি Specification যোগ হয়েছে। Save product চাপলে সংরক্ষিত হবে।", "success");
+});
+
+// Full product JSON paste helper: only populates existing form inputs; Firestore save logic is untouched.
+const productFullJsonModal = $("productFullJsonModal");
+function closeProductFullJsonModal() {
+  productFullJsonModal?.classList.add("hidden");
+  productFullJsonModal?.setAttribute("aria-hidden", "true");
+  clearAdminModalState("productFullJsonModal");
+}
+function openProductFullJsonModal() {
+  productFullJsonModal?.classList.remove("hidden");
+  productFullJsonModal?.setAttribute("aria-hidden", "false");
+  pushAdminModalState("productFullJsonModal");
+  $("productFullJsonStatus").textContent = "";
+  $("productFullJsonInput").focus();
+}
+$("productFullJsonOpenBtn").addEventListener("click", openProductFullJsonModal);
+["productFullJsonCloseBtn", "productFullJsonCancelBtn"].forEach(id => $(id).addEventListener("click", closeProductFullJsonModal));
+productFullJsonModal.addEventListener("click", event => {
+  if (event.target === productFullJsonModal) closeProductFullJsonModal();
+});
+$("productFullJsonApplyBtn").addEventListener("click", () => {
+  const status = $("productFullJsonStatus");
+  try {
+    const data = JSON.parse($("productFullJsonInput").value.trim());
+    if (!data || Array.isArray(data) || typeof data !== "object") {
+      throw new Error("Root অবশ্যই একটি JSON object হতে হবে।");
+    }
+    const fields = {
+      name: "pName", brand: "pBrand", model: "pSku", warranty: "pWarranty",
+      price: "pPrice", stock: "pStock", regularPrice: "pOriginal",
+      category: "pCategory", subCategory: "pType", badge: "pBadge",
+      colors: "pColors", description: "pDescription"
+    };
+    let applied = 0;
+    for (const [key, id] of Object.entries(fields)) {
+      if (!Object.prototype.hasOwnProperty.call(data, key)) continue;
+      const value = data[key];
+      if (value === null || typeof value === "object" && !Array.isArray(value)) {
+        throw new Error(key + " একটি string/number অথবা colors-এর ক্ষেত্রে array হতে হবে।");
+      }
+      $(id).value = Array.isArray(value) ? value.join(", ") : String(value);
+      $(id).dispatchEvent(new Event("input", { bubbles: true }));
+      $(id).dispatchEvent(new Event("change", { bubbles: true }));
+      if (key === "stock" && Number.isFinite(Number(value))) $("pInStock").checked = Number(value) > 0;
+      applied++;
+    }
+    if (Object.prototype.hasOwnProperty.call(data, "specifications")) {
+      const raw = data.specifications;
+      let entries;
+      if (raw && typeof raw === "object" && !Array.isArray(raw)) entries = Object.entries(raw);
+      else if (typeof raw === "string") {
+        entries = raw.split(/\r?\n/).map(line => {
+          const at = line.indexOf("=");
+          return at < 0 ? null : [line.slice(0, at).trim(), line.slice(at + 1).trim()];
+        }).filter(Boolean);
+      } else throw new Error("specifications অবশ্যই JSON object অথবা key=value string হতে হবে।");
+      const merged = specs($("pSpecs").value);
+      for (const [key, value] of entries) {
+        if (!String(key).trim()) continue;
+        merged[String(key).trim()] = value == null ? "" : String(value);
+      }
+      $("pSpecs").value = Object.entries(merged).map(([key, value]) => key + "=" + value).join("\n");
+      $("pSpecs").dispatchEvent(new Event("input", { bubbles: true }));
+      $("pSpecs").dispatchEvent(new Event("change", { bubbles: true }));
+      applied++;
+    }
+    if (!applied) throw new Error("সমর্থিত কোনো product field পাওয়া যায়নি।");
+    closeProductFullJsonModal();
+    window.showAdminToast?.(applied + "টি product field ফর্মে পূরণ হয়েছে। Save product চাপলে স্বাভাবিক নিয়মে সংরক্ষিত হবে।", "success");
+  } catch (error) {
+    status.textContent = "JSON প্রয়োগ করা যায়নি: " + (error.message || "Invalid JSON");
+  }
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && productFullJsonModal && !productFullJsonModal.classList.contains("hidden")) closeProductFullJsonModal();
 });
 
 // Accessories Product Database: local JSON templates; no external API or Firestore writes.
