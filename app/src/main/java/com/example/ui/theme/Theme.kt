@@ -12,15 +12,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 
 private val DarkColorScheme =
-  darkColorScheme(primary = Color(0xFF55D6C2), secondary = Color(0xFF8CB9FF), tertiary = Color(0xFFFFB86B), background = Color(0xFF0B1220), surface = Color(0xFF111C2E))
+  darkColorScheme(primary = Color(0xFF6EA8FF), onPrimary = Color(0xFF071A35), secondary = Color(0xFF8CB9FF), tertiary = Color(0xFFFFC36B), background = Color(0xFF08162D), surface = Color(0xFF102440), surfaceVariant = Color(0xFF1A3558))
 
 private val LightColorScheme =
   lightColorScheme(
-    primary = Color(0xFF087F8C),
-    secondary = Color(0xFF315C9B),
-    tertiary = Color(0xFFB66A24),
-    background = Color(0xFFF6F9FC),
+    primary = Color(0xFF1557B0),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFDCEAFF),
+    onPrimaryContainer = Color(0xFF102A56),
+    secondary = Color(0xFF3478D4),
+    tertiary = Color(0xFFFFA726),
+    background = Color(0xFFF4F7FC),
     surface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFFEAF0F8),
 
     /* Other default colors to override
     background = Color(0xFFFFFBFE),
