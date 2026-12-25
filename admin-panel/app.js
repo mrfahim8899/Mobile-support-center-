@@ -197,6 +197,7 @@ const state = {
   repairs: [],
   reviews: [],
   questions: [],
+  contactMessages: [],
   readErrors: {},
   readStatus: {},
   unsubs: [],
@@ -648,6 +649,9 @@ function start() {
   watch("repairOrders", (rows) => { state.repairs = rows; runOldRecordCleanup(); }, true);
   watch("reviews", (rows) => { state.reviews = rows; }, true);
   watch("questions", (rows) => { state.questions = rows; }, true);
+  watch("contactMessages", (rows) => {
+    state.contactMessages = rows.sort((a, b) => (getDocumentDate(b)?.getTime() || 0) - (getDocumentDate(a)?.getTime() || 0));
+  });
 }
 
 
@@ -949,6 +953,14 @@ function render() {
   });
   $("reviewsCount").textContent = state.reviews.length;
   $("questionsCount").textContent = state.questions.length;
+  $("contactMessagesCount").textContent = state.contactMessages.length + " messages";
+  $("contactMessagesTable").innerHTML = state.contactMessages.map(message => row([
+    message.viewedByAdmin === true ? "Read" : '<span class="order-new-badge">NEW</span>',
+    "<b>" + esc(message.userName || "Customer") + "</b><br><small>" + esc(message.userEmail || "") + "</small>",
+    '<div style="white-space:pre-wrap;min-width:220px">' + esc(message.message || "") + "</div>",
+    esc(getDocumentDate(message)?.toLocaleString("en-GB") || "—"),
+    '<button type="button" data-contact-read="' + esc(message.id) + '"' + (message.viewedByAdmin === true ? " disabled" : "") + '>Mark Read</button> <button type="button" class="danger" data-contact-delete="' + esc(message.id) + '">Delete</button>'
+  ])).join("") || '<tr><td class="order-empty" colspan="5">No contact messages received yet.</td></tr>';
   const revenue = state.orders.filter((order) => ["Verified", "Delivered"].includes(String(order.status || ""))).reduce((sum, order) => sum + (Number(order.total) || 0), 0);
   $("totalRevenue").textContent = "৳" + revenue.toLocaleString("en-BD", { maximumFractionDigits: 2 });
   const now = new Date();
@@ -2056,6 +2068,25 @@ $("repairsTable").onchange = async (event) => {
   } catch (error) {
     msg(error.message, true);
   }
+};
+
+$("contactMessagesTable").onclick = async (event) => {
+  const readButton = event.target.closest("[data-contact-read]");
+  const deleteButton = event.target.closest("[data-contact-delete]");
+  try {
+    if (readButton) {
+      await patchDocument("contactMessages/" + readButton.dataset.contactRead, { viewedByAdmin: true, status: "Read", updatedAt: new Date() });
+      const item = state.contactMessages.find(message => message.id === readButton.dataset.contactRead);
+      if (item) Object.assign(item, { viewedByAdmin: true, status: "Read" });
+      render();
+      msg("Contact message marked as read.");
+    } else if (deleteButton && confirm("Delete this contact message?")) {
+      await deleteDocument("contactMessages/" + deleteButton.dataset.contactDelete);
+      state.contactMessages = state.contactMessages.filter(message => message.id !== deleteButton.dataset.contactDelete);
+      render();
+      msg("Contact message deleted.");
+    }
+  } catch (error) { msg(error.message || "Contact message action failed.", true); }
 };
 
 $("feedbackTable").onclick = async (event) => {
