@@ -150,6 +150,30 @@ try {
   }));
   await assertSucceeds(getDoc(doc(bob, "products/test-product")));
 
+  // Contact Us submissions are private to admins and scoped to the signed-in sender.
+  const contactMessage = {
+    userId: "alice",
+    userName: "Alice",
+    userEmail: "alice@example.com",
+    message: "Please contact me about a repair.",
+    viewedByAdmin: false,
+    status: "New",
+  };
+  await assertSucceeds(setDoc(doc(alice, "contactMessages/contact-1"), contactMessage));
+  await assertFails(getDoc(doc(alice, "contactMessages/contact-1")));
+  await assertFails(setDoc(doc(bob, "contactMessages/forged-contact"), {
+    ...contactMessage,
+    userId: "alice",
+  }));
+  await assertSucceeds(getDoc(doc(admin, "contactMessages/contact-1")));
+  await assertSucceeds(updateDoc(doc(admin, "contactMessages/contact-1"), {
+    viewedByAdmin: true,
+    status: "Read",
+  }));
+  await assertFails(updateDoc(doc(alice, "contactMessages/contact-1"), { viewedByAdmin: false }));
+  await assertFails(deleteDoc(doc(alice, "contactMessages/contact-1")));
+  await assertSucceeds(deleteDoc(doc(admin, "contactMessages/contact-1")));
+
   // Customer feedback is stored under products/{productId}/reviews|questions.
   await assertSucceeds(setDoc(doc(alice, "products/test-product/reviews/review-1"), {
     productId: 1,
