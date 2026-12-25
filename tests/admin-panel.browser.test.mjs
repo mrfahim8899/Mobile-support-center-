@@ -18,6 +18,16 @@ const server = http.createServer((req,res)=>{
 });
 await new Promise(resolve=>server.listen(4173,"127.0.0.1",resolve));
 
+const contactAdminHtml = fs.readFileSync(path.join(root, "admin-panel/index.html"), "utf8");
+const contactAdminJs = fs.readFileSync(path.join(root, "admin-panel/app.js"), "utf8");
+assert.match(contactAdminHtml, /id="contactMessagesPage"/);
+assert.match(contactAdminHtml, /id="contactMessagesTable"/);
+assert.match(contactAdminHtml, /data-page="contactMessages"/);
+assert.match(contactAdminJs, /watch\("contactMessages"/);
+assert.match(contactAdminJs, /data-contact-read/);
+assert.match(contactAdminJs, /data-contact-delete/);
+
+
 const appModule = [
   "let app=null;",
   "export function getApps(){return app?[app]:[]}",
