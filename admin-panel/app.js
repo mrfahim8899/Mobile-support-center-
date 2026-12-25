@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
-import { getFirestore, collection, collectionGroup, onSnapshot, doc, runTransaction } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { getFirestore, collection, collectionGroup, onSnapshot, doc, runTransaction, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import { initAppControl } from "./app-control.js";
 
@@ -588,7 +588,9 @@ function showOrderBrowserNotification(kind, data, id) {
 function watchNewDocuments(collectionRef, kind, onError) {
   let initialized = false;
   const knownIds = new Set();
-  const unsubscribe = onSnapshot(collectionRef, snapshot => {
+  // Keep the live listener bounded to the 50 newest records. The initial snapshot is ignored for alerts, as before.
+  const boundedQuery = query(collectionRef, orderBy("createdAt", "desc"), limit(50));
+  const unsubscribe = onSnapshot(boundedQuery, snapshot => {
     if (!initialized) {
       snapshot.docs.forEach(document => knownIds.add(document.id));
       initialized = true;
