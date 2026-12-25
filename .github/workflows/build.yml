@@ -188,8 +188,8 @@ jobs:
           import json, re
           from pathlib import Path
           gradle = Path("app/build.gradle.kts").read_text(encoding="utf-8")
-          version_code = int(re.search(r'versionCode\\s*=\\s*(\\d+)', gradle).group(1))
-          version_name = re.search(r'versionName\\s*=\\s*"([^"]+)"', gradle).group(1)
+          version_code = int(re.search(r'versionCode\s*=\s*(\d+)', gradle).group(1))
+          version_name = re.search(r'versionName\s*=\s*"([^"]+)"', gradle).group(1)
           metadata = json.loads(Path("app/build/outputs/apk/debug/output-metadata.json").read_text(encoding="utf-8"))
           element = metadata["elements"][0]
           built_code = int(element["versionCode"])
@@ -200,14 +200,14 @@ jobs:
           assert package_name == "com.aistudio.mobilesupport.app.hswjow", f"Unexpected applicationId: {package_name}"
           print(f"Verified APK: {package_name} v{built_name} ({built_code})")
           PY
-          TAG="v$(sed -nE 's/.*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\\1/p' app/build.gradle.kts | head -n1)"
+          TAG="v$(sed -nE 's/.*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n1)"
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
           gh release upload "$TAG" app/build/outputs/apk/debug/app-debug.apk --clobber --repo "$GITHUB_REPOSITORY"
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > /tmp/release.json
           python - <<'PY'
-          import json, os
+          import json
           from pathlib import Path
-          tag = "v" + __import__("re").search(r'versionName\\s*=\\s*"([^"]+)"', Path("app/build.gradle.kts").read_text()).group(1)
+          tag = "v" + __import__("re").search(r'versionName\s*=\s*"([^"]+)"', Path("app/build.gradle.kts").read_text()).group(1)
           release = json.loads(Path("/tmp/release.json").read_text())
           asset = next((a for a in release["assets"] if a["name"] == "app-debug.apk"), None)
           apk = Path("app/build/outputs/apk/debug/app-debug.apk")
