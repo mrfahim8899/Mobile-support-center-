@@ -2,7 +2,6 @@ package com.example
 
 import android.os.Bundle
 import android.content.BroadcastReceiver
-import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
