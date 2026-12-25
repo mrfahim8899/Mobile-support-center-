@@ -96,11 +96,11 @@ fun HomeScreen(
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 7.dp),
             shape = RoundedCornerShape(12.dp),
             singleLine = true
         )
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.End) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
             Box {
                 TextButton(onClick = { sortExpanded = true }) {
                     Icon(Icons.Outlined.Sort, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -146,7 +146,7 @@ fun HomeScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
                 .background(
                     brush = Brush.linearGradient(
                         colors = listOf(
@@ -156,7 +156,7 @@ fun HomeScreen(
                     ),
                     shape = RoundedCornerShape(20.dp)
                 )
-                .padding(24.dp)
+                .padding(16.dp)
         ) {
             Column {
                 Row(
@@ -216,10 +216,10 @@ fun HomeScreen(
                         Column {
                             Text(
                                 text = if (isBangla) "iPhone 16 Pro Max\nম্যাগসেফ কেস ও এক্সেসরিজ" else "iPhone 16 Pro Max\nMagSafe Cases & Gear",
-                                style = MaterialTheme.typography.headlineLarge,
+                                style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                lineHeight = 34.sp
+                                lineHeight = 29.sp
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
@@ -295,11 +295,11 @@ fun HomeScreen(
             elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp)
                 .testTag("repair_banner_card")
         ) {
             Row(
-                modifier = Modifier.padding(18.dp),
+                modifier = Modifier.padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
@@ -336,8 +336,8 @@ fun HomeScreen(
         Row(
             modifier = Modifier
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             categories.forEach { cat ->
                 FilterChip(
@@ -354,7 +354,7 @@ fun HomeScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
