@@ -23,11 +23,15 @@ import com.example.model.AppRemoteSettings
 fun ContactScreen(
     isBangla: Boolean,
     onShowToast: (String) -> Unit,
-    remoteSettings: AppRemoteSettings = AppRemoteSettings()
+    remoteSettings: AppRemoteSettings = AppRemoteSettings(),
+    initialName: String = "",
+    initialEmail: String = "",
+    onSubmitMessage: (String, String, String, (Boolean, String) -> Unit) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf(initialName) }
+    var email by remember { mutableStateOf(initialEmail) }
     var message by remember { mutableStateOf("") }
+    var isSubmitting by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
     val uriHandler = LocalUriHandler.current
 
@@ -149,11 +153,30 @@ fun ContactScreen(
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Button(
-                    onClick = { onShowToast(if (isBangla) "মেসেজ সফলভাবে পাঠানো হয়েছে।" else "Message sent successfully. We reply within 24 hours.") },
+                    onClick = {
+                        val cleanName = name.trim()
+                        val cleanEmail = email.trim()
+                        val cleanMessage = message.trim()
+                        when {
+                            cleanName.isBlank() -> onShowToast(if (isBangla) "আপনার নাম লিখুন" else "Enter your name")
+                            !cleanEmail.contains("@") -> onShowToast(if (isBangla) "সঠিক ইমেইল লিখুন" else "Enter a valid email address")
+                            cleanMessage.length < 5 -> onShowToast(if (isBangla) "কমপক্ষে ৫ অক্ষরের বার্তা লিখুন" else "Message must be at least 5 characters")
+                            cleanMessage.length > 3000 -> onShowToast(if (isBangla) "বার্তা ৩০০০ অক্ষরের মধ্যে রাখুন" else "Message must be 3000 characters or fewer")
+                            !isSubmitting -> {
+                                isSubmitting = true
+                                onSubmitMessage(cleanName, cleanEmail, cleanMessage) { success, result ->
+                                    isSubmitting = false
+                                    onShowToast(result)
+                                    if (success) message = ""
+                                }
+                            }
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(10.dp),
+                    enabled = !isSubmitting
                 ) {
-                    Text(if (isBangla) "মেসেজ পাঠান" else "Send Message", fontWeight = FontWeight.Bold)
+                    Text(if (isSubmitting) { if (isBangla) "পাঠানো হচ্ছে…" else "Sending…" } else { if (isBangla) "মেসেজ পাঠান" else "Send Message" }, fontWeight = FontWeight.Bold)
                 }
             }
         }
