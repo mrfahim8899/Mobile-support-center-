@@ -29,3 +29,35 @@
 .top .brand .logo{width:54px;height:54px;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#fff,#f4eee6);border:1px solid #d99a54;border-radius:14px;overflow:hidden}
 .top .brand .logo img{width:100%;height:100%;object-fit:contain;padding:3px}
 @media(max-width:560px){.msc-brand-banner{height:78px}.top .brand .logo{width:42px;height:42px}}
+
+
+/* Uniform banner sizing and sequential auto-animation */
+#promoCarousel{min-height:clamp(150px,22vw,210px);height:clamp(150px,22vw,210px);border-radius:18px}
+#promoCarousel .promo-slide{height:100%;min-height:0;padding:clamp(18px,3vw,30px);background-position:center;background-size:cover}
+#promoCarousel .promo-slide h2{font-size:clamp(20px,3vw,32px)}
+.store-visual-wall{margin:8px 0 24px}
+.store-visual-grid{display:block;position:relative;height:clamp(150px,22vw,210px);grid-template-columns:none;grid-template-rows:none}
+.store-visual-card,.store-visual-card.feature{position:absolute;inset:0;width:100%;height:100%;min-height:0;max-height:none;grid-row:auto;grid-column:auto;box-sizing:border-box;border-radius:18px;padding:clamp(18px,3vw,30px);background-size:cover;background-position:center}
+.store-visual-card[hidden]{display:none!important}
+.store-visual-card strong,.store-visual-card.feature strong{font-size:clamp(20px,3vw,32px);max-width:650px}
+.store-visual-card span{font-size:13px}
+.store-visual-card.active{animation:mscBannerIn .55s ease both}
+.store-visual-controls{display:flex;justify-content:center;gap:8px;padding:10px 0 0}
+.store-visual-dot{width:9px;height:9px;padding:0;border:0;border-radius:99px;background:#b7c2cf;cursor:pointer;transition:width .2s,background .2s}
+.store-visual-dot.active{width:24px;background:#df8b3c}
+@keyframes mscBannerIn{from{opacity:.35;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:700px){
+ #promoCarousel{height:145px;min-height:145px;margin-bottom:16px}
+ #promoCarousel .promo-slide{height:145px;min-height:145px;padding:17px 16px}
+ #promoCarousel .promo-slide h2{font-size:20px;line-height:1.2}
+ #promoCarousel .promo-slide p{font-size:12px;line-height:1.4}
+ #promoCarousel .promo-dots{bottom:8px;left:16px}
+ .store-visual-grid{height:145px}
+ .store-visual-card,.store-visual-card.feature{height:145px;min-height:145px;padding:17px 16px}
+ .store-visual-card strong,.store-visual-card.feature strong{font-size:20px}
+ .store-visual-card span{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){
+ .store-visual-card.active{animation:none}
+ .store-visual-dot{transition:none}
+}
