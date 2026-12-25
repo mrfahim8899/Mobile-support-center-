@@ -66,7 +66,7 @@ class MainActivity : ComponentActivity() {
                 // Keep status-bar glyphs readable against the app's light/dark edge-to-edge background.
                 SideEffect {
                     WindowCompat.getInsetsController(window, window.decorView)
-                        .isAppearanceLightStatusBars = !isDarkMode
+                        .isAppearanceLightStatusBars = false
                 }
                 MainApp(viewModel)
             }
