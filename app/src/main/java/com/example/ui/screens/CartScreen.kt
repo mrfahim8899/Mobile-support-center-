@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.CartItem
 import com.example.viewmodel.Screen
+import com.example.ui.components.ProductImage
 
 @Composable
 fun CartScreen(
@@ -37,12 +40,12 @@ fun CartScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(20.dp)
-            .padding(bottom = 24.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(bottom = 18.dp)
     ) {
         Text(
             text = if (isBangla) "শপিং কার্ট" else "Cart",
-            style = MaterialTheme.typography.headlineLarge,
+            style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(bottom = 12.dp)
         )
@@ -115,25 +118,37 @@ fun CartScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(70.dp)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp)),
+                                    .size(76.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = when(item.product.type) {
-                                        "bud" -> Icons.Outlined.Headphones
-                                        "chg" -> Icons.Outlined.FlashOn
-                                        "cas" -> Icons.Outlined.PhoneIphone
-                                        "pb" -> Icons.Outlined.BatteryChargingFull
-                                        "cab" -> Icons.Outlined.Cable
-                                        "wat" -> Icons.Outlined.Watch
-                                        "std" -> Icons.Outlined.Support
-                                        else -> Icons.Outlined.Speaker
-                                    },
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(36.dp)
-                                )
+                                val cartImage = item.product.images.firstOrNull { it.isNotBlank() }
+                                    ?: item.product.imageUrl
+                                if (cartImage.isNotBlank()) {
+                                    ProductImage(
+                                        imageUrl = cartImage,
+                                        contentDescription = item.product.name,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = when(item.product.type) {
+                                            "bud" -> Icons.Outlined.Headphones
+                                            "chg" -> Icons.Outlined.FlashOn
+                                            "cas" -> Icons.Outlined.PhoneIphone
+                                            "pb" -> Icons.Outlined.BatteryChargingFull
+                                            "cab" -> Icons.Outlined.Cable
+                                            "wat" -> Icons.Outlined.Watch
+                                            "std" -> Icons.Outlined.Support
+                                            else -> Icons.Outlined.Speaker
+                                        },
+                                        contentDescription = item.product.name,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(34.dp)
+                                    )
+                                }
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
