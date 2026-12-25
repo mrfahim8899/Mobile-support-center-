@@ -92,6 +92,28 @@ service cloud.firestore {
       allow update, delete: if admin();
     }
 
+    // Customer Contact Us messages: customers can submit only their own inbox item.
+    // Trusted admins can read, mark as viewed, and delete messages.
+    match /contactMessages/{messageId} {
+      allow create: if signedIn() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.userName is string &&
+        request.resource.data.userName.size() > 0 &&
+        request.resource.data.userName.size() <= 120 &&
+        request.resource.data.userEmail is string &&
+        request.resource.data.userEmail.size() <= 254 &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() >= 5 &&
+        request.resource.data.message.size() <= 3000 &&
+        request.resource.data.viewedByAdmin == false &&
+        request.resource.data.status == 'New';
+      allow read: if admin();
+      allow update: if admin() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewedByAdmin', 'status', 'updatedAt']) &&
+        request.resource.data.viewedByAdmin is bool;
+      allow delete: if admin();
+    }
+
     // Customer profile and address fields live on users/{userId}.
     match /users/{userId} {
       allow read: if owner(userId) || admin();
