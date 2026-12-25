@@ -534,7 +534,7 @@ fun HomeScreen(
 
 
 @Composable
-private fun HomeGridProductCard(
+private fun RowScope.HomeGridProductCard(
     product: Product,
     isWishlisted: Boolean,
     isBangla: Boolean,
