@@ -13,9 +13,8 @@ import android.provider.Settings
 import android.widget.Toast
 
 /**
- * Downloads a signed update APK and hands it to Android's package installer.
- * Android still asks the customer to confirm installation; app data is preserved
- * when the update uses the same application ID and signing certificate.
+ * Downloads an update APK and explicitly hands its content URI to Android's
+ * package installer. Android always asks the customer to confirm installation.
  */
 object AppUpdateInstaller {
     private const val PREFS = "msc_app_update"
@@ -128,22 +127,33 @@ object AppUpdateInstaller {
                         )
                     )
                 }.onFailure {
+                    preferences.edit().putBoolean(KEY_SETTINGS_OPENED, false).apply()
                     Toast.makeText(activity, "এই অ্যাপ থেকে APK ইনস্টলের অনুমতি চালু করুন", Toast.LENGTH_LONG).show()
                 }
             }
             return
         }
 
-        val uri = Uri.parse(pendingUri)
-        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+        val uri = runCatching { Uri.parse(pendingUri) }.getOrNull()
+        if (uri == null || uri.scheme != "content") {
+            preferences.edit().remove(KEY_PENDING_URI).putBoolean(KEY_SETTINGS_OPENED, false).apply()
+            Toast.makeText(activity, "ডাউনলোড করা APK-এর URI সঠিক নয়। আবার আপডেট ডাউনলোড করুন।", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        // ACTION_INSTALL_PACKAGE is the dedicated Android package-installer action.
+        // Keep the pending URI if launching the installer fails so it can be retried.
+        val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            putExtra(Intent.EXTRA_RETURN_RESULT, true)
         }
-        preferences.edit().remove(KEY_PENDING_URI).putBoolean(KEY_SETTINGS_OPENED, false).apply()
-        runCatching { activity.startActivity(installIntent) }
-            .onFailure {
-                Toast.makeText(activity, "APK ইনস্টলার খোলা যায়নি: ${it.localizedMessage ?: "ত্রুটি"}", Toast.LENGTH_LONG).show()
-            }
+        runCatching {
+            activity.startActivity(installIntent)
+            preferences.edit().remove(KEY_PENDING_URI).putBoolean(KEY_SETTINGS_OPENED, false).apply()
+        }.onFailure {
+            Toast.makeText(activity, "APK ইনস্টলার খোলা যায়নি: ${it.localizedMessage ?: "ত্রুটি"}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun prefs(context: Context) =
