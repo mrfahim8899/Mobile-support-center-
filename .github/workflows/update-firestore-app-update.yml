@@ -1,0 +1,110 @@
+name: Update Firestore App Update Config
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: "Android versionCode"
+        required: true
+        default: "3"
+        type: string
+      version_name:
+        description: "Android versionName"
+        required: true
+        default: "1.0.2"
+        type: string
+      download_url:
+        description: "Public GitHub Release APK URL"
+        required: true
+        default: "https://github.com/mrfahim8899/Mobile-support-center-/releases/download/v1.0.2/app-debug.apk"
+        type: string
+      force_update:
+        description: "Require update"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firestore-app-update-config
+  cancel-in-progress: false
+
+jobs:
+  update-firestore:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Firebase Admin SDK
+        run: npm install --no-save firebase-admin@13
+
+      - name: Update only appUpdate map
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_PROJECT_ID: gen-lang-client-0403862543
+          FIRESTORE_DATABASE_ID: ai-studio-android-remixrem-b3dd7d0d-c03d-4f9e-97a4-96d9ffbe7aa2
+          VERSION_CODE: ${{ inputs.version_code }}
+          VERSION_NAME: ${{ inputs.version_name }}
+          DOWNLOAD_URL: ${{ inputs.download_url }}
+          FORCE_UPDATE: ${{ inputs.force_update }}
+        run: |
+          node --input-type=module <<'NODE'
+          import admin from 'firebase-admin';
+
+          const required = ['FIREBASE_SERVICE_ACCOUNT_JSON', 'VERSION_CODE', 'VERSION_NAME', 'DOWNLOAD_URL'];
+          for (const key of required) {
+            if (!process.env[key]) throw new Error(`Missing required value: ${key}`);
+          }
+
+          const versionCode = Number(process.env.VERSION_CODE);
+          if (!Number.isSafeInteger(versionCode) || versionCode < 1) {
+            throw new Error('version_code must be a positive integer');
+          }
+          if (!/^https:\/\/github\.com\/mrfahim8899\/Mobile-support-center-\/releases\/download\//.test(process.env.DOWNLOAD_URL)) {
+            throw new Error('download_url must be a GitHub Release APK URL from this repository');
+          }
+
+          const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+          if (serviceAccount.project_id !== process.env.FIREBASE_PROJECT_ID) {
+            throw new Error('Service account project_id does not match the configured Firebase project');
+          }
+
+          const app = admin.initializeApp({
+            credential: admin.credential.cert(serviceAccount),
+            projectId: process.env.FIREBASE_PROJECT_ID,
+          });
+
+          const db = admin.firestore.getFirestore(app, process.env.FIRESTORE_DATABASE_ID);
+          const docRef = db.collection('app_config').doc('store_settings');
+
+          await docRef.set({
+            appUpdate: {
+              downloadUrl: process.env.DOWNLOAD_URL,
+              forceUpdate: process.env.FORCE_UPDATE === 'true',
+              versionCode,
+              versionName: process.env.VERSION_NAME,
+            },
+          }, { merge: true });
+
+          const snapshot = await docRef.get();
+          const saved = snapshot.get('appUpdate');
+          if (
+            saved?.versionCode !== versionCode ||
+            saved?.versionName !== process.env.VERSION_NAME ||
+            saved?.downloadUrl !== process.env.DOWNLOAD_URL ||
+            saved?.forceUpdate !== (process.env.FORCE_UPDATE === 'true')
+          ) {
+            throw new Error('Firestore read-back verification failed');
+          }
+
+          console.log('Verified Firestore appUpdate configuration:', JSON.stringify(saved));
+          await app.delete();
+          NODE
