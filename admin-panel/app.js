@@ -1066,13 +1066,37 @@ function renderProductImagePreviews() {
     ...state.productImages.map((src, index) => ({ kind: "existing", src, index })),
     ...state.selectedProductFiles.map((file, index) => ({ kind: "file", src: URL.createObjectURL(file), index, file })),
   ];
-  container.innerHTML = items.map((item, index) => {
-    const label = item.kind === "existing" ? "Saved image" : "New image";
-    return '<div class="product-image-preview"><img src="' + esc(item.src) + '" alt="' + label + ' ' + (index + 1) + '"><button type="button" aria-label="Remove image" data-remove-product-image="' + item.kind + ':' + item.index + '">×</button></div>';
-  }).join("");
-  container.querySelectorAll('img[src^="blob:"]').forEach((img) => {
-    img.addEventListener("load", () => URL.revokeObjectURL(img.src), { once: true });
+  const fragment = document.createDocumentFragment();
+  items.forEach((item, index) => {
+    const card = document.createElement("div");
+    card.className = "product-image-preview";
+    const img = document.createElement("img");
+    img.alt = (item.kind === "existing" ? "Saved image " : "New image ") + (index + 1);
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.referrerPolicy = "no-referrer";
+    img.src = item.src;
+    img.addEventListener("error", () => {
+      img.alt = "Image preview unavailable";
+      img.removeAttribute("src");
+      card.classList.add("image-preview-unavailable");
+      const fallback = document.createElement("span");
+      fallback.textContent = "Preview unavailable";
+      card.prepend(fallback);
+      if (item.kind === "file" && item.src.startsWith("blob:")) URL.revokeObjectURL(item.src);
+    }, { once: true });
+    if (item.kind === "file") {
+      img.addEventListener("load", () => URL.revokeObjectURL(item.src), { once: true });
+    }
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.setAttribute("aria-label", "Remove image");
+    remove.dataset.removeProductImage = item.kind + ":" + item.index;
+    remove.textContent = "×";
+    card.append(img, remove);
+    fragment.append(card);
   });
+  container.replaceChildren(fragment);
   $("imageHint").textContent = items.length + "/4 images selected";
 }
 
@@ -1635,23 +1659,31 @@ $("newProductBtn").onclick = () => {
   clearForm();
   $("productForm").classList.remove("hidden");
 };
-$("pImageUrlAddBtn").onclick = () => {
+$("pImageUrlAddBtn").addEventListener("click", (event) => {
+  event.preventDefault();
+  event.stopPropagation();
   const input = $("pImageUrl");
   const raw = input.value.trim();
   if (!raw) { msg("একটি Product Image URL দিন।", true); input.focus(); return; }
   if (!raw.startsWith("data:image/")) {
     let parsed;
-    try { parsed = new URL(raw); } catch { msg("সঠিক HTTP(S) Image URL দিন।", true); return; }
-    if (parsed.protocol !== "https:" || parsed.username || parsed.password) { msg("Image URL অবশ্যই public HTTPS হতে হবে, যাতে Android-এ ছবি লোড হয়।", true); return; }
+    try { parsed = new URL(raw); } catch { msg("সঠিক HTTP(S) Image URL দিন।", true); input.focus(); return; }
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) { msg("Image URL অবশ্যই public HTTPS হতে হবে, যাতে Android-এ ছবি লোড হয়।", true); input.focus(); return; }
   }
   if (state.productImages.includes(raw)) { msg("এই ছবিটি ইতিমধ্যে যুক্ত আছে।", true); return; }
   if (state.productImages.length + state.selectedProductFiles.length >= 4) { msg("সর্বোচ্চ ৪টি ছবি রাখা যাবে।", true); return; }
   state.productImages.unshift(raw);
   state.imageUrl = raw;
   input.value = "";
-  renderProductImagePreviews();
-  msg("Product Image URL প্রিভিউতে যুক্ত হয়েছে।");
-};
+  try {
+    renderProductImagePreviews();
+    msg("Product Image URL প্রিভিউতে যুক্ত হয়েছে।");
+  } catch (error) {
+    state.productImages = state.productImages.filter((url, index) => index !== 0 || url !== raw);
+    state.imageUrl = state.productImages[0] || "";
+    msg("ছবির প্রিভিউ তৈরি করা যায়নি: " + (error.message || "Unknown error"), true);
+  }
+});
 const addSelectedProductFiles = (event) => {
   const incoming = Array.from(event.target.files || []);
   const remaining = Math.max(0, 4 - state.productImages.length - state.selectedProductFiles.length);
@@ -1732,9 +1764,10 @@ $("pSpecsJsonApplyBtn").addEventListener("click", () => {
 
 // Full product JSON paste helper: only populates existing form inputs; Firestore save logic is untouched.
 const productFullJsonModal = $("productFullJsonModal");
-function closeProductFullJsonModal() {
+function closeProductFullJsonModal(options = {}) {
   productFullJsonModal?.classList.add("hidden");
   productFullJsonModal?.setAttribute("aria-hidden", "true");
+  if (options.clearInput) $("productFullJsonInput").value = "";
   clearAdminModalState("productFullJsonModal");
 }
 function openProductFullJsonModal() {
@@ -1796,7 +1829,7 @@ $("productFullJsonApplyBtn").addEventListener("click", () => {
       applied++;
     }
     if (!applied) throw new Error("সমর্থিত কোনো product field পাওয়া যায়নি।");
-    closeProductFullJsonModal();
+    closeProductFullJsonModal({ clearInput: true });
     window.showAdminToast?.(applied + "টি product field ফর্মে পূরণ হয়েছে। Save product চাপলে স্বাভাবিক নিয়মে সংরক্ষিত হবে।", "success");
   } catch (error) {
     status.textContent = "JSON প্রয়োগ করা যায়নি: " + (error.message || "Invalid JSON");
