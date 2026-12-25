@@ -58,6 +58,7 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import admin from 'firebase-admin';
+          import { getFirestore } from 'firebase-admin/firestore';
 
           const required = ['FIREBASE_SERVICE_ACCOUNT_JSON', 'VERSION_CODE', 'VERSION_NAME', 'DOWNLOAD_URL'];
           for (const key of required) {
@@ -82,7 +83,7 @@ jobs:
             projectId: process.env.FIREBASE_PROJECT_ID,
           });
 
-          const db = admin.firestore.getFirestore(app, process.env.FIRESTORE_DATABASE_ID);
+          const db = getFirestore(app, process.env.FIRESTORE_DATABASE_ID);
           const docRef = db.collection('app_config').doc('store_settings');
 
           await docRef.set({
