@@ -155,8 +155,8 @@ fun HomeScreen(
                 .background(
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            MaterialTheme.colorScheme.primaryContainer,
-                            MaterialTheme.colorScheme.surfaceVariant
+                            Color(0xFF102A56),
+                            Color(0xFF1D5AA6)
                         )
                     )
                 )
@@ -180,7 +180,7 @@ fun HomeScreen(
                         fontSize = 15.sp,
                         lineHeight = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = Color.White,
                         maxLines = 1
                     )
                     if (banner.subtitle.isNotBlank()) {
@@ -188,7 +188,7 @@ fun HomeScreen(
                             text = banner.subtitle,
                             fontSize = 11.sp,
                             lineHeight = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Color.White.copy(alpha = 0.82f),
                             maxLines = 1
                         )
                     }
