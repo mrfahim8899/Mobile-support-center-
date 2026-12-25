@@ -351,7 +351,12 @@ fun MainApp(viewModel: MainViewModel) {
                 is Screen.Contact -> ContactScreen(
                     isBangla = isBangla,
                     onShowToast = { viewModel.showToast(it) },
-                    remoteSettings = appSettings
+                    remoteSettings = appSettings,
+                    initialName = customerName,
+                    initialEmail = customerEmail,
+                    onSubmitMessage = { name, email, message, complete ->
+                        viewModel.submitContactMessage(name, email, message, complete)
+                    }
                 )
                 is Screen.SignIn -> SignInScreen(
                     isBangla = isBangla,
