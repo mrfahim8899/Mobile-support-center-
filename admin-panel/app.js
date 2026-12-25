@@ -13,6 +13,7 @@ const app = initializeApp(config);
 const auth = getAuth(app);
 const realtimeDb = getFirestore(app, databaseId);
 const documentsUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(config.projectId)}/databases/${encodeURIComponent(databaseId)}/documents`;
+const ADMIN_STATE_READ_LIMIT = 100;
 const $ = (id) => document.getElementById(id);
 
 const CLOUDINARY_UPLOAD_URL = "https://api.cloudinary.com/v1_1/dxzz341hj/image/upload";
@@ -405,6 +406,7 @@ async function listCollection(collectionName) {
     body: {
       structuredQuery: {
         from: [{ collectionId: collectionName }],
+        limit: ADMIN_STATE_READ_LIMIT,
       },
     },
   });
@@ -419,6 +421,7 @@ async function listCollectionGroup(collectionId) {
     body: {
       structuredQuery: {
         from: [{ collectionId, allDescendants: true }],
+        limit: ADMIN_STATE_READ_LIMIT,
       },
     },
   });
@@ -488,7 +491,7 @@ function renderReadDiagnostics() {
     reviews: state.reviews.length,
     questions: state.questions.length,
   };
-  body.innerHTML = collections.map(([key, label]) => {
+  body.innerHTML = '<p class="notice">Read কমাতে প্রতিটি Collection থেকে সর্বোচ্চ ' + ADMIN_STATE_READ_LIMIT + 'টি রেকর্ড লোড হয়; এখানে সম্পূর্ণ ইতিহাসের তালিকা নয়।</p>' + collections.map(([key, label]) => {
     const error = state.readErrors[key];
     const loaded = state.readStatus[key] === true;
     const status = error
