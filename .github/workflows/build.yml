@@ -200,7 +200,9 @@ jobs:
           print(f"Verified APK: com.aistudio.mobilesupport.app.hswjow v{built_name} ({built_code})")
           PY
           TAG="v$(sed -nE 's/.*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n1)"
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Mobile Support Centre App $TAG" --notes "Mobile Service Center Android app release $TAG."
+          fi
           gh release upload "$TAG" app/build/outputs/apk/debug/app-debug.apk --clobber --repo "$GITHUB_REPOSITORY"
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > /tmp/release.json
           python - <<'PY'
