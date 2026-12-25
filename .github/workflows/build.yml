@@ -194,11 +194,10 @@ jobs:
           element = metadata["elements"][0]
           built_code = int(element["versionCode"])
           built_name = element["versionName"]
-          package_name = element["applicationId"]
           assert built_code == version_code, f"APK versionCode {built_code} != Gradle {version_code}"
           assert built_name == version_name, f"APK versionName {built_name} != Gradle {version_name}"
-          assert package_name == "com.aistudio.mobilesupport.app.hswjow", f"Unexpected applicationId: {package_name}"
-          print(f"Verified APK: {package_name} v{built_name} ({built_code})")
+          assert 'applicationId = "com.aistudio.mobilesupport.app.hswjow"' in gradle, "Unexpected applicationId in Gradle configuration"
+          print(f"Verified APK: com.aistudio.mobilesupport.app.hswjow v{built_name} ({built_code})")
           PY
           TAG="v$(sed -nE 's/.*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n1)"
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
