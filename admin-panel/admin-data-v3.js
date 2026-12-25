@@ -299,7 +299,7 @@ async function renderPage(pageId) {
     const picker=node("div",undefined,"pos-product-picker");picker.append(selector,quantity,add);
     const rows=sales.rows.map((item)=>[item.saleId||item.id,item.customerName||"Walk-in",money(item.total),item.paymentMethod,item.status,dateText(item.createdAt)]);
     const content=[node("p","এখানে সম্পন্ন বিক্রয় Firestore-এর posSales-এ সংরক্ষিত হয় এবং পণ্যের স্টক একই transaction-এ কমানো হয়।","notice"),picker];
-    finish("Point of Sale","Read সীমিত রাখতে সর্বোচ্চ ১০০টি পণ্য ও ১০০টি সাম্প্রতিক-উপলভ্য বিক্রয় রেকর্ড পড়া হয়।",content);
+    finish("Point of Sale","Read সীমিত রাখতে সর্বোচ্চ ১০০টি পণ্য ও ১০০টি বিক্রয় রেকর্ড পড়া হয়।",content);
     renderPosCart(root);
     root.append(table(["Sale ID","কাস্টমার","মোট","পেমেন্ট","অবস্থা","তারিখ"],rows));
     appendErrors(root,{"Products":products,"POS Sales":sales});
