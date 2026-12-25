@@ -54,12 +54,22 @@ import org.json.JSONObject
 
 private val Context.settingsStore by preferencesDataStore(name = "app_settings")
 
+data class OrderLineItem(
+    val productId: Int,
+    val name: String,
+    val price: Double,
+    val quantity: Int,
+    val imageUrl: String,
+    val selectedColor: String
+)
+
 data class OrderCompletionData(
     val orderId: String,
     val total: Double,
     val paymentMethod: String,
     val paymentStatus: String,
-    val createdAtMillis: Long
+    val createdAtMillis: Long,
+    val items: List<OrderLineItem> = emptyList()
 )
 
 sealed class Screen {
@@ -783,7 +793,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "shippingAddress" to shippingAddress,
             "city" to city,
             "postalCode" to postalCode,
-            "items" to items.map { mapOf("productId" to it.product.id, "name" to it.product.name, "price" to it.product.price, "quantity" to it.quantity, "color" to it.selectedColor) },
+            "items" to items.map { mapOf("productId" to it.product.id, "name" to it.product.name, "price" to it.product.price, "quantity" to it.quantity, "color" to it.selectedColor, "imageUrl" to (it.product.images.firstOrNull { url -> url.isNotBlank() } ?: it.product.imageUrl)) },
             "subtotal" to subtotal,
             "deliveryCharge" to deliveryCharge,
             "total" to total,
@@ -836,7 +846,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     db.collection("users").document(user.uid)
                         .update("addresses", FieldValue.arrayUnion(shippingAddress))
                 }
-                _lastCompletedOrder.value = OrderCompletionData(orderId, total, normalizedMethod, paymentStatus, System.currentTimeMillis())
+                _lastCompletedOrder.value = OrderCompletionData(orderId, total, normalizedMethod, paymentStatus, System.currentTimeMillis(), items.map { item -> OrderLineItem(item.product.id, item.product.name, item.product.price, item.quantity, item.product.images.firstOrNull { url -> url.isNotBlank() } ?: item.product.imageUrl, item.selectedColor) })
                 _cartItems.value = emptyList()
                 persistCart(emptyList())
                 _couponDiscount.value = 0.0
