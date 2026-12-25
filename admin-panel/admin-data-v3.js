@@ -1,6 +1,6 @@
 import { getApp, getApps, initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import { collection, collectionGroup, doc, getDoc, getDocs, getFirestore, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { collection, collectionGroup, doc, getDoc, getDocs, getFirestore, runTransaction, serverTimestamp, query, limit } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
 const $ = (id) => document.getElementById(id);
 const configResponse = await fetch("./firebase-config.json", { cache: "no-store" });
@@ -18,6 +18,7 @@ let revenuePosSales = [];
 let revenueUnsubs = [];
 let revenueObserver = null;
 let revenueLoading = false;
+const ADMIN_READ_PAGE_SIZE = 100;
 
 const money = (value) => "৳" + (Number.isFinite(Number(value)) ? Number(value).toLocaleString("en-BD", { maximumFractionDigits: 2 }) : "0");
 const dateText = (value) => {
@@ -88,8 +89,9 @@ const titleToPage = {
 };
 async function readCollection(name, group = false) {
   try {
-    const snapshot = await getDocs(group ? collectionGroup(db, name) : collection(db, name));
-    return { rows: snapshot.docs.map((item) => ({ id: item.id, path: item.ref.path, ...item.data() })), error: "" };
+    const source = group ? collectionGroup(db, name) : collection(db, name);
+    const snapshot = await getDocs(query(source, limit(ADMIN_READ_PAGE_SIZE)));
+    return { rows: snapshot.docs.map((item) => ({ id: item.id, path: item.ref.path, ...item.data() })), error: "", limited: snapshot.size === ADMIN_READ_PAGE_SIZE };
   } catch (error) {
     return { rows: [], error: error?.message || "Firestore read failed" };
   }
@@ -105,6 +107,8 @@ async function readStoreSettings() {
 function appendErrors(root, results) {
   const errors = Object.entries(results).filter(([, result]) => result.error);
   errors.forEach(([label, result]) => root.append(node("p", label + ": " + result.error, "notice")));
+  const limited = Object.entries(results).filter(([, result]) => result.limited).map(([label]) => label);
+  if (limited.length) root.append(node("p", "Read সীমিত রাখতে প্রতিটি তালিকায় সর্বোচ্চ " + ADMIN_READ_PAGE_SIZE + "টি রেকর্ড দেখানো হচ্ছে। আরও পুরোনো রেকর্ড এই সংক্ষিপ্ত ভিউতে অন্তর্ভুক্ত নয়: " + limited.join(", ") + "।", "notice"));
 }
 
 
@@ -127,29 +131,11 @@ function stopProductRevenueSync() {
   if(revenueObserver){revenueObserver.disconnect();revenueObserver=null;}
 }
 let revenueLoadVersion = 0;
-async function startProductRevenueSync() {
-  const target=$("totalRevenue");
-  if(!target||!adminReady||revenueLoading)return;
-  const version = ++revenueLoadVersion;
-  revenueLoading = true;
-  if (!revenueObserver) {
-    revenueObserver = new MutationObserver(updateProductRevenue);
-    revenueObserver.observe(target,{childList:true,subtree:true,characterData:true});
-  }
-  try {
-    const [ordersSnapshot, posSnapshot] = await Promise.all([
-      getDocs(collection(db,"orders")),
-      getDocs(collection(db,"posSales"))
-    ]);
-    if (version !== revenueLoadVersion || !auth.currentUser) return;
-    revenueOrders=ordersSnapshot.docs.map((item)=>item.data());
-    revenuePosSales=posSnapshot.docs.map((item)=>item.data());
-    updateProductRevenue();
-  } catch (error) {
-    console.error("One-time revenue summary read failed:",error);
-  } finally {
-    if (version === revenueLoadVersion) revenueLoading = false;
-  }
+function startProductRevenueSync() {
+  // Avoid downloading every historical order and POS sale on every Admin login.
+  // Full financial details are loaded only when the Finance page is opened.
+  const target = $("totalRevenue");
+  if (target && adminReady) target.textContent = "আর্থিক হিসাব খুলুন";
 }
 window.addEventListener("msc:admin-refresh", () => {
   if (adminReady) startProductRevenueSync();
@@ -255,7 +241,7 @@ async function renderPage(pageId) {
     const pending = orders.rows.filter((item) => item.paymentStatus === "Pending verification").reduce((sum, item) => sum + (Number(item.total) || 0), 0);
     const rows = [...orders.rows.map((item) => [item.orderId || item.id, item.customerName || item.name, item.paymentMethod, item.paymentStatus || item.status, money(item.total), dateText(item.createdAt)]), ...posSales.rows.map((item) => [item.saleId || item.id, item.customerName || "Walk-in", item.paymentMethod, item.paymentStatus || item.status, money(item.total), dateText(item.createdAt)])];
     const content = [statCards([["নিশ্চিত অনলাইন বিক্রয়", money(orderRevenue)], ["POS বিক্রয়", money(posRevenue)], ["যাচাই অপেক্ষমাণ", money(pending)], ["মোট অর্ডার", String(orders.rows.length + posSales.rows.length)]]), table(["অর্ডার / Sale ID", "কাস্টমার", "পেমেন্ট", "অবস্থা", "পরিমাণ", "তারিখ"], rows)];
-    finish("আর্থিক হিসাব", "Orders ও POS Sales-এর Firestore রেকর্ড থেকে হিসাব করা হয়েছে। COD কেবল Delivered হলে বিক্রয় হিসেবে গণনা করা হয়।", content);
+    finish("আর্থিক হিসাব", "Read সীমিত রাখতে Orders, POS Sales ও Repair bookings থেকে সর্বোচ্চ ১০০টি করে রেকর্ড নিয়ে হিসাব করা হয়েছে। সম্পূর্ণ ঐতিহাসিক মোট নয়। COD কেবল Delivered হলে বিক্রয় হিসেবে গণনা করা হয়।", content);
     appendErrors(root, { "Orders": orders, "Repair bookings": repairs, "POS Sales": posSales });
     return;
   }
@@ -267,7 +253,7 @@ async function renderPage(pageId) {
     const cards = names.map(([label]) => [label, String(lookup[label]?.rows.length ?? "—")]);
     cards.push(["নিশ্চিত বিক্রয়", money(verifiedRevenue)]);
     const content = [statCards(cards), node("p", "এই পরিসংখ্যান সরাসরি Firestore collection থেকে গণনা করা। কোনো historical snapshot না থাকায় আগের সময়ের তুলনামূলক শতাংশ দেখানো হচ্ছে না।", "notice")];
-    finish("Analytics", "লাইভ ডেটা-ভিত্তিক পরিসংখ্যান; অনুমান বা ডেমো সংখ্যা নয়।", content);
+    finish("Analytics", "প্রতিটি Collection থেকে সর্বোচ্চ ১০০টি রেকর্ড নিয়ে হিসাব; এটি সম্পূর্ণ ঐতিহাসিক মোট নয়।", content);
     appendErrors(root, Object.fromEntries(results.map(([label, result]) => [label, result])));
     return;
   }
@@ -313,7 +299,7 @@ async function renderPage(pageId) {
     const picker=node("div",undefined,"pos-product-picker");picker.append(selector,quantity,add);
     const rows=sales.rows.map((item)=>[item.saleId||item.id,item.customerName||"Walk-in",money(item.total),item.paymentMethod,item.status,dateText(item.createdAt)]);
     const content=[node("p","এখানে সম্পন্ন বিক্রয় Firestore-এর posSales-এ সংরক্ষিত হয় এবং পণ্যের স্টক একই transaction-এ কমানো হয়।","notice"),picker];
-    finish("Point of Sale","অ্যাডমিন-নিয়ন্ত্রিত বিক্রয় ও ইনভেন্টরি ব্যবস্থাপনা।",content);
+    finish("Point of Sale","Read সীমিত রাখতে সর্বোচ্চ ১০০টি পণ্য ও ১০০টি সাম্প্রতিক-উপলভ্য বিক্রয় রেকর্ড পড়া হয়।",content);
     renderPosCart(root);
     root.append(table(["Sale ID","কাস্টমার","মোট","পেমেন্ট","অবস্থা","তারিখ"],rows));
     appendErrors(root,{"Products":products,"POS Sales":sales});
