@@ -553,6 +553,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
     }
 
+    fun submitContactMessage(name: String, email: String, message: String, onComplete: (Boolean, String) -> Unit) {
+        val user = auth.currentUser
+        if (user == null) {
+            onComplete(false, if (_isBangla.value) "প্রথমে লগইন করুন" else "Please sign in first")
+            return
+        }
+        val cleanName = name.trim()
+        val cleanEmail = email.trim()
+        val cleanMessage = message.trim()
+        if (cleanName.isBlank() || !cleanEmail.contains("@") || cleanMessage.length !in 5..3000) {
+            onComplete(false, if (_isBangla.value) "নাম, সঠিক ইমেইল ও ৫–৩০০০ অক্ষরের বার্তা দিন" else "Enter your name, a valid email and a 5–3000 character message")
+            return
+        }
+        val payload = mapOf(
+            "userId" to user.uid,
+            "userName" to cleanName,
+            "userEmail" to cleanEmail,
+            "message" to cleanMessage,
+            "viewedByAdmin" to false,
+            "status" to "New",
+            "createdAt" to FieldValue.serverTimestamp()
+        )
+        db.collection("contactMessages").add(payload)
+            .addOnSuccessListener {
+                onComplete(true, if (_isBangla.value) "মেসেজ Admin Inbox-এ পাঠানো হয়েছে" else "Message sent to the Admin Inbox")
+            }
+            .addOnFailureListener { error ->
+                onComplete(false, error.localizedMessage ?: if (_isBangla.value) "মেসেজ পাঠানো যায়নি" else "Message could not be sent")
+            }
+    }
+
     fun submitProductFeedback(productId: Int, type: String, message: String, rating: Int = 5) {
         val user = auth.currentUser
             ?: return showToast(if (_isBangla.value) "প্রথমে লগইন করুন" else "Please sign in first")
