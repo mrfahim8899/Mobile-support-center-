@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
@@ -22,6 +25,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,7 +48,8 @@ fun HomeScreen(
     remoteSettings: AppRemoteSettings = AppRemoteSettings(),
     onNavigate: (Screen) -> Unit,
     onToggleWishlist: (Int) -> Unit,
-    onSetCategory: (String) -> Unit
+    onSetCategory: (String) -> Unit,
+    onAddToCart: (Product) -> Unit
 ) {
     val scrollState = rememberScrollState()
     val activeBanners = remoteSettings.banners.filter { it.active }
@@ -382,6 +388,48 @@ fun HomeScreen(
             }
         }
 
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // Additional Home product grid; all existing Home sections are retained.
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(if (isBangla) "জনপ্রিয় পণ্য" else "Featured Products", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            TextButton(onClick = { onSetCategory("All"); onNavigate(Screen.Shop) }) {
+                Text(if (isBangla) "সব দেখুন" else "See All")
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        products.take(6).chunked(2).forEach { productRow ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                productRow.forEach { product ->
+                    HomeGridProductCard(
+                        product = product,
+                        isWishlisted = wishlistIds.contains(product.id),
+                        isBangla = isBangla,
+                        onProductClick = { onNavigate(Screen.ProductDetail(product)) },
+                        onWishlistClick = { onToggleWishlist(product.id) },
+                        onAddToCart = { onAddToCart(product) },
+                        onBuyNow = { onAddToCart(product); onNavigate(Screen.Checkout) }
+                    )
+                }
+                if (productRow.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        Button(
+            onClick = { onSetCategory("All"); onNavigate(Screen.Shop) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).height(48.dp),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Text(if (isBangla) "আরও Product দেখুন" else "View More Products")
+        }
+
         Spacer(modifier = Modifier.height(28.dp))
 
         // Customer reviews are loaded from Firestore; never show fabricated testimonials.
@@ -480,6 +528,125 @@ fun HomeScreen(
             Text("${ShopInfo.PHONE}  •  ${ShopInfo.EMAIL}", style = MaterialTheme.typography.bodySmall)
             Text(ShopInfo.ADDRESS, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("© ${ShopInfo.SHOP_NAME}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        }
+    }
+}
+
+
+@Composable
+private fun RowScope.HomeGridProductCard(
+    product: Product,
+    isWishlisted: Boolean,
+    isBangla: Boolean,
+    onProductClick: () -> Unit,
+    onWishlistClick: () -> Unit,
+    onAddToCart: () -> Unit,
+    onBuyNow: () -> Unit
+) {
+    val context = LocalContext.current
+    val discount = product.originalPrice?.takeIf { it > product.price && it > 0.0 }
+        ?.let { (((it - product.price) / it) * 100).toInt() }
+    val badgeText = discount?.let { "-${it}% OFF" } ?: product.badge ?: "SPECIAL"
+    val sku = product.modelSku.ifBlank { "MSC-${product.id}" }
+
+    Card(
+        modifier = Modifier.weight(1f).testTag("home_grid_product_${product.id}"),
+        onClick = onProductClick,
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(Modifier.padding(10.dp)) {
+            Box(
+                modifier = Modifier.fillMaxWidth().height(132.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
+            ) {
+                if (product.imageUrl.isNotBlank()) {
+                    ProductImage(product.imageUrl, product.name, Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)))
+                } else {
+                    Icon(
+                        imageVector = when (product.type) {
+                            "bud" -> Icons.Outlined.Headphones
+                            "chg" -> Icons.Outlined.FlashOn
+                            "cas" -> Icons.Outlined.PhoneIphone
+                            "pb" -> Icons.Outlined.BatteryChargingFull
+                            "cab" -> Icons.Outlined.Cable
+                            "wat" -> Icons.Outlined.Watch
+                            else -> Icons.Outlined.Speaker
+                        },
+                        contentDescription = product.name,
+                        modifier = Modifier.align(Alignment.Center).size(48.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Surface(
+                    color = Color(0xFFE5484D),
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+                ) {
+                    Text(badgeText, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
+                }
+                IconButton(
+                    onClick = onWishlistClick,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(2.dp).size(34.dp)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.95f), CircleShape)
+                ) {
+                    Icon(
+                        if (isWishlisted) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        contentDescription = if (isBangla) "উইশলিস্ট" else "Wishlist",
+                        tint = if (isWishlisted) Color(0xFFE5484D) else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Surface(color = Color(0xFFE7F7ED), shape = RoundedCornerShape(6.dp)) {
+                Text(
+                    if (product.inStock && product.stockQuantity != 0) (if (isBangla) "স্টকে আছে" else "In Stock") else (if (isBangla) "স্টক শেষ" else "Out of Stock"),
+                    color = if (product.inStock && product.stockQuantity != 0) Color(0xFF168348) else MaterialTheme.colorScheme.error,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(product.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 2, minLines = 2)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("৳${product.price.toInt()}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                if (product.originalPrice != null && product.originalPrice > product.price) {
+                    Spacer(Modifier.width(5.dp))
+                    Text("৳${product.originalPrice.toInt()}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, textDecoration = TextDecoration.LineThrough)
+                }
+            }
+            Text((if (isBangla) "ব্র্যান্ড: " else "Brand: ") + product.brand.ifBlank { "—" }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text("SKU: $sku", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = onAddToCart,
+                    enabled = product.inStock && product.stockQuantity != 0,
+                    modifier = Modifier.weight(1f).height(40.dp),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                ) { Text(if (isBangla) "কার্টে" else "Add to Cart", fontSize = 10.sp, maxLines = 1) }
+                Button(
+                    onClick = onBuyNow,
+                    enabled = product.inStock && product.stockQuantity != 0,
+                    modifier = Modifier.weight(1f).height(40.dp),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                ) { Text(if (isBangla) "কিনুন" else "Buy Now", fontSize = 10.sp, maxLines = 1) }
+            }
+            Spacer(Modifier.height(5.dp))
+            OutlinedButton(
+                onClick = {
+                    val message = "আমি এই পণ্যটি অর্ডার করতে চাই: ${product.name} | দাম: ৳${product.price.toInt()} | SKU: $sku"
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${ShopInfo.WHATSAPP_URL}?text=${Uri.encode(message)}"))) }
+                },
+                modifier = Modifier.fillMaxWidth().height(38.dp),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+            ) {
+                Icon(Icons.Outlined.Chat, contentDescription = null, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("WhatsApp", fontSize = 11.sp)
+            }
         }
     }
 }

@@ -233,7 +233,8 @@ fun MainApp(viewModel: MainViewModel) {
                     remoteSettings = appSettings,
                     onNavigate = { viewModel.navigateTo(it) },
                     onToggleWishlist = { viewModel.toggleWishlist(it) },
-                    onSetCategory = { viewModel.setCategory(it) }
+                    onSetCategory = { viewModel.setCategory(it) },
+                    onAddToCart = { viewModel.addToCart(it) }
                 )
                 is Screen.Shop -> ShopScreen(
                     selectedCategory = selectedCategory,
