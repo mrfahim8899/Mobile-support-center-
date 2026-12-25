@@ -1,8 +1,8 @@
 package com.example
 
 import android.os.Bundle
-import android.content.Intent
-import android.net.Uri
+import android.content.BroadcastReceiver
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -53,9 +53,11 @@ private fun isNetworkAvailable(ctx: android.content.Context): Boolean {
 }
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
+    private var appUpdateReceiver: BroadcastReceiver? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appUpdateReceiver = AppUpdateInstaller.register(this)
         enableEdgeToEdge()
         setContent {
             val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
@@ -63,6 +65,17 @@ class MainActivity : ComponentActivity() {
                 MainApp(viewModel)
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AppUpdateInstaller.checkPending(this)
+    }
+
+    override fun onDestroy() {
+        appUpdateReceiver?.let { runCatching { unregisterReceiver(it) } }
+        appUpdateReceiver = null
+        super.onDestroy()
     }
 }
 
@@ -104,7 +117,7 @@ fun MainApp(viewModel: MainViewModel) {
     val context = LocalContext.current
     var updatePromptDismissed by remember { mutableStateOf(false) }
     val installedVersionCode = remember {
-        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionCode }.getOrDefault(0)
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).let { if (android.os.Build.VERSION.SDK_INT >= 28) it.longVersionCode.toInt() else it.versionCode } }.getOrDefault(0)
     }
     val configuredUpdate = appSettings.appUpdate
     val updateAvailable = configuredUpdate.versionCode > installedVersionCode && configuredUpdate.downloadUrl.startsWith("https://")
@@ -152,7 +165,7 @@ fun MainApp(viewModel: MainViewModel) {
             text = { Text((if (isBangla) "নতুন ভার্সন: " else "New version: ") + configuredUpdate.versionName) },
             confirmButton = {
                 TextButton(onClick = {
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(configuredUpdate.downloadUrl))) }
+                    AppUpdateInstaller.downloadAndInstall(context, configuredUpdate.downloadUrl, configuredUpdate.versionCode)
                 }) { Text(if (isBangla) "আপডেট করুন" else "Update now") }
             },
             dismissButton = {
