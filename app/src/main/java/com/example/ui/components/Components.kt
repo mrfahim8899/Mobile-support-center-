@@ -96,17 +96,26 @@ fun AppTopBar(
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = shopName,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+                Column(verticalArrangement = Arrangement.Center) {
+                    Text(
+                        text = shopName,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = Color.White,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = ShopInfo.TAGLINE,
+                        fontSize = 10.sp,
+                        color = Color.White.copy(alpha = 0.78f),
+                        maxLines = 1
+                    )
+                }
             }
         },
         navigationIcon = {
             IconButton(onClick = onMenuClick, modifier = Modifier.testTag("menu_button")) {
-                Icon(Icons.Default.Menu, contentDescription = "Menu", tint = MaterialTheme.colorScheme.onBackground)
+                Icon(Icons.Default.Menu, contentDescription = "Menu", tint = Color.White)
             }
         },
         actions = {
@@ -119,7 +128,7 @@ fun AppTopBar(
                     text = if (isBangla) "EN" else "বাংলা",
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.primary
+                    color = Color.White
                 )
             }
 
@@ -128,14 +137,14 @@ fun AppTopBar(
                 Icon(
                     imageVector = if (isDarkMode) Icons.Outlined.WbSunny else Icons.Outlined.DarkMode,
                     contentDescription = "Toggle Theme",
-                    tint = MaterialTheme.colorScheme.onBackground
+                    tint = Color.White
                 )
             }
 
             // Cart Button with Badge
             Box(modifier = Modifier.padding(end = 4.dp)) {
                 IconButton(onClick = onCartClick, modifier = Modifier.testTag("cart_button")) {
-                    Icon(Icons.Outlined.ShoppingBag, contentDescription = "Cart", tint = MaterialTheme.colorScheme.onBackground)
+                    Icon(Icons.Outlined.ShoppingBag, contentDescription = "Cart", tint = Color.White)
                 }
                 if (cartCount > 0) {
                     Badge(
@@ -150,7 +159,7 @@ fun AppTopBar(
                 }
             }
         },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF102A56))
     )
 }
 
