@@ -1772,6 +1772,7 @@ $("productFullJsonApplyBtn").addEventListener("click", () => {
       $(id).value = Array.isArray(value) ? value.join(", ") : String(value);
       $(id).dispatchEvent(new Event("input", { bubbles: true }));
       $(id).dispatchEvent(new Event("change", { bubbles: true }));
+      if (key === "stock" && Number.isFinite(Number(value))) $("pInStock").checked = Number(value) > 0;
       applied++;
     }
     if (Object.prototype.hasOwnProperty.call(data, "specifications")) {
@@ -1779,7 +1780,7 @@ $("productFullJsonApplyBtn").addEventListener("click", () => {
       let entries;
       if (raw && typeof raw === "object" && !Array.isArray(raw)) entries = Object.entries(raw);
       else if (typeof raw === "string") {
-        entries = raw.split(/\\r?\\n/).map(line => {
+        entries = raw.split(/\r?\n/).map(line => {
           const at = line.indexOf("=");
           return at < 0 ? null : [line.slice(0, at).trim(), line.slice(at + 1).trim()];
         }).filter(Boolean);
@@ -1789,7 +1790,7 @@ $("productFullJsonApplyBtn").addEventListener("click", () => {
         if (!String(key).trim()) continue;
         merged[String(key).trim()] = value == null ? "" : String(value);
       }
-      $("pSpecs").value = Object.entries(merged).map(([key, value]) => key + "=" + value).join("\\n");
+      $("pSpecs").value = Object.entries(merged).map(([key, value]) => key + "=" + value).join("\n");
       $("pSpecs").dispatchEvent(new Event("input", { bubbles: true }));
       $("pSpecs").dispatchEvent(new Event("change", { bubbles: true }));
       applied++;
