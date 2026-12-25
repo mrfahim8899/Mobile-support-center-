@@ -14,6 +14,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.viewmodel.OrderCompletionData
+import com.example.ui.components.ProductImage
+import androidx.compose.ui.layout.ContentScale
 import com.example.viewmodel.Screen
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -63,6 +65,38 @@ fun OrderCompleteScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium
         )
+
+        if (order?.items?.isNotEmpty() == true) {
+            Spacer(modifier = Modifier.height(18.dp))
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(if (isBangla) "অর্ডার করা পণ্য" else "Ordered products", fontWeight = FontWeight.Bold)
+                    order.items.forEach { item ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(
+                                modifier = Modifier.size(58.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (item.imageUrl.isNotBlank()) {
+                                    ProductImage(item.imageUrl, item.name, Modifier.fillMaxSize(), ContentScale.Crop)
+                                } else {
+                                    Text("📦", fontSize = 22.sp)
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(item.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Text((if (isBangla) "পরিমাণ: " else "Qty: ") + item.quantity, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                            }
+                            Text("৳${(item.price * item.quantity).toInt()}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.height(24.dp))
         Card(
