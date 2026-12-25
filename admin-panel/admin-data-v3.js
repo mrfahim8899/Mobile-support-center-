@@ -131,11 +131,29 @@ function stopProductRevenueSync() {
   if(revenueObserver){revenueObserver.disconnect();revenueObserver=null;}
 }
 let revenueLoadVersion = 0;
-function startProductRevenueSync() {
-  // Avoid downloading every historical order and POS sale on every Admin login.
-  // Full financial details are loaded only when the Finance page is opened.
+async function startProductRevenueSync() {
   const target = $("totalRevenue");
-  if (target && adminReady) target.textContent = "আর্থিক হিসাব খুলুন";
+  if (!target || !adminReady || revenueLoading) return;
+  const version = ++revenueLoadVersion;
+  revenueLoading = true;
+  try {
+    // Keep the dashboard revenue indicator, but cap each source to 100 reads.
+    const [ordersSnapshot, posSnapshot] = await Promise.all([
+      getDocs(query(collection(db, "orders"), limit(ADMIN_READ_PAGE_SIZE))),
+      getDocs(query(collection(db, "posSales"), limit(ADMIN_READ_PAGE_SIZE)))
+    ]);
+    if (version !== revenueLoadVersion || !auth.currentUser) return;
+    revenueOrders = ordersSnapshot.docs.map((item) => item.data());
+    revenuePosSales = posSnapshot.docs.map((item) => item.data());
+    updateProductRevenue();
+    if (ordersSnapshot.size === ADMIN_READ_PAGE_SIZE || posSnapshot.size === ADMIN_READ_PAGE_SIZE) {
+      target.title = "সর্বোচ্চ ১০০টি Orders এবং ১০০টি POS Sales থেকে হিসাব; সম্পূর্ণ ঐতিহাসিক মোট নয়।";
+    }
+  } catch (error) {
+    console.error("Bounded revenue summary read failed:", error);
+  } finally {
+    if (version === revenueLoadVersion) revenueLoading = false;
+  }
 }
 window.addEventListener("msc:admin-refresh", () => {
   if (adminReady) startProductRevenueSync();
