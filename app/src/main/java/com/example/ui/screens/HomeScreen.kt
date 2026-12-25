@@ -88,28 +88,31 @@ fun HomeScreen(
             .verticalScroll(scrollState)
             .padding(bottom = 32.dp)
     ) {
-        // Search bar at top
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            placeholder = { Text(if (isBangla) "পণ্য বা এক্সেসরিজ খুঁজুন..." else "Search products or accessories...") },
-            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 7.dp),
-            shape = RoundedCornerShape(12.dp),
-            singleLine = true
-        )
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
+        // Compact search field with sort icon on the same row.
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text(if (isBangla) "পণ্য খুঁজুন..." else "Search products...", maxLines = 1) },
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(19.dp)) },
+                modifier = Modifier.weight(1f).height(54.dp),
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true
+            )
             Box {
-                TextButton(onClick = { sortExpanded = true }) {
-                    Icon(Icons.Outlined.Sort, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (isBangla) (if (sortLowToHigh) "দাম: কম থেকে বেশি" else "দাম: বেশি থেকে কম") else (if (sortLowToHigh) "Price: Low to High" else "Price: High to Low"))
+                IconButton(
+                    onClick = { sortExpanded = true },
+                    modifier = Modifier.size(46.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
+                ) {
+                    Icon(Icons.Outlined.Sort, contentDescription = if (isBangla) "পণ্য সাজান" else "Sort products")
                 }
                 DropdownMenu(expanded = sortExpanded, onDismissRequest = { sortExpanded = false }) {
-                    DropdownMenuItem(text = { Text(if (isBangla) "কম থেকে বেশি" else "Low to High") }, onClick = { sortLowToHigh = true; sortExpanded = false })
-                    DropdownMenuItem(text = { Text(if (isBangla) "বেশি থেকে কম" else "High to Low") }, onClick = { sortLowToHigh = false; sortExpanded = false })
+                    DropdownMenuItem(text = { Text(if (isBangla) "দাম: কম থেকে বেশি" else "Price: Low to High") }, onClick = { sortLowToHigh = true; sortExpanded = false })
+                    DropdownMenuItem(text = { Text(if (isBangla) "দাম: বেশি থেকে কম" else "Price: High to Low") }, onClick = { sortLowToHigh = false; sortExpanded = false })
                 }
             }
         }
@@ -146,7 +149,7 @@ fun HomeScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 12.dp, vertical = 5.dp)
                 .background(
                     brush = Brush.linearGradient(
                         colors = listOf(
@@ -156,9 +159,9 @@ fun HomeScreen(
                     ),
                     shape = RoundedCornerShape(20.dp)
                 )
-                .padding(16.dp)
+                .padding(10.dp)
         ) {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -191,7 +194,7 @@ fun HomeScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
                 // Admin-managed banner carousel; retain built-in promotions when none are configured.
                 if (activeBanners.isNotEmpty()) {
@@ -200,9 +203,9 @@ fun HomeScreen(
                         if (banner.imageUrl.isNotBlank()) ProductImage(
                             imageUrl = banner.imageUrl,
                             contentDescription = banner.title,
-                            modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(14.dp))
+                            modifier = Modifier.fillMaxWidth().height(82.dp).clip(RoundedCornerShape(12.dp))
                         )
-                        Text(banner.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Text(banner.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                         if (banner.subtitle.isNotBlank()) Text(banner.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                         if (banner.buttonText.isNotBlank()) Button(onClick = { onSetCategory("All"); onNavigate(Screen.Shop) }) { Text(banner.buttonText) }
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -233,10 +236,10 @@ fun HomeScreen(
                         Column {
                             Text(
                                 text = if (isBangla) "AirPods Pro (2nd Gen)\nও বেটস স্টুডিও বাডস" else "AirPods Pro (2nd Gen)\nSpatial Audio & ANC",
-                                style = MaterialTheme.typography.headlineLarge,
+                                style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                lineHeight = 34.sp
+                                lineHeight = 25.sp
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
@@ -265,8 +268,8 @@ fun HomeScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Button(
                         onClick = { onSetCategory("All"); onNavigate(Screen.Shop) },
                         shape = RoundedCornerShape(10.dp),
@@ -329,7 +332,7 @@ fun HomeScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         // Category Chips
         val categories = listOf("All") + remoteSettings.categories
@@ -348,7 +351,7 @@ fun HomeScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         // New Arrivals Header
         Row(
@@ -368,7 +371,7 @@ fun HomeScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(2.dp))
 
         // New Arrivals Row (using mutable products from ViewModel)
         Row(
@@ -388,7 +391,7 @@ fun HomeScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         // Additional Home product grid; all existing Home sections are retained.
         Row(
