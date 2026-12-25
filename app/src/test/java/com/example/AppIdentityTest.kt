@@ -1,25 +1,35 @@
 package com.example
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import com.example.data.ShopInfo
 import com.example.model.AppRemoteSettings
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
-@RunWith(RobolectricTestRunner::class)
-// API 35 is used here because this is a resource-name test, and it avoids
-// depending on preview/minor SDK levels from the compile SDK configuration.
-@Config(sdk = [35])
 class AppIdentityTest {
 
   @Test
   fun appDisplaysConfiguredStoreName() {
-    val context = ApplicationProvider.getApplicationContext<Context>()
-    val appName = context.getString(R.string.app_name)
+    // Read the Android string resource directly so this identity check stays a
+    // plain JVM test and does not require Robolectric to download an Android SDK.
+    val stringsFile = File("src/main/res/values/strings.xml")
+    assertTrue("Android strings resource must exist: ${stringsFile.absolutePath}", stringsFile.isFile)
+
+    val factory = DocumentBuilderFactory.newInstance()
+    factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+    factory.setFeature("http://xml.org/sax/features/external-general-entities", false)
+    factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+    val document = stringsFile.inputStream().use { factory.newDocumentBuilder().parse(it) }
+    val appName = document.getElementsByTagName("string").let { nodes ->
+      (0 until nodes.length)
+        .map { nodes.item(it) }
+        .first { it.attributes.getNamedItem("name")?.nodeValue == "app_name" }
+        .textContent
+    }
+
+    assertEquals(ShopInfo.APP_NAME, appName)
     assertEquals("Mobile Service Center", appName)
   }
 
