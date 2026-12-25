@@ -112,6 +112,26 @@ function productTypeCode(category, subcategory) {
   return "std";
 }
 
+function categoryImageUrl(category) {
+  const value = String(category || "").toLowerCase();
+  const categories = [
+    [/charger|charging\s*charger|mobile\s*charger/, "mobile,phone,charger,usb"],
+    [/cable|charging\s*cable|usb\s*cable/, "usb,cable,charging,data"],
+    [/battery|mobile\s*battery/, "smartphone,battery,rechargeable"],
+    [/memory\s*card|sd\s*card|storage/, "memory,card,sdcard"],
+    [/earphone|audio|headphone|earbud|speaker|neckband/, "earphone,headphone,audio"],
+    [/power\s*bank/, "powerbank,portable,charger"],
+    [/adapter|otg/, "usb,adapter,connector"],
+    [/screen\s*protector|tempered\s*glass|glass/, "smartphone,screen,glass,protector"],
+    [/mobile\s*cover|cover|case/, "smartphone,phone,case,cover"]
+  ];
+  const match = categories.find(([pattern]) => pattern.test(value));
+  const tags = match ? match[1] : "mobile,phone,accessories";
+  let lock = 17;
+  for (const char of value) lock = (lock * 31 + char.charCodeAt(0)) >>> 0;
+  return "https://loremflickr.com/1200/1200/" + encodeURIComponent(tags) + "?lock=" + lock;
+}
+
 function renderGroundingEvidence(targetId, result) {
   const host = $(targetId);
   if (!host) return;
@@ -965,7 +985,7 @@ function render() {
     const regularPrice = Number(product.originalPrice) > 0 ? Number(product.originalPrice) : Number(product.price) || 0;
     return row([
       '<input type="checkbox" class="msc-product-select" value="' + esc(product.id) + '" aria-label="Select ' + esc(product.name) + '">',
-      ((product.images?.[0] || product.imageUrl) ? '<img class="preview" src="' + esc(product.images?.[0] || product.imageUrl) + '" alt="' + esc(product.name) + '">' : "—"),
+      ('<img class="preview" src="' + esc(product.images?.[0] || product.imageUrl || categoryImageUrl(product.category)) + '" alt="' + esc(product.name) + '">'),
       "<b>" + esc(product.name) + "</b>",
       esc(product.category),
       "#" + esc(product.id),
@@ -974,7 +994,7 @@ function render() {
       "৳" + esc(product.price),
       (stock > 0 ? '<span class="stock-badge stock-quantity">' + stock.toLocaleString("bn-BD") + '</span>' : '<span class="stock-badge stock-out">0</span>'),
       '<span class="msc-product-status msc-status-' + esc(statusLabel.toLowerCase().replace(/\s+/g,"-")) + '">' + esc(statusLabel) + '</span>',
-      '<button data-edit="' + esc(product.id) + '">Edit</button> <button type="button" data-stock="' + esc(product.id) + '">' + (isProductInStock(product) ? "Mark Out of Stock" : "Mark In Stock") + '</button> <button class="danger" data-del="' + esc(product.id) + '">Delete</button>',
+      '<button type="button" data-replace-image="' + esc(product.id) + '">Replace image</button> <button data-edit="' + esc(product.id) + '">Edit</button> <button type="button" data-stock="' + esc(product.id) + '">' + (isProductInStock(product) ? "Mark Out of Stock" : "Mark In Stock") + '</button> <button class="danger" data-del="' + esc(product.id) + '">Delete</button>',
     ]);
   }).join("");
 
@@ -1222,7 +1242,8 @@ function validateBulkJsonProducts(rawText) {
     if (regularPrice !== null && (!Number.isFinite(regularPrice) || regularPrice <= price)) throw new Error("Product " + (index + 1) + "-এর regularPrice price-এর চেয়ে বেশি হতে হবে।");
     const colors = Array.isArray(item.colors) ? item.colors.map(value => String(value).trim()).filter(Boolean) : typeof item.colors === "string" ? parseModelList(item.colors) : null;
     if (!colors) throw new Error("Product " + (index + 1) + "-এর colors array অথবা comma-separated string হতে হবে।");
-    const imageUrl = String(item.imageUrl ?? "").trim();
+    const suppliedImageUrl = String(item.imageUrl ?? "").trim();
+    const imageUrl = suppliedImageUrl || categoryImageUrl(category);
     if (imageUrl) {
       let url;
       try { url = new URL(imageUrl); } catch { throw new Error("Product " + (index + 1) + "-এর imageUrl সঠিক URL নয়।"); }
@@ -1262,7 +1283,7 @@ async function uploadBulkJsonProducts() {
   }
   const entries = products.map((product, index) => {
     const id = startId + index;
-    const images = product.imageUrl ? [product.imageUrl] : [];
+    const images = [product.imageUrl || categoryImageUrl(product.category)];
     const data = {
       id, name: product.name, brand: product.brand, modelSku: product.model, warranty: product.warranty,
       price: product.price, ...(product.regularPrice === null ? {} : { originalPrice: product.regularPrice }),
@@ -1271,7 +1292,7 @@ async function uploadBulkJsonProducts() {
       type: productTypeCode(product.category, product.subCategory),
       productSubcategory: product.subCategory, colors: product.colors,
       description: product.description, specifications: product.specifications,
-      imageUrl: product.imageUrl, images, productStatus: "published",
+      imageUrl: product.imageUrl || categoryImageUrl(product.category), images, productStatus: "published",
       createdAt: new Date(), updatedAt: new Date()
     };
     return { path: "products/" + id, data, createOnly: true, product: { ...data, ref: { path: "products/" + id } } };
@@ -1577,7 +1598,8 @@ async function saveProduct(event) {
       }));
     }
     const images = [...state.productImages, ...newImages].slice(0, 4);
-    const imageUrl = images[0] || "";
+    const imageUrl = images[0] || categoryImageUrl(category);
+    if (!images.length) images.push(imageUrl);
     const data = {
       id,
       name,
@@ -2102,6 +2124,47 @@ document.addEventListener("msc:bulk-edit", async (event) => {
 });
 
 $("productsTable").onclick = async (event) => {
+  const replaceImageButton = event.target.closest("[data-replace-image]");
+  if (replaceImageButton) {
+    const product = state.products.find((item) => String(item.id) === replaceImageButton.dataset.replaceImage);
+    if (!product) return;
+    const picker = document.createElement("input");
+    picker.type = "file";
+    picker.accept = "image/*";
+    picker.hidden = true;
+    document.body.append(picker);
+    picker.addEventListener("change", async () => {
+      const file = picker.files?.[0];
+      picker.remove();
+      if (!file) return;
+      if (!file.type.startsWith("image/") || file.size >= 5 * 1024 * 1024) {
+        msg("একটি Image file দিন, যার আকার ৫ MB-এর কম।", true);
+        return;
+      }
+      replaceImageButton.disabled = true;
+      replaceImageButton.textContent = "Uploading…";
+      try {
+        const nextImageUrl = await uploadProductImage(file, (error) => {
+          msg("Cloudinary upload ব্যর্থ; Firestore image fallback চেষ্টা হচ্ছে। " + (error?.message || ""), true);
+        });
+        const currentImages = Array.isArray(product.images) ? product.images.filter(Boolean) : (product.imageUrl ? [product.imageUrl] : []);
+        const nextImages = [nextImageUrl, ...currentImages.filter((url) => url !== nextImageUrl)].slice(0, 4);
+        await patchDocument("products/" + product.id, { imageUrl: nextImageUrl, images: nextImages, updatedAt: new Date() });
+        product.imageUrl = nextImageUrl;
+        product.images = nextImages;
+        render();
+        msg("Product image successfully replaced and saved.");
+        document.dispatchEvent(new CustomEvent("msc:products-changed"));
+      } catch (error) {
+        msg(error.message || "Product image could not be replaced.", true);
+      } finally {
+        replaceImageButton.disabled = false;
+        replaceImageButton.textContent = "Replace image";
+      }
+    }, { once: true });
+    picker.click();
+    return;
+  }
   const editButton = event.target.closest("[data-edit]");
   const stockButton = event.target.closest("[data-stock]");
   const deleteButton = event.target.closest("[data-del]");
