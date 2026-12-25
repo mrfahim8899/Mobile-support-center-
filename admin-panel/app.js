@@ -1494,6 +1494,41 @@ function edit(product) {
   $("productForm").classList.remove("hidden");
 }
 
+async function verifyProductImageUrl(rawUrl, timeoutMs = 15000) {
+  const raw = String(rawUrl || "").trim();
+  if (!raw) throw new Error("একটি Product Image URL দিন।");
+  if (!raw.startsWith("data:image/")) {
+    let parsed;
+    try { parsed = new URL(raw); } catch { throw new Error("সঠিক HTTPS Image URL দিন।"); }
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+      throw new Error("Image URL অবশ্যই public HTTPS হতে হবে।");
+    }
+  }
+  await new Promise((resolve, reject) => {
+    const probe = new Image();
+    let settled = false;
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      probe.onload = null;
+      probe.onerror = null;
+      probe.removeAttribute("src");
+      error ? reject(error) : resolve();
+    };
+    const timer = window.setTimeout(() => finish(new Error("ছবিটি লোড হতে ১৫ সেকেন্ডের বেশি সময় লাগছে। URL বা image hosting যাচাই করুন।")), timeoutMs);
+    probe.referrerPolicy = "no-referrer";
+    probe.decoding = "async";
+    probe.onload = () => {
+      if (probe.naturalWidth > 0 && probe.naturalHeight > 0) finish();
+      else finish(new Error("URL-টি থেকে বৈধ ছবি পাওয়া যায়নি।"));
+    };
+    probe.onerror = () => finish(new Error("এই URL থেকে ছবি লোড করা যায়নি। সরাসরি image file-এর HTTPS URL ব্যবহার করুন।"));
+    probe.src = raw;
+  });
+  return raw;
+}
+
 async function saveProduct(event) {
   event.preventDefault();
   const saveButton = $("saveProductBtn");
@@ -1519,12 +1554,11 @@ async function saveProduct(event) {
 
     const manualImageUrl = $("pImageUrl").value.trim();
     if (manualImageUrl && !state.productImages.includes(manualImageUrl)) {
-      if (!manualImageUrl.startsWith("data:image/")) {
-        let parsedImageUrl;
-        try { parsedImageUrl = new URL(manualImageUrl); } catch { throw new Error("Enter a valid HTTP(S) product image URL."); }
-        if (parsedImageUrl.protocol !== "https:" || parsedImageUrl.username || parsedImageUrl.password) throw new Error("Product image URL must use public HTTPS so Android can load it safely.");
-      }
+      if (uploadStatus) { uploadStatus.textContent = "Checking product image URL…"; uploadStatus.dataset.loading = "true"; }
+      await verifyProductImageUrl(manualImageUrl);
       state.productImages.unshift(manualImageUrl);
+      state.imageUrl = manualImageUrl;
+      renderProductImagePreviews();
     }
     if (state.productImages.length + state.selectedProductFiles.length > 4) {
       throw new Error("A product can have a maximum of 4 images.");
@@ -1795,29 +1829,31 @@ $("newProductBtn").onclick = () => {
   clearForm();
   $("productForm").classList.remove("hidden");
 };
-$("pImageUrlAddBtn").addEventListener("click", (event) => {
+$("pImageUrlAddBtn").addEventListener("click", async (event) => {
   event.preventDefault();
   event.stopPropagation();
   const input = $("pImageUrl");
+  const button = $("pImageUrlAddBtn");
   const raw = input.value.trim();
   if (!raw) { msg("একটি Product Image URL দিন।", true); input.focus(); return; }
-  if (!raw.startsWith("data:image/")) {
-    let parsed;
-    try { parsed = new URL(raw); } catch { msg("সঠিক HTTP(S) Image URL দিন।", true); input.focus(); return; }
-    if (parsed.protocol !== "https:" || parsed.username || parsed.password) { msg("Image URL অবশ্যই public HTTPS হতে হবে, যাতে Android-এ ছবি লোড হয়।", true); input.focus(); return; }
-  }
   if (state.productImages.includes(raw)) { msg("এই ছবিটি ইতিমধ্যে যুক্ত আছে।", true); return; }
   if (state.productImages.length + state.selectedProductFiles.length >= 4) { msg("সর্বোচ্চ ৪টি ছবি রাখা যাবে।", true); return; }
-  state.productImages.unshift(raw);
-  state.imageUrl = raw;
-  input.value = "";
+  const originalText = button.textContent;
+  button.disabled = true;
+  button.textContent = "ছবি যাচাই হচ্ছে…";
   try {
+    await verifyProductImageUrl(raw);
+    state.productImages.unshift(raw);
+    state.imageUrl = raw;
+    input.value = "";
     renderProductImagePreviews();
-    msg("Product Image URL প্রিভিউতে যুক্ত হয়েছে।");
+    msg("ছবিটি যাচাই করে প্রিভিউতে যুক্ত হয়েছে।");
   } catch (error) {
-    state.productImages = state.productImages.filter((url, index) => index !== 0 || url !== raw);
-    state.imageUrl = state.productImages[0] || "";
-    msg("ছবির প্রিভিউ তৈরি করা যায়নি: " + (error.message || "Unknown error"), true);
+    msg(error.message || "ছবিটি যাচাই করা যায়নি।", true);
+    input.focus();
+  } finally {
+    button.disabled = false;
+    button.textContent = originalText;
   }
 });
 const addSelectedProductFiles = (event) => {
