@@ -290,50 +290,6 @@ fun HomeScreen(
             }
         }
 
-        // Repair Service 3D Banner Card
-        Card(
-            onClick = { onNavigate(Screen.RepairBooking) },
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
-            shape = RoundedCornerShape(16.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .testTag("repair_banner_card")
-        ) {
-            Row(
-                modifier = Modifier.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = Color.White,
-                    modifier = Modifier.size(50.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.PhoneIphone, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
-                    }
-                }
-                Spacer(modifier = Modifier.width(16.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isBangla) "মোবাইল সাপোর্ট ও রিপেয়ার সেন্টার" else "Mobile Support & Repair Centre",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        color = Color.White
-                    )
-                    Text(
-                        text = if (isBangla) "স্ক্রিন ও ব্যাটারি পরিবর্তন, ফ্রী হোম পিকআপ।" else "OLED Screen & Battery fix, Free Pickup & Warranty.",
-                        fontSize = 12.sp,
-                        color = Color.White.copy(alpha = 0.85f)
-                    )
-                }
-                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.White)
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
         // Category Chips
         val categories = listOf("All") + remoteSettings.categories
         Row(
@@ -392,6 +348,51 @@ fun HomeScreen(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
+
+        // Repair Service 3D Banner Card
+        Card(
+            onClick = { onNavigate(Screen.RepairBooking) },
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
+            shape = RoundedCornerShape(16.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .testTag("repair_banner_card")
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.White,
+                    modifier = Modifier.size(50.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.PhoneIphone, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+                    }
+                }
+                Spacer(modifier = Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isBangla) "মোবাইল সাপোর্ট ও রিপেয়ার সেন্টার" else "Mobile Support & Repair Centre",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = Color.White
+                    )
+                    Text(
+                        text = if (isBangla) "স্ক্রিন ও ব্যাটারি পরিবর্তন, ফ্রী হোম পিকআপ।" else "OLED Screen & Battery fix, Free Pickup & Warranty.",
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.85f)
+                    )
+                }
+                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.White)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
 
         // Additional Home product grid; all existing Home sections are retained.
         Row(
