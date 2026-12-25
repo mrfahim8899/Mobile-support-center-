@@ -149,7 +149,7 @@ fun MainApp(viewModel: MainViewModel) {
         else -> ""
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
     if (appSettings.maintenance.enabled) {
         AlertDialog(
             onDismissRequest = {},
