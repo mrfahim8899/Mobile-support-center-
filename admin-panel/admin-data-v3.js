@@ -226,6 +226,9 @@ function renderPosCart(root) {
           status:"Completed",createdBy:user.uid,createdAt:serverTimestamp()
         });
       });
+      // Reflect the committed POS sale in the already-loaded dashboard total without another Firestore read.
+      revenuePosSales = [...revenuePosSales, { total: cartSnapshot.reduce((sum, item) => sum + item.price * item.quantity, 0) }];
+      updateProductRevenue();
       posCart=[];alert("বিক্রয় সংরক্ষিত হয়েছে। Sale ID: "+saleRef.id);renderPage("pointOfSale");
     }catch(error){alert("বিক্রয় সংরক্ষণ হয়নি: "+(error.message||error));save.disabled=false;save.textContent="বিক্রয় সম্পন্ন করুন";}
   });
