@@ -2654,6 +2654,59 @@ async function deleteOrder(orderId) {
   }
 }
 
+function showCustomerDetails(uid) {
+  const customer = state.customers.find((item) => item.id === uid);
+  if (!customer) return;
+  const orders = state.orders.filter((order) => order.userId === uid || order.customerUid === uid);
+  const repairs = state.repairs.filter((repair) => repair.ref?.path?.split("/")[1] === uid || repair.userId === uid);
+  const addresses = Array.isArray(customer.addresses) ? customer.addresses : [];
+  const savedAddresses = Array.isArray(customer.savedAddresses) ? customer.savedAddresses : [];
+  const wishlistIds = Array.isArray(customer.wishlistIds) ? customer.wishlistIds : [];
+  const formatDate = (value) => value instanceof Date ? value.toLocaleString() : (value ? String(value) : "—");
+  const addressRows = [
+    ...addresses.map((address) => '<li>' + esc(address) + '</li>'),
+    ...savedAddresses.map((address) => '<li>' + esc([address.name, address.phone, address.district, address.thana, address.details].filter(Boolean).join(" · ")) + '</li>'),
+  ];
+  const modal = $("orderDetailsModal");
+  modal.dataset.orderId = "";
+  $("orderDetailsTitle").textContent = "Customer details";
+  $("orderDetailsContent").innerHTML =
+    '<div class="order-detail-grid">' +
+    '<div><small>Customer UID</small><b>' + esc(customer.id) + '</b></div>' +
+    '<div><small>Name</small><b>' + esc(customer.name || "—") + '</b></div>' +
+    '<div><small>Email</small><b>' + esc(customer.email || "—") + '</b></div>' +
+    '<div><small>Phone</small><b>' + esc(customer.phone || "—") + '</b></div>' +
+    '<div><small>Profile created</small><b>' + esc(formatDate(customer.createdAt)) + '</b></div>' +
+    '<div><small>Last profile update</small><b>' + esc(formatDate(customer.updatedAt)) + '</b></div>' +
+    '<div><small>Orders in current Admin Panel data</small><b>' + orders.length + '</b></div>' +
+    '<div><small>Repairs in current Admin Panel data</small><b>' + repairs.length + '</b></div>' +
+    '<div><small>Wishlist products</small><b>' + wishlistIds.length + '</b></div></div>' +
+    '<h3>Saved addresses</h3>' +
+    (addressRows.length ? '<ul>' + addressRows.join("") + '</ul>' : '<p class="muted">No saved addresses on this profile.</p>') +
+    '<p class="notice">Order and repair counts above use records already loaded in this Admin Panel session; they are not complete historical totals.</p>';
+  openAdminModal("orderDetailsModal");
+}
+
+async function loadMoreCustomers() {
+  if (state.customersLoadingMore || !state.customersHasMore || !state.customersCursor) return;
+  state.customersLoadingMore = true;
+  render();
+  try {
+    const rows = await listNextCustomersPage(state.customersCursor);
+    const byId = new Map(state.customers.map((customer) => [customer.id, customer]));
+    rows.forEach((customer) => byId.set(customer.id, customer));
+    state.customers = [...byId.values()];
+    if (rows.length) state.customersCursor = rows.at(-1).ref.path;
+    state.customersHasMore = rows.length >= ADMIN_STATE_READ_LIMIT;
+    render();
+  } catch (error) {
+    msg(error.message || "More customers could not be loaded.", true);
+  } finally {
+    state.customersLoadingMore = false;
+    render();
+  }
+}
+
 $("customersTable").onclick = async (event) => {
   const viewButton = event.target.closest("[data-view-customer]");
   if (viewButton) {
@@ -2673,6 +2726,8 @@ $("customersTable").onclick = async (event) => {
     msg(error.message || "Customer record could not be deleted.", true);
   }
 };
+
+$("loadMoreCustomersBtn").onclick = () => { void loadMoreCustomers(); };
 
 let imagePreviewZoom = 1;
 function setImagePreviewZoom(value) {
