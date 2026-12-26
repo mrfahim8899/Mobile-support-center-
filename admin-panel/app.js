@@ -1964,7 +1964,21 @@ async function saveProduct(event) {
       data,
       ...(oldId ? { mustExist: true } : { createOnly: true }),
     }], [category]);
+    // The Admin data loader is intentionally one-shot to protect Firestore reads.
+    // Keep the current product table in sync locally instead of triggering a full
+    // collection refresh after every Add/Edit operation.
+    const existingIndex = state.products.findIndex((product) => String(product.id) === String(id));
+    const savedProduct = {
+      ...(existingIndex >= 0 ? state.products[existingIndex] : {}),
+      ...data,
+      id: String(id),
+      ref: { path: "products/" + id },
+    };
+    if (existingIndex >= 0) state.products[existingIndex] = savedProduct;
+    else state.products = [savedProduct, ...state.products].slice(0, ADMIN_STATE_READ_LIMIT);
     clearForm();
+    render();
+    document.dispatchEvent(new CustomEvent("msc:products-changed"));
     msg("Product saved.");
   } catch (error) {
     msg(error.message || "Product could not be saved.", true);
@@ -2531,8 +2545,12 @@ $("productsTable").onclick = async (event) => {
   }
   if (deleteButton && confirm("Delete product?")) {
     const product = state.products.find((item) => String(item.id) === deleteButton.dataset.del);
+    if (!product) return;
     try {
       await deleteDocument("products/" + deleteButton.dataset.del);
+      state.products = state.products.filter((item) => String(item.id) !== String(product.id));
+      render();
+      document.dispatchEvent(new CustomEvent("msc:products-changed"));
       msg("Product deleted.");
     } catch (error) {
       msg(error.message, true);
