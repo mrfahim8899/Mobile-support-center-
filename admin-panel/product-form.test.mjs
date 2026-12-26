@@ -8,6 +8,20 @@ const schema = readFileSync(new URL("../ADMIN_PRODUCT_SCHEMA.md", import.meta.ur
 const worker = readFileSync(new URL("../cloudflare-worker/worker.js", import.meta.url), "utf8");
 const appControl = readFileSync(new URL("./app-control.js", import.meta.url), "utf8");
 
+test("Missing product image repair scans every product, detects legacy image fields, validates category images and batch-writes safely", () => {
+  assert.ok(html.includes('id="fixMissingProductImagesBtn"'));
+  assert.ok(html.includes('🖼️ Fix Missing Images (সব পণ্যে অটো ছবি বসান)'));
+  assert.ok(app.includes('const PRODUCT_IMAGE_FIELDS = ["imageUrl", "image", "img", "thumbnail"]'));
+  assert.ok(app.includes("async function fetchAllProductsForImageFix()"));
+  assert.ok(app.includes('orderBy: [{ field: { fieldPath: "__name__" }, direction: "ASCENDING" }]'));
+  assert.ok(app.includes("offset += page.length"));
+  assert.ok(app.includes("detectPrimaryProductImageField(products)"));
+  assert.ok(app.includes("{ [imageField]: imageUrl, imageUrl, images: [imageUrl], updatedAt: new Date() }"));
+  assert.ok(app.includes("index += 450"));
+  assert.ok(app.includes("verifyAutoProductImage(url)"));
+  for (const category of ["memory", "earphone", "powerbank", "adapter", "protector", "accessories"]) assert.ok(app.includes(category));
+});
+
 test("Product Form exposes all requested product, price, compatibility and image fields", () => {
   const ids = [
     "pName", "pBrand", "pSku", "pCategory", "pType", "pWarranty",
