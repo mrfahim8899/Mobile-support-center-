@@ -3117,6 +3117,7 @@ $("orderDetailsModal").addEventListener("click", async (event) => {
     try {
       await patchDocument("users/" + uid, { name, phone, updatedAt: new Date() });
       Object.assign(customer, { name, phone, updatedAt: new Date() });
+      render();
       showCustomerDetails(uid);
       msg("Customer profile updated.");
     } catch (error) {
