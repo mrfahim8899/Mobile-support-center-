@@ -633,6 +633,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val productRef = db.collection("products").document(productId.toString())
         reviewsListener = productRef.collection("reviews")
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(50)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     showToast(error.localizedMessage ?: "Reviews could not be loaded")
@@ -647,6 +648,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         questionsListener = productRef.collection("questions")
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(50)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     showToast(error.localizedMessage ?: "Questions could not be loaded")
@@ -1482,6 +1484,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // to the customer's latest 50 orders.
         ordersListener = db.collection("users").document(uid).collection("orders")
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(50)
             .addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 _orderHistory.value = snapshot.documents.map { d ->
@@ -1507,7 +1510,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
-        repairsListener = db.collection("users").document(uid).collection("repairOrders").addSnapshotListener { snapshot, error ->
+        repairsListener = db.collection("users").document(uid).collection("repairOrders")
+            .limit(50)
+            .addSnapshotListener { snapshot, error ->
             if (error != null || snapshot == null) return@addSnapshotListener
             _repairOrders.value = snapshot.documents.mapNotNull { doc ->
                 runCatching {
@@ -1547,6 +1552,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // One customer-filtered collection-group query replaces per-product review reads.
         db.collectionGroup("reviews")
             .whereEqualTo("userId", uid)
+            .limit(50)
             .get()
             .addOnSuccessListener { snapshot ->
                 _myReviews.value = snapshot.documents.mapNotNull { document ->
