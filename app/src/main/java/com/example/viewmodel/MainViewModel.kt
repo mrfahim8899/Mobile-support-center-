@@ -411,6 +411,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun mapProductDocuments(documents: List<DocumentSnapshot>): List<Product> {
         return documents.mapNotNull { doc ->
                 runCatching {
+                    val imageUrls = com.example.model.ProductImageResolver.resolve(doc.data.orEmpty())
                     Product(
                         id = ((doc.get("id") as? Number)?.toInt() ?: doc.id.toIntOrNull() ?: return@runCatching null),
                         name = doc.getString("name") ?: return@runCatching null,
@@ -425,8 +426,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         type = doc.getString("type") ?: "bud",
                         // Read the canonical fields plus legacy Admin Panel aliases.
                         // Keep every valid URL so the UI can retry when the first CDN URL fails.
-                        imageUrl = com.example.model.ProductImageResolver.resolve(doc.data.orEmpty()).firstOrNull().orEmpty(),
-                        images = com.example.model.ProductImageResolver.resolve(doc.data.orEmpty()),
+                        imageUrl = imageUrls.firstOrNull().orEmpty(),
+                        images = imageUrls,
                         brand = doc.getString("brand") ?: "",
                         modelSku = doc.getString("modelSku") ?: doc.getString("sku") ?: "",
                         warranty = doc.getString("warranty") ?: "",
