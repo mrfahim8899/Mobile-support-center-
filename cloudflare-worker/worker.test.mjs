@@ -334,7 +334,7 @@ test("bulk product AI retries Groq rate limits using the provider wait time", as
   };
   let groqCalls = 0;
   const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
+  setMockFetch(async (url, options = {}) => {
     if (String(url).includes("api.exa.ai/search")) {
       return new Response(JSON.stringify({ results: [{ title: "Source", url: "https://example.com/vivo-y04", text: "Vivo Y04 product page." }] }), { status: 200 });
     }
@@ -366,7 +366,7 @@ test("bulk product AI retries Groq failed_generation with a compact JSON prompt"
   let groqCalls = 0;
   let compactPromptSeen = false;
   const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
+  setMockFetch(async (url, options = {}) => {
     if (String(url).includes("api.exa.ai/search")) {
       return new Response(JSON.stringify({ results: [{ title: "Source", url: "https://example.com/oppo-a3x", text: "OPPO A3x product page." }] }), { status: 200 });
     }
