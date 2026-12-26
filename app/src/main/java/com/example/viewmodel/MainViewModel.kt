@@ -655,6 +655,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _productQuestions.value = snapshot?.documents?.mapNotNull { doc ->
                     val message = doc.getString("message") ?: return@mapNotNull null
                     mapOf("message" to message, "userName" to (doc.getString("userName") ?: "Customer"),
+                        "answer" to (doc.getString("answer") ?: ""),
                         "createdAt" to (doc.getTimestamp("createdAt")?.toDate()?.toString() ?: ""))
                 } ?: emptyList()
             }

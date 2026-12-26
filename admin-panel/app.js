@@ -500,7 +500,13 @@ const state = {
   repairsHasMore: false,
   repairsLoadingMore: false,
   reviews: [],
+  reviewsCursor: null,
+  reviewsHasMore: false,
+  reviewsLoadingMore: false,
   questions: [],
+  questionsCursor: null,
+  questionsHasMore: false,
+  questionsLoadingMore: false,
   readErrors: {},
   readStatus: {},
   unsubs: [],
@@ -747,7 +753,7 @@ async function listCollectionGroup(collectionId) {
     body: {
       structuredQuery: {
         from: [{ collectionId, allDescendants: true }],
-        ...(collectionId === "repairOrders" ? {
+        ...(["repairOrders", "reviews", "questions"].includes(collectionId) ? {
           orderBy: [{ field: { fieldPath: "__name__" }, direction: "ASCENDING" }],
         } : {}),
         limit: ADMIN_STATE_READ_LIMIT,
@@ -765,6 +771,23 @@ async function listNextRepairOrdersPage(cursorPath) {
     body: {
       structuredQuery: {
         from: [{ collectionId: "repairOrders", allDescendants: true }],
+        orderBy: [{ field: { fieldPath: "__name__" }, direction: "ASCENDING" }],
+        startAt: { values: [{ referenceValue: documentName }], before: false },
+        limit: ADMIN_STATE_READ_LIMIT,
+      },
+    },
+  });
+  return (response || []).filter((item) => item.document).map((item) => documentFromRest(item.document));
+}
+
+async function listNextFeedbackPage(collectionId, cursorPath) {
+  if (!cursorPath || !["reviews", "questions"].includes(collectionId)) return [];
+  const documentName = documentsUrl.replace(/^https:\/\/firestore.googleapis.com\/v1\//, "") + "/" + cursorPath;
+  const response = await firestoreRequest(":runQuery", {
+    method: "POST",
+    body: {
+      structuredQuery: {
+        from: [{ collectionId, allDescendants: true }],
         orderBy: [{ field: { fieldPath: "__name__" }, direction: "ASCENDING" }],
         startAt: { values: [{ referenceValue: documentName }], before: false },
         limit: ADMIN_STATE_READ_LIMIT,
@@ -1021,8 +1044,16 @@ function start() {
     state.repairsCursor = rows.at(-1)?.ref.path || null;
     state.repairsHasMore = rows.length >= ADMIN_STATE_READ_LIMIT;
   }, true);
-  watch("reviews", (rows) => { state.reviews = rows; }, true);
-  watch("questions", (rows) => { state.questions = rows; }, true);
+  watch("reviews", (rows) => {
+    state.reviews = rows;
+    state.reviewsCursor = rows.at(-1)?.ref.path || null;
+    state.reviewsHasMore = rows.length >= ADMIN_STATE_READ_LIMIT;
+  }, true);
+  watch("questions", (rows) => {
+    state.questions = rows;
+    state.questionsCursor = rows.at(-1)?.ref.path || null;
+    state.questionsHasMore = rows.length >= ADMIN_STATE_READ_LIMIT;
+  }, true);
 }
 
 
@@ -1171,6 +1202,7 @@ function closeOrderDetails() {
   modal.classList.add("hidden");
   modal.setAttribute("aria-hidden", "true");
   modal.dataset.orderId = "";
+  modal.dataset.feedbackPath = "";
   clearAdminModalState("orderDetailsModal");
 }
 
@@ -1462,9 +1494,29 @@ function render() {
   const feedback = state.reviews.map((item) => ({ ...item, kind: "Review" }))
     .concat(state.questions.map((item) => ({ ...item, kind: "Question" })));
   $("feedbackTable").innerHTML = feedback.map((item) => row([
-    item.kind, esc(item.productId), esc(item.userName || item.userId), esc(item.message),
-    '<button class="danger" data-feedback="' + esc(item.ref.path) + '">Delete</button>',
-  ])).join("");
+    item.kind,
+    esc(item.productId),
+    esc(item.userName || item.userId),
+    esc(item.message),
+    item.kind === "Review" ? (Number(item.rating || 0) + "/5") : (item.answer ? "Answered" : "Waiting for reply"),
+    (item.kind === "Question" && item.ref.path.startsWith("products/")
+      ? '<button type="button" data-reply-feedback="' + esc(item.ref.path) + '">' + (item.answer ? "Edit Reply" : "Reply") + '</button> '
+      : "") +
+    '<button type="button" class="danger" data-feedback="' + esc(item.ref.path) + '">Delete</button>',
+  ])).join("") || '<tr><td class="order-empty" colspan="6">No reviews or questions found.</td></tr>';
+  for (const kind of ["reviews", "questions"]) {
+    const button = $("loadMore" + (kind === "reviews" ? "Reviews" : "Questions") + "Btn");
+    const status = $("loadMore" + (kind === "reviews" ? "Reviews" : "Questions") + "Status");
+    const hasMore = kind === "reviews" ? state.reviewsHasMore : state.questionsHasMore;
+    const loading = kind === "reviews" ? state.reviewsLoadingMore : state.questionsLoadingMore;
+    const count = kind === "reviews" ? state.reviews.length : state.questions.length;
+    if (button) {
+      button.hidden = !hasMore;
+      button.disabled = loading;
+      button.textContent = loading ? "Loading…" : (kind === "reviews" ? "Load More Reviews" : "Load More Questions");
+    }
+    if (status) status.textContent = loading ? "Loading…" : count + " " + kind + " loaded" + (hasMore ? "; more available." : ".");
+  }
 
   $("recentOrders").innerHTML = state.orders.slice(0, 6).map((order) =>
     "<p>" + esc(order.orderId || order.id) + " · ৳" + esc(order.total) + " · " +
@@ -2949,16 +3001,102 @@ $("repairsTable").onchange = async (event) => {
   }
 };
 
+function showFeedbackReply(path) {
+  const question = state.questions.find((item) => item.ref.path === path);
+  if (!question || !path.startsWith("products/")) return;
+  const modal = $("orderDetailsModal");
+  modal.dataset.orderId = "";
+  modal.dataset.feedbackPath = path;
+  $("orderDetailsTitle").textContent = "Reply to product question";
+  $("orderDetailsContent").innerHTML =
+    '<div class="order-detail-grid">' +
+    '<div><small>Product ID</small><b>' + esc(question.productId || "—") + '</b></div>' +
+    '<div><small>Customer</small><b>' + esc(question.userName || question.userId || "—") + '</b></div>' +
+    '<div class="full"><small>Question</small><b>' + esc(question.message || "—") + '</b></div>' +
+    '<div class="full"><label for="feedbackReplyInput">Admin answer</label><textarea id="feedbackReplyInput" rows="4" maxlength="2000" placeholder="Write a helpful answer…">' + esc(question.answer || "") + '</textarea></div>' +
+    '<div class="full toolbar"><button type="button" class="primary" id="saveFeedbackReplyBtn">Save reply</button><span id="feedbackReplyStatus" class="muted" role="status" aria-live="polite"></span></div></div>';
+  openAdminModal("orderDetailsModal");
+  $("saveFeedbackReplyBtn").onclick = () => { void saveFeedbackReply(); };
+}
+
+async function saveFeedbackReply() {
+  const modal = $("orderDetailsModal");
+  const path = modal.dataset.feedbackPath;
+  const answer = $("feedbackReplyInput")?.value.trim() || "";
+  if (!path || !path.startsWith("products/") || !answer) {
+    msg("Write an answer before saving.", true);
+    return;
+  }
+  const button = $("saveFeedbackReplyBtn");
+  if (button) button.disabled = true;
+  const status = $("feedbackReplyStatus");
+  if (status) status.textContent = "Saving…";
+  try {
+    const answeredAt = new Date();
+    await patchDocument(path, { answer, answeredAt, answeredBy: state.user.uid });
+    state.questions = state.questions.map((item) => item.ref.path === path
+      ? { ...item, answer, answeredAt, answeredBy: state.user.uid }
+      : item);
+    render();
+    closeOrderDetails();
+    msg("Reply saved. It will appear in the customer app.");
+  } catch (error) {
+    if (button) button.disabled = false;
+    if (status) status.textContent = error.message || "Could not save reply.";
+    msg(error.message, true);
+  }
+}
+
+async function loadMoreFeedback(collectionId) {
+  if (!["reviews", "questions"].includes(collectionId)) return;
+  const loadingKey = collectionId + "LoadingMore";
+  const hasMoreKey = collectionId + "HasMore";
+  const cursorKey = collectionId + "Cursor";
+  if (state[loadingKey] || !state[hasMoreKey] || !state[cursorKey]) return;
+  state[loadingKey] = true;
+  render();
+  try {
+    const rows = await listNextFeedbackPage(collectionId, state[cursorKey]);
+    const current = state[collectionId];
+    const byPath = new Map(current.map((item) => [item.ref.path, item]));
+    rows.forEach((item) => byPath.set(item.ref.path, item));
+    state[collectionId] = [...byPath.values()];
+    if (rows.length) state[cursorKey] = rows.at(-1).ref.path;
+    state[hasMoreKey] = rows.length >= ADMIN_STATE_READ_LIMIT;
+    render();
+  } catch (error) {
+    msg(error.message || "More feedback could not be loaded.", true);
+  } finally {
+    state[loadingKey] = false;
+    render();
+  }
+}
+
 $("feedbackTable").onclick = async (event) => {
+  const replyButton = event.target.closest("[data-reply-feedback]");
+  if (replyButton) {
+    showFeedbackReply(replyButton.dataset.replyFeedback);
+    return;
+  }
   const button = event.target.closest("[data-feedback]");
-  if (!button || !confirm("Delete this feedback?")) return;
+  if (!button) return;
+  const item = [...state.reviews, ...state.questions].find((entry) => entry.ref.path === button.dataset.feedback);
+  const kind = item?.kind || (state.questions.some((entry) => entry.ref.path === button.dataset.feedback) ? "Question" : "Review");
+  const deleteWarning = kind === "Review" ? " Product rating summary is not recalculated by this delete action." : "";
+  if (!confirm("Delete this " + kind.toLowerCase() + " document permanently? The customer account and related orders/repairs will remain unchanged." + deleteWarning)) return;
   try {
     await deleteDocument(button.dataset.feedback);
-    msg("Feedback deleted.");
+    state.reviews = state.reviews.filter((entry) => entry.ref.path !== button.dataset.feedback);
+    state.questions = state.questions.filter((entry) => entry.ref.path !== button.dataset.feedback);
+    render();
+    msg("Feedback document deleted.");
   } catch (error) {
     msg(error.message, true);
   }
 };
+
+$("loadMoreReviewsBtn").onclick = () => { void loadMoreFeedback("reviews"); };
+$("loadMoreQuestionsBtn").onclick = () => { void loadMoreFeedback("questions"); };
 
 $("exportOrdersBtn").onclick = () => exportCsv("mobile-support-centre-orders.csv", ["Order ID","Customer Name","Phone","Email","Address","Payment Method","Payment Sender Phone","Transaction ID","Payment Status","Order Status","Total","Created At"], state.orders.map((order) => [order.orderId || order.id, order.customerName || order.name, order.customerPhone || order.phone, order.customerEmail, [order.shippingAddress, order.city, order.postalCode].filter(Boolean).join(", "), order.paymentMethod, order.paymentSenderPhone, order.transactionId, order.paymentStatus, order.status, order.total, order.createdAt instanceof Date ? order.createdAt.toISOString() : order.createdAt]));
 $("exportCustomersBtn").onclick = () => exportCsv("mobile-support-centre-customers.csv", ["UID","Name","Email","Phone","Created At"], state.customers.map((customer) => [customer.id, customer.name, customer.email, customer.phone, customer.createdAt instanceof Date ? customer.createdAt.toISOString() : customer.createdAt]));
