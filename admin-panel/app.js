@@ -1365,7 +1365,10 @@ function render() {
   });
   $("reviewsCount").textContent = state.reviews.length;
   $("questionsCount").textContent = state.questions.length;
-  const revenue = state.orders.filter((order) => ["Verified", "Delivered"].includes(String(order.status || ""))).reduce((sum, order) => sum + (Number(order.total) || 0), 0);
+  const revenue = state.orders.filter((order) =>
+    getOrderStatus(order) !== "Cancelled" &&
+    (order.paymentStatus === "Verified" || order.paymentStatus === "Paid - Cash on Delivery")
+  ).reduce((sum, order) => sum + (Number(order.total) || 0), 0);
   $("totalRevenue").textContent = "৳" + revenue.toLocaleString("en-BD", { maximumFractionDigits: 2 });
   const now = new Date();
   $("todayOrderCount").textContent = state.orders.filter((order) => { const date = order.createdAt instanceof Date ? order.createdAt : new Date(order.createdAt || 0); return !Number.isNaN(date.getTime()) && date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate(); }).length;
