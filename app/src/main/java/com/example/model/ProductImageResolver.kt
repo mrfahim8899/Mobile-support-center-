@@ -1,0 +1,44 @@
+package com.example.model
+
+/**
+ * Reads product image URLs from both the current shared schema and legacy Admin
+ * Panel field names. The first usable URL is the card image; remaining URLs are
+ * retained as ordered fallbacks for broken/expired remote links.
+ */
+object ProductImageResolver {
+    private val directImageKeys = listOf(
+        "imageUrl", "imageURL", "image_url", "image", "thumbnailUrl",
+        "thumbnail", "photoUrl", "photoURL", "picture", "url"
+    )
+
+    fun resolve(fields: Map<String, Any?>): List<String> {
+        val candidates = mutableListOf<String>()
+        directImageKeys.forEach { key -> collect(fields[key], candidates, allowNested = true) }
+        listOf("images", "gallery", "photos", "productImages").forEach { key ->
+            collect(fields[key], candidates, allowNested = true)
+        }
+        return candidates.map { it.trim() }
+            .filter { it.isNotBlank() && isSupportedImageSource(it) }
+            .distinct()
+    }
+
+    private fun collect(value: Any?, output: MutableList<String>, allowNested: Boolean) {
+        when (value) {
+            is String -> output += value
+            is Iterable<*> -> value.forEach { collect(it, output, allowNested = true) }
+            is Array<*> -> value.forEach { collect(it, output, allowNested = true) }
+            is Map<*, *> -> if (allowNested) {
+                listOf("url", "src", "downloadURL", "downloadUrl", "imageUrl", "image").forEach { key ->
+                    collect(value[key], output, allowNested = false)
+                }
+            }
+        }
+    }
+
+    private fun isSupportedImageSource(value: String): Boolean {
+        val normalized = value.trim().lowercase()
+        return normalized.startsWith("https://") ||
+            normalized.startsWith("http://") ||
+            normalized.startsWith("data:image/")
+    }
+}
