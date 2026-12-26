@@ -1859,6 +1859,28 @@ async function verifyProductImageUrl(rawUrl, timeoutMs = 15000) {
   return raw;
 }
 
+async function getNextProductId() {
+  // The Admin product list is intentionally capped at 100 documents. Never
+  // allocate a new ID from that partial in-memory list: query the highest
+  // numeric schema ID directly, reading at most one document.
+  const response = await firestoreRequest(":runQuery", {
+    method: "POST",
+    body: {
+      structuredQuery: {
+        from: [{ collectionId: "products" }],
+        orderBy: [{ field: { fieldPath: "id" }, direction: "DESCENDING" }],
+        limit: 1,
+      },
+    },
+  });
+  const latest = (response || []).find((item) => item.document);
+  const highestId = latest ? Number(documentFromRest(latest.document).id) : 0;
+  if (!Number.isSafeInteger(highestId) || highestId < 0) {
+    throw new Error("সর্বশেষ Product ID যাচাই করা যায়নি। Product list Refresh করে আবার চেষ্টা করুন।");
+  }
+  return highestId + 1;
+}
+
 async function saveProduct(event) {
   event.preventDefault();
   const saveButton = $("saveProductBtn");
@@ -1867,7 +1889,7 @@ async function saveProduct(event) {
   if (uploadStatus) { uploadStatus.textContent = ""; uploadStatus.dataset.loading = "false"; }
   try {
     const oldId = $("productDocId").value;
-    const id = oldId ? Number(oldId) : Math.max(0, ...state.products.map((product) => Number(product.id) || 0)) + 1;
+    const id = oldId ? Number(oldId) : await getNextProductId();
     const name = $("pName").value.trim();
     const category = $("pCategory").value.trim();
     const price = Number($("pPrice").value);
