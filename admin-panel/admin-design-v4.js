@@ -344,7 +344,7 @@
             const byDay = new Map(days.map((day) => [day.key, day]));
             orderRows.forEach((item) => {
               const status = String(item.status || item.trackingStatus || "");
-              const accepted = status !== "Cancelled" && (item.paymentStatus === "Verified" || item.paymentMethod === "Cash on Delivery" && status === "Delivered");
+              const accepted = status !== "Cancelled" && (item.paymentStatus === "Verified" || item.paymentStatus === "Paid - Cash on Delivery");
               const date = asDate(item.createdAt);
               if (!accepted || !date || !byDay.has(dayKey(date))) return;
               byDay.get(dayKey(date)).total += Number(item.total) || 0;
