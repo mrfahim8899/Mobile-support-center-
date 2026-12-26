@@ -118,18 +118,142 @@ function categoryImageUrl(category) {
     [/charger|charging\s*charger|mobile\s*charger/, "mobile,phone,charger,usb"],
     [/cable|charging\s*cable|usb\s*cable/, "usb,cable,charging,data"],
     [/battery|mobile\s*battery/, "smartphone,battery,rechargeable"],
-    [/memory\s*card|sd\s*card|storage/, "memory,card,sdcard"],
+    [/memory\s*card|sd\s*card|pen\s*drive|flash\s*drive|storage/, "memory,card,sdcard,usb"],
     [/earphone|audio|headphone|earbud|speaker|neckband/, "earphone,headphone,audio"],
     [/power\s*bank/, "powerbank,portable,charger"],
     [/adapter|otg/, "usb,adapter,connector"],
     [/screen\s*protector|tempered\s*glass|glass/, "smartphone,screen,glass,protector"],
-    [/mobile\s*cover|cover|case/, "smartphone,phone,case,cover"]
+    [/mobile\s*cover|cover|case/, "smartphone,phone,case,cover"],
+    [/mobile\s*accessor/, "mobile,phone,accessories"]
   ];
   const match = categories.find(([pattern]) => pattern.test(value));
   const tags = match ? match[1] : "mobile,phone,accessories";
   let lock = 17;
   for (const char of value) lock = (lock * 31 + char.charCodeAt(0)) >>> 0;
-  return "https://loremflickr.com/1200/1200/" + encodeURIComponent(tags) + "?lock=" + lock;
+  return "https://loremflickr.com/480/480/" + encodeURIComponent(tags) + "?lock=" + lock;
+}
+
+const PRODUCT_IMAGE_FIELDS = ["imageUrl", "image", "img", "thumbnail"];
+
+function hasProductImage(value) {
+  return typeof value === "string" && /^https:\/\//i.test(value.trim());
+}
+
+function productHasAnyImage(product) {
+  return PRODUCT_IMAGE_FIELDS.some(field => hasProductImage(product[field])) ||
+    (Array.isArray(product.images) && product.images.some(hasProductImage));
+}
+
+function detectPrimaryProductImageField(products) {
+  const counts = PRODUCT_IMAGE_FIELDS.map(field => ({
+    field,
+    count: products.filter(product => Object.prototype.hasOwnProperty.call(product, field)).length
+  }));
+  return counts.sort((a, b) => b.count - a.count)[0]?.count ? counts.sort((a, b) => b.count - a.count)[0].field : "imageUrl";
+}
+
+function resolveProductImageField(product, fallbackField) {
+  return PRODUCT_IMAGE_FIELDS.find(field => Object.prototype.hasOwnProperty.call(product, field)) || fallbackField || "imageUrl";
+}
+
+function verifyAutoProductImage(url) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    const timeout = setTimeout(() => {
+      image.src = "";
+      reject(new Error("Product image server did not respond in time."));
+    }, 12000);
+    image.onload = () => { clearTimeout(timeout); resolve(url); };
+    image.onerror = () => { clearTimeout(timeout); reject(new Error("Category product image could not be loaded.")); };
+    image.src = url;
+  });
+}
+
+async function fetchAllProductsForImageFix() {
+  const pageSize = 100;
+  const products = [];
+  let offset = 0;
+  while (true) {
+    const response = await firestoreRequest(":runQuery", {
+      method: "POST",
+      body: {
+        structuredQuery: {
+          from: [{ collectionId: "products" }],
+          orderBy: [{ field: { fieldPath: "__name__" }, direction: "ASCENDING" }],
+          limit: pageSize,
+          ...(offset ? { offset } : {})
+        }
+      }
+    });
+    const page = (response || []).filter(item => item.document).map(item => documentFromRest(item.document));
+    products.push(...page);
+    if (page.length < pageSize) break;
+    offset += page.length;
+  }
+  return products;
+}
+
+async function fixMissingProductImages() {
+  const button = $("fixMissingProductImagesBtn");
+  const status = $("autoImageFixStatus");
+  if (button?.disabled) return;
+  if (button) { button.disabled = true; button.textContent = "ছবি যাচাই ও সংরক্ষণ হচ্ছে…"; }
+  if (status) status.textContent = "Firestore-এর সব পণ্য যাচাই করা হচ্ছে…";
+  try {
+    const products = await fetchAllProductsForImageFix();
+    const missing = products.filter(product => !productHasAnyImage(product));
+    if (!missing.length) {
+      if (status) status.textContent = "সব " + products.length + "টি পণ্যে ছবি আছে।";
+      msg("কোনো পণ্যের ছবি অনুপস্থিত নেই।");
+      return;
+    }
+
+    const primaryField = detectPrimaryProductImageField(products);
+    const urlByCategory = new Map();
+    const skipped = [];
+    for (const product of missing) {
+      const category = String(product.category || "Mobile Accessories").trim() || "Mobile Accessories";
+      if (urlByCategory.has(category)) continue;
+      const url = categoryImageUrl(category);
+      try {
+        urlByCategory.set(category, await verifyAutoProductImage(url));
+      } catch (error) {
+        skipped.push(category);
+      }
+    }
+
+    const updates = missing.flatMap(product => {
+      const category = String(product.category || "Mobile Accessories").trim() || "Mobile Accessories";
+      const imageUrl = urlByCategory.get(category);
+      if (!imageUrl) return [];
+      const imageField = resolveProductImageField(product, primaryField);
+      return [{
+        path: product.ref.path,
+        data: { [imageField]: imageUrl, imageUrl, images: [imageUrl], updatedAt: new Date() }
+      }];
+    });
+
+    for (let index = 0; index < updates.length; index += 450) {
+      await commitDocumentUpdates(updates.slice(index, index + 450));
+      if (status) status.textContent = "সংরক্ষিত: " + Math.min(index + 450, updates.length) + "/" + updates.length;
+    }
+
+    const updatedByPath = new Map(updates.map(entry => [entry.path, entry.data]));
+    state.products.forEach(product => {
+      const data = updatedByPath.get(product.ref?.path || ("products/" + product.id));
+      if (data) Object.assign(product, data);
+    });
+    render();
+    document.dispatchEvent(new CustomEvent("msc:products-changed"));
+    const skippedText = skipped.length ? " ছবি পাওয়া যায়নি: " + [...new Set(skipped)].join(", ") : "";
+    if (status) status.textContent = "সম্পন্ন: " + updates.length + "টি পণ্যে ছবি বসানো হয়েছে।" + skippedText;
+    msg(updates.length + "টি পণ্যে স্বয়ংক্রিয় ছবি সংরক্ষণ হয়েছে।" + (skipped.length ? " কিছু ক্যাটাগরি বাদ গেছে।" : ""));
+  } catch (error) {
+    if (status) status.textContent = "ব্যর্থ: " + (error.message || "Unknown error");
+    msg("Missing product images could not be fixed: " + (error.message || "Unknown error"), true);
+  } finally {
+    if (button) { button.disabled = false; button.textContent = "🖼️ Fix Missing Images (সব পণ্যে অটো ছবি বসান)"; }
+  }
 }
 
 function renderGroundingEvidence(targetId, result) {
@@ -2146,6 +2270,8 @@ document.addEventListener("msc:bulk-edit", async (event) => {
     document.dispatchEvent(new CustomEvent("msc:products-changed"));
   } catch (error) { msg(error.message || "Selected products could not be updated.", true); }
 });
+
+$("fixMissingProductImagesBtn")?.addEventListener("click", fixMissingProductImages);
 
 $("productsTable").onclick = async (event) => {
   const replaceImageButton = event.target.closest("[data-replace-image]");
