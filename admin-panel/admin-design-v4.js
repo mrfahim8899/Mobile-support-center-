@@ -407,6 +407,9 @@
             products = productsSnapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
             drawChart();
             drawLowStock();
+            if (chartStatus && (ordersSnapshot.size === 100 || posSnapshot.size === 100 || productsSnapshot.size === 100)) {
+              chartStatus.textContent = "সীমিত Snapshot: Orders, POS Sales ও Products-এর প্রতিটি তালিকায় সর্বোচ্চ ১০০টি রেকর্ড। সম্পূর্ণ ইতিহাস নয়।";
+            }
           };
           await refreshDashboardSnapshot();
           const handleAdminRefresh = () => {
