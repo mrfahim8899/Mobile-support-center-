@@ -91,7 +91,10 @@ const titleToPage = {
 async function readCollection(name, group = false) {
   try {
     const source = group ? collectionGroup(db, name) : collection(db, name);
-    const snapshot = await getDocs(query(source, limit(ADMIN_READ_PAGE_SIZE)));
+    const pageQuery = ["orders", "posSales"].includes(name)
+      ? query(source, orderBy("createdAt", "desc"), limit(ADMIN_READ_PAGE_SIZE))
+      : query(source, limit(ADMIN_READ_PAGE_SIZE));
+    const snapshot = await getDocs(pageQuery);
     return { rows: snapshot.docs.map((item) => ({ id: item.id, path: item.ref.path, ...item.data() })), error: "", limited: snapshot.size === ADMIN_READ_PAGE_SIZE };
   } catch (error) {
     return { rows: [], error: error?.message || "Firestore read failed" };
