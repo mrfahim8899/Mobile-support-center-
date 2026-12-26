@@ -34,7 +34,7 @@ jobs:
           java-version: "25"
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24.12.0"
       - name: Validate Cloudflare Telegram Worker
         run: node --test cloudflare-worker/worker.test.mjs
       - name: Validate free Product Importer Worker
