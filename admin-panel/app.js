@@ -2376,7 +2376,8 @@ document.addEventListener("msc:bulk-edit", async (event) => {
   } catch (error) { msg(error.message || "Selected products could not be updated.", true); }
 });
 
-$("fixMissingProductImagesBtn")?.addEventListener("click", fixMissingProductImages);\n$("forceOverwriteAllAutoImagesBtn")?.addEventListener("click", forceOverwriteAllAutoImages);
+$("fixMissingProductImagesBtn")?.addEventListener("click", fixMissingProductImages);
+$("forceOverwriteAllAutoImagesBtn")?.addEventListener("click", forceOverwriteAllAutoImages);
 
 $("productsTable").onclick = async (event) => {
   const replaceImageButton = event.target.closest("[data-replace-image]");
