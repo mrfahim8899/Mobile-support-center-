@@ -237,6 +237,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var ordersListener: ListenerRegistration? = null
     private var repairsListener: ListenerRegistration? = null
     private var appSettingsListener: ListenerRegistration? = null
+    private var cartLoadingUid: String? = null
+    private var cartLoadedUid: String? = null
+    private var myReviewsLoadingUid: String? = null
+    private var myReviewsLoadedUid: String? = null
+    private var myReviewsRequestVersion = 0
 
     private val _appSettings = MutableStateFlow(AppRemoteSettings())
     val appSettings: StateFlow<AppRemoteSettings> = _appSettings.asStateFlow()
@@ -603,13 +608,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val productId = (document.getLong("productId")
                         ?: document.reference.parent.parent?.id?.toLongOrNull())?.toInt()
                         ?: return@mapNotNull null
-                    val product = productsById[productId] ?: return@mapNotNull null
+                    val product = productsById[productId]
                     val message = document.getString("message")?.trim().orEmpty()
                     if (message.isBlank()) return@mapNotNull null
                     CustomerReview(
                         userName = document.getString("userName")?.takeIf(String::isNotBlank) ?: "Customer",
                         message = message,
-                        productName = product.name,
+                        productName = product?.name ?: "Product #$productId",
                         createdAtMillis = document.getTimestamp("createdAt")?.toDate()?.time ?: 0L
                     )
                 }.take(10)
@@ -633,6 +638,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val productRef = db.collection("products").document(productId.toString())
         reviewsListener = productRef.collection("reviews")
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(50)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     showToast(error.localizedMessage ?: "Reviews could not be loaded")
@@ -647,6 +653,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         questionsListener = productRef.collection("questions")
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(50)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     showToast(error.localizedMessage ?: "Questions could not be loaded")
@@ -682,7 +689,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
         db.collection("products").document(productId.toString()).collection(collection).add(payload)
             .addOnSuccessListener {
-                if (type == "review") loadCustomerReviews()
+                if (type == "review") {
+                    loadCustomerReviews()
+                    myReviewsLoadedUid = null
+                    myReviewsLoadingUid = null
+                    myReviewsRequestVersion++
+                    loadMyReviews(user.uid)
+                }
                 showToast(if (_isBangla.value) "সফলভাবে Firestore-এ সংরক্ষিত হয়েছে" else "Your ${type} was saved")
             }
             .addOnFailureListener { showToast(it.localizedMessage ?: if (_isBangla.value) "সংরক্ষণ করা যায়নি" else "Could not save ${type}") }
@@ -1371,6 +1384,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         questionsListener?.remove()
         questionsListener = null
         auth.signOut()
+        cartLoadingUid = null
+        cartLoadedUid = null
+        myReviewsLoadingUid = null
+        myReviewsLoadedUid = null
+        myReviewsRequestVersion++
         _screenHistory.clear()
         _cartItems.value = emptyList()
         _wishlistIds.value = emptySet()
@@ -1418,10 +1436,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Wait until the live product snapshot is available so saved cart rows
         // can be resolved to current product details without dropping items.
         val productsById = _products.value.associateBy { it.id }
-        if (productsById.isEmpty()) return
+        if (productsById.isEmpty() || cartLoadedUid == uid || cartLoadingUid == uid) return
+        cartLoadingUid = uid
 
         db.collection("users").document(uid).collection("cartItems").get()
             .addOnSuccessListener { snapshot ->
+                if (auth.currentUser?.uid != uid) {
+                    if (cartLoadingUid == uid) cartLoadingUid = null
+                    return@addOnSuccessListener
+                }
+                cartLoadingUid = null
+                cartLoadedUid = uid
                 val saved = snapshot.documents.mapNotNull { row ->
                     val id = (row.getLong("productId") ?: return@mapNotNull null).toInt()
                     val product = productsById[id] ?: return@mapNotNull null
@@ -1451,7 +1476,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             }
-            .addOnFailureListener { showToast(it.localizedMessage ?: "Cart sync failed") }
+            .addOnFailureListener {
+                if (cartLoadingUid == uid) cartLoadingUid = null
+                showToast(it.localizedMessage ?: "Cart sync failed")
+            }
     }
 
     private fun loadUserData(uid: String) {
@@ -1482,6 +1510,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // to the customer's latest 50 orders.
         ordersListener = db.collection("users").document(uid).collection("orders")
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(50)
             .addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 _orderHistory.value = snapshot.documents.map { d ->
@@ -1507,7 +1536,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
-        repairsListener = db.collection("users").document(uid).collection("repairOrders").addSnapshotListener { snapshot, error ->
+        repairsListener = db.collection("users").document(uid).collection("repairOrders")
+            .limit(50)
+            .addSnapshotListener { snapshot, error ->
             if (error != null || snapshot == null) return@addSnapshotListener
             _repairOrders.value = snapshot.documents.mapNotNull { doc ->
                 runCatching {
@@ -1539,25 +1570,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadMyReviews(uid: String) {
         val productsById = _products.value.associateBy { it.id }
-        if (productsById.isEmpty()) {
-            _myReviews.value = emptyList()
+        if (productsById.isEmpty() || myReviewsLoadedUid == uid || myReviewsLoadingUid == uid) {
+            if (productsById.isEmpty()) _myReviews.value = emptyList()
             return
         }
+        myReviewsLoadingUid = uid
+        val requestVersion = ++myReviewsRequestVersion
 
-        // One customer-filtered collection-group query replaces per-product review reads.
+        // One bounded customer-filtered collection-group query replaces per-product review reads.
         db.collectionGroup("reviews")
             .whereEqualTo("userId", uid)
+            .limit(50)
             .get()
             .addOnSuccessListener { snapshot ->
+                if (requestVersion != myReviewsRequestVersion || auth.currentUser?.uid != uid) {
+                    if (myReviewsLoadingUid == uid && requestVersion == myReviewsRequestVersion) myReviewsLoadingUid = null
+                    return@addOnSuccessListener
+                }
+                myReviewsLoadingUid = null
+                myReviewsLoadedUid = uid
                 _myReviews.value = snapshot.documents.mapNotNull { document ->
                     val productId = (document.getLong("productId")
                         ?: document.reference.parent.parent?.id?.toLongOrNull())?.toInt()
                         ?: return@mapNotNull null
-                    val product = productsById[productId] ?: return@mapNotNull null
+                    val product = productsById[productId]
                     val createdAt = document.getTimestamp("createdAt")?.toDate()
                     mapOf(
                         "productId" to productId,
-                        "productName" to product.name,
+                        "productName" to (product?.name ?: "Product #$productId"),
                         "message" to (document.getString("message") ?: ""),
                         "rating" to ((document.getLong("rating")
                             ?: document.getDouble("rating")?.toLong())?.toInt()?.coerceIn(1, 5) ?: 5),
@@ -1567,7 +1607,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }.sortedByDescending { it["createdAtMillis"] as? Long ?: 0L }
             }
             .addOnFailureListener { error ->
-                showToast(error.localizedMessage ?: "Your reviews could not be loaded")
+                if (requestVersion == myReviewsRequestVersion && myReviewsLoadingUid == uid) {
+                    myReviewsLoadingUid = null
+                    showToast(error.localizedMessage ?: "Your reviews could not be loaded")
+                }
             }
     }
 
