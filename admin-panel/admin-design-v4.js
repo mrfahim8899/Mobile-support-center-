@@ -302,7 +302,7 @@
 
   async function startLiveDashboard() {
     try {
-      const [{ getApp, getApps, initializeApp }, { getAuth, onAuthStateChanged }, { collection, getDocs, getFirestore }] = await Promise.all([
+      const [{ getApp, getApps, initializeApp }, { getAuth, onAuthStateChanged }, { collection, getDocs, getFirestore, query, orderBy, limit }] = await Promise.all([
         import("https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js"),
         import("https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js"),
         import("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js")
@@ -398,15 +398,18 @@
           // Read dashboard summaries once at sign-in and again only on explicit refresh.
           const refreshDashboardSnapshot = async () => {
             const [ordersSnapshot, posSnapshot, productsSnapshot] = await Promise.all([
-              getDocs(collection(db, "orders")),
-              getDocs(collection(db, "posSales")),
-              getDocs(collection(db, "products"))
+              getDocs(query(collection(db, "orders"), orderBy("createdAt", "desc"), limit(100))),
+              getDocs(query(collection(db, "posSales"), orderBy("createdAt", "desc"), limit(100))),
+              getDocs(query(collection(db, "products"), limit(100)))
             ]);
             orderRows = ordersSnapshot.docs.map((doc) => doc.data());
             posRows = posSnapshot.docs.map((doc) => doc.data());
             products = productsSnapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
             drawChart();
             drawLowStock();
+            if (chartStatus && (ordersSnapshot.size === 100 || posSnapshot.size === 100 || productsSnapshot.size === 100)) {
+              chartStatus.textContent = "সীমিত Snapshot: Orders, POS Sales ও Products-এর প্রতিটি তালিকায় সর্বোচ্চ ১০০টি রেকর্ড। সম্পূর্ণ ইতিহাস নয়।";
+            }
           };
           await refreshDashboardSnapshot();
           const handleAdminRefresh = () => {
