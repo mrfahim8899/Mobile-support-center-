@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.19.0"
   },
   "scripts": {
     "start": "node src/server.js",
@@ -12,10 +12,10 @@
   },
   "dependencies": {
     "google-auth-library": "^10.0.0",
-    "cheerio": "^1.0.0",
+    "cheerio": "^1.2.0",
     "express": "^4.21.2",
-    "playwright": "1.51.0",
+    "playwright": "^1.57.0",
     "sharp": "^0.33.5",
-    "firebase-admin": "^13.0.0"
+    "firebase-admin": "^14.7.0"
   }
 }
