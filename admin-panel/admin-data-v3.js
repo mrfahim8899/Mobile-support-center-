@@ -263,7 +263,7 @@ function renderPosCart(root) {
       });
       // Reflect the committed POS sale in the shared dashboard snapshot without another Firestore read.
       const saleTotal = cartSnapshot.reduce((sum, item) => sum + item.price * item.quantity, 0);
-      revenuePosSales = [...revenuePosSales, { total: saleTotal, status: "Completed", createdAt: new Date() }].slice(-ADMIN_READ_PAGE_SIZE);
+      revenuePosSales = [{ total: saleTotal, status: "Completed", createdAt: new Date() }, ...revenuePosSales].slice(0, ADMIN_READ_PAGE_SIZE);
       if (revenueLoading) revenueRefreshQueued = true;
       const soldByProduct = new Map();
       cartSnapshot.forEach((item) => soldByProduct.set(String(item.productId), (soldByProduct.get(String(item.productId)) || 0) + Number(item.quantity || 0)));
