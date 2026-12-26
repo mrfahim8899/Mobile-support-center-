@@ -1,6 +1,6 @@
 import { getApp, getApps, initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import { collection, collectionGroup, doc, getDoc, getDocs, getFirestore, runTransaction, serverTimestamp, query, limit } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { collection, collectionGroup, doc, getDoc, getDocs, getFirestore, runTransaction, serverTimestamp, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
 const $ = (id) => document.getElementById(id);
 const configResponse = await fetch("./firebase-config.json", { cache: "no-store" });
@@ -15,6 +15,7 @@ let posCart = [];
 let posProducts = [];
 let revenueOrders = [];
 let revenuePosSales = [];
+let revenueProducts = [];
 let revenueUnsubs = [];
 let revenueObserver = null;
 let revenueLoading = false;
@@ -123,12 +124,29 @@ function updateProductRevenue() {
   const formatted="৳"+(recognized+pos).toLocaleString("en-BD",{maximumFractionDigits:2});
   if(target.textContent!==formatted)target.textContent=formatted;
 }
+function publishDashboardSnapshot(limited = false) {
+  const snapshot = {
+    orders: revenueOrders,
+    posSales: revenuePosSales,
+    products: revenueProducts,
+    limited,
+    fetchedAt: new Date(),
+  };
+  window.__MSC_DASHBOARD_SNAPSHOT__ = snapshot;
+  window.dispatchEvent(new CustomEvent("msc:dashboard-snapshot", { detail: snapshot }));
+}
+
 function stopProductRevenueSync() {
   revenueLoadVersion++;
   revenueLoading = false;
   revenueUnsubs.forEach((unsubscribe)=>unsubscribe());
   revenueUnsubs=[];
   if(revenueObserver){revenueObserver.disconnect();revenueObserver=null;}
+  revenueOrders = [];
+  revenuePosSales = [];
+  revenueProducts = [];
+  window.__MSC_DASHBOARD_SNAPSHOT__ = null;
+  window.dispatchEvent(new CustomEvent("msc:dashboard-snapshot", { detail: null }));
 }
 let revenueLoadVersion = 0;
 async function startProductRevenueSync() {
@@ -137,20 +155,22 @@ async function startProductRevenueSync() {
   const version = ++revenueLoadVersion;
   revenueLoading = true;
   try {
-    // Keep the dashboard revenue indicator, but cap each source to 100 reads.
-    const [ordersSnapshot, posSnapshot] = await Promise.all([
-      getDocs(query(collection(db, "orders"), limit(ADMIN_READ_PAGE_SIZE))),
-      getDocs(query(collection(db, "posSales"), limit(ADMIN_READ_PAGE_SIZE)))
+    // One bounded snapshot is shared by the revenue total, sales chart and low-stock panel.
+    const [ordersSnapshot, posSnapshot, productsSnapshot] = await Promise.all([
+      getDocs(query(collection(db, "orders"), orderBy("createdAt", "desc"), limit(ADMIN_READ_PAGE_SIZE))),
+      getDocs(query(collection(db, "posSales"), orderBy("createdAt", "desc"), limit(ADMIN_READ_PAGE_SIZE))),
+      getDocs(query(collection(db, "products"), limit(ADMIN_READ_PAGE_SIZE)))
     ]);
     if (version !== revenueLoadVersion || !auth.currentUser) return;
     revenueOrders = ordersSnapshot.docs.map((item) => item.data());
     revenuePosSales = posSnapshot.docs.map((item) => item.data());
+    revenueProducts = productsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
     updateProductRevenue();
-    if (ordersSnapshot.size === ADMIN_READ_PAGE_SIZE || posSnapshot.size === ADMIN_READ_PAGE_SIZE) {
-      target.title = "সর্বোচ্চ ১০০টি Orders এবং ১০০টি POS Sales থেকে হিসাব; সম্পূর্ণ ঐতিহাসিক মোট নয়।";
-    }
+    const limited = ordersSnapshot.size === ADMIN_READ_PAGE_SIZE || posSnapshot.size === ADMIN_READ_PAGE_SIZE || productsSnapshot.size === ADMIN_READ_PAGE_SIZE;
+    if (limited) target.title = "Orders, POS Sales ও Products থেকে সর্বোচ্চ ১০০টি করে রেকর্ড; সম্পূর্ণ ঐতিহাসিক মোট নয়।";
+    publishDashboardSnapshot(limited);
   } catch (error) {
-    console.error("Bounded revenue summary read failed:", error);
+    console.error("Bounded shared dashboard snapshot failed:", error);
   } finally {
     if (version === revenueLoadVersion) revenueLoading = false;
   }
@@ -226,9 +246,19 @@ function renderPosCart(root) {
           status:"Completed",createdBy:user.uid,createdAt:serverTimestamp()
         });
       });
-      // Reflect the committed POS sale in the already-loaded dashboard total without another Firestore read.
-      revenuePosSales = [...revenuePosSales, { total: cartSnapshot.reduce((sum, item) => sum + item.price * item.quantity, 0) }];
+      // Reflect the committed POS sale in the shared dashboard snapshot without another Firestore read.
+      const saleTotal = cartSnapshot.reduce((sum, item) => sum + item.price * item.quantity, 0);
+      revenuePosSales = [...revenuePosSales, { total: saleTotal, status: "Completed", createdAt: new Date() }];
+      const soldByProduct = new Map();
+      cartSnapshot.forEach((item) => soldByProduct.set(String(item.productId), (soldByProduct.get(String(item.productId)) || 0) + Number(item.quantity || 0)));
+      revenueProducts = revenueProducts.map((product) => {
+        const sold = soldByProduct.get(String(product.id)) || 0;
+        if (!sold) return product;
+        const stock = Math.max(0, Number(product.stockQuantity ?? product.stock ?? 0) - sold);
+        return { ...product, stockQuantity: stock, stock };
+      });
       updateProductRevenue();
+      publishDashboardSnapshot(revenueOrders.length >= ADMIN_READ_PAGE_SIZE || revenuePosSales.length >= ADMIN_READ_PAGE_SIZE || revenueProducts.length >= ADMIN_READ_PAGE_SIZE);
       posCart=[];alert("বিক্রয় সংরক্ষিত হয়েছে। Sale ID: "+saleRef.id);renderPage("pointOfSale");
     }catch(error){alert("বিক্রয় সংরক্ষণ হয়নি: "+(error.message||error));save.disabled=false;save.textContent="বিক্রয় সম্পন্ন করুন";}
   });
