@@ -866,11 +866,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         val normalizedMethod = paymentMethod.trim()
         val isCashOnDelivery = normalizedMethod.equals("Cash on Delivery", ignoreCase = true)
-        val isWalletPayment = normalizedMethod.equals("bKash", ignoreCase = true) || normalizedMethod.equals("Nagad", ignoreCase = true)
+        val isWalletPayment = normalizedMethod.equals("bKash", ignoreCase = true) || normalizedMethod.equals("Nagad", ignoreCase = true) || normalizedMethod.equals("Rocket", ignoreCase = true)
         val checkoutSettings = _appSettings.value.checkout
         val paymentEnabled = when {
             normalizedMethod.equals("bKash", ignoreCase = true) -> checkoutSettings.bkashEnabled && checkoutSettings.bkashNumber.isNotBlank()
             normalizedMethod.equals("Nagad", ignoreCase = true) -> checkoutSettings.nagadEnabled && checkoutSettings.nagadNumber.isNotBlank()
+            normalizedMethod.equals("Rocket", ignoreCase = true) -> checkoutSettings.rocketEnabled && checkoutSettings.rocketMerchantNumber.isNotBlank()
             isCashOnDelivery -> checkoutSettings.codEnabled
             else -> false
         }
