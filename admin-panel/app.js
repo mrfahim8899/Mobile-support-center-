@@ -1570,12 +1570,13 @@ function render() {
     esc(item.productId),
     esc(item.userName || item.userId),
     esc(item.message),
+    esc(getDocumentDate(item)?.toLocaleString() || "—"),
     item.kind === "Review" ? (Number(item.rating || 0) + "/5") : (item.answer ? "Answered" : "Waiting for reply"),
     (item.kind === "Question" && item.ref.path.startsWith("products/")
       ? '<button type="button" data-reply-feedback="' + esc(item.ref.path) + '">' + (item.answer ? "Edit Reply" : "Reply") + '</button> '
       : "") +
     '<button type="button" class="danger" data-feedback="' + esc(item.ref.path) + '">Delete</button>',
-  ])).join("") || '<tr><td class="order-empty" colspan="6">No reviews or questions found.</td></tr>';
+  ])).join("") || '<tr><td class="order-empty" colspan="7">No reviews or questions found.</td></tr>';
   for (const kind of ["reviews", "questions"]) {
     const button = $("loadMore" + (kind === "reviews" ? "Reviews" : "Questions") + "Btn");
     const status = $("loadMore" + (kind === "reviews" ? "Reviews" : "Questions") + "Status");
