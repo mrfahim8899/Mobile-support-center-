@@ -19,6 +19,14 @@ test("Missing product image repair scans every product, detects legacy image fie
   assert.ok(app.includes("{ [imageField]: imageUrl, imageUrl, images: [imageUrl], updatedAt: new Date() }"));
   assert.ok(app.includes("index += 450"));
   assert.ok(app.includes("verifyAutoProductImage(url)"));
+  for (const category of ["Mobile Charger","Charging Cable","Mobile Battery","Memory Card","Earphone & Audio","Power Bank","Adapter & OTG","Screen Protector","Mobile Cover","Pen Drive & Storage","Mobile Accessories"]) {
+    assert.ok(app.includes('"'+category.toLowerCase()+'"'), "Missing exact category mapping: "+category);
+  }
+  assert.ok(app.includes("normalizeProductCategory(category)"));
+  assert.ok(app.includes("data:image/svg+xml;charset=UTF-8,"));
+  assert.ok(app.includes("data: { image: imageUrl, imageUrl, [imageField]: imageUrl"));
+  assert.ok(app.includes("/charger/") || app.includes("/charger/"));
+
   for (const category of ["memory", "earphone", "powerbank", "adapter", "protector", "accessories"]) assert.ok(app.includes(category));
 });
 
