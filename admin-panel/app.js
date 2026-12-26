@@ -496,6 +496,9 @@ const state = {
   customersHasMore: false,
   customersLoadingMore: false,
   repairs: [],
+  repairsCursor: null,
+  repairsHasMore: false,
+  repairsLoadingMore: false,
   reviews: [],
   questions: [],
   readErrors: {},
@@ -744,6 +747,26 @@ async function listCollectionGroup(collectionId) {
     body: {
       structuredQuery: {
         from: [{ collectionId, allDescendants: true }],
+        ...(collectionId === "repairOrders" ? {
+          orderBy: [{ field: { fieldPath: "__name__" }, direction: "ASCENDING" }],
+        } : {}),
+        limit: ADMIN_STATE_READ_LIMIT,
+      },
+    },
+  });
+  return (response || []).filter((item) => item.document).map((item) => documentFromRest(item.document));
+}
+
+async function listNextRepairOrdersPage(cursorPath) {
+  if (!cursorPath) return [];
+  const documentName = documentsUrl.replace(/^https:\/\/firestore.googleapis.com\/v1\//, "") + "/" + cursorPath;
+  const response = await firestoreRequest(":runQuery", {
+    method: "POST",
+    body: {
+      structuredQuery: {
+        from: [{ collectionId: "repairOrders", allDescendants: true }],
+        orderBy: [{ field: { fieldPath: "__name__" }, direction: "ASCENDING" }],
+        startAt: { values: [{ referenceValue: documentName }], before: false },
         limit: ADMIN_STATE_READ_LIMIT,
       },
     },
@@ -993,7 +1016,11 @@ function start() {
     state.customersHasMore = rows.length >= ADMIN_STATE_READ_LIMIT;
   });
   // Preserve complete order and repair history; admin sign-in/read must never auto-delete records.
-  watch("repairOrders", (rows) => { state.repairs = rows; }, true);
+  watch("repairOrders", (rows) => {
+    state.repairs = rows;
+    state.repairsCursor = rows.at(-1)?.ref.path || null;
+    state.repairsHasMore = rows.length >= ADMIN_STATE_READ_LIMIT;
+  }, true);
   watch("reviews", (rows) => { state.reviews = rows; }, true);
   watch("questions", (rows) => { state.questions = rows; }, true);
 }
@@ -1118,8 +1145,15 @@ function showRepairDetails(path) {
     '<div><small>Customer</small><b>' + esc(name) + '</b></div>' +
     '<div><small>Phone</small><b>' + esc(phone || "—") + '</b> ' + whatsappButton(phone, customerUpdateMessage("Repair", name, id, status)) + '</div>' +
     '<div><small>Repair ID</small><b>' + esc(id) + '</b></div>' +
+    '<div><small>Booking date</small><b>' + esc(repair.dateCreated || "—") + '</b></div>' +
     '<div><small>Current status</small><b>' + esc(status) + '</b></div>' +
     '<div><small>Device</small><b>' + esc([repair.deviceBrand, repair.deviceModel].filter(Boolean).join(" ") || "—") + '</b></div>' +
+    '<div><small>Repair category</small><b>' + esc(repair.repairCategory || "—") + '</b></div>' +
+    '<div><small>Service mode</small><b>' + esc(repair.serviceMode || "—") + '</b></div>' +
+    '<div><small>Preferred date</small><b>' + esc(repair.preferredDate || "—") + '</b></div>' +
+    '<div><small>Preferred time</small><b>' + esc(repair.preferredTime || "—") + '</b></div>' +
+    '<div class="full"><small>Pickup / service address</small><b>' + esc(repair.pickupAddress || "—") + '</b></div>' +
+    '<div><small>Payment method</small><b>' + esc(repair.paymentMethod || "—") + '</b></div>' +
     '<div class="full"><small>Problem description</small><b>' + esc(repair.customDescription || repair.issueType || "—") + '</b></div>' +
     '<div><small>Estimated cost</small><b>৳' + esc(repair.estimatedCost ?? "—") + '</b></div>' +
     '<div><small>Final cost</small><b>৳' + esc(repair.finalCost ?? "—") + '</b></div>' +
@@ -1200,7 +1234,7 @@ function getRepairFilterStatus(repair) {
   if (status === "cancelled" || status === "canceled") return "Cancelled";
   if (status === "delivered") return "Delivered";
   if (status === "completed") return "Completed";
-  if (["in progress", "repairing", "confirmed", "ready for delivery", "ready"].includes(status)) return "In Progress";
+  if (["in progress", "diagnosing", "repairing", "confirmed", "ready for delivery", "ready"].includes(status)) return "In Progress";
   return "Pending";
 }
 
@@ -1405,11 +1439,25 @@ function render() {
       esc(repair.customDescription || repair.issueType || "—") + "<br>" + photo,
       esc(status),
       '<button type="button" data-view-repair="' + esc(repair.ref.path) + '">View</button> <select data-repair-path="' + esc(repair.ref.path) + '">' +
-      ["Pending", "Confirmed", "Repairing", "Ready for Delivery", "Completed", "Delivered", "Cancelled"].map((value) =>
+      ["Pending", "Confirmed", "Diagnosing", "Repairing", "Ready", "Ready for Delivery", "Completed", "Delivered", "Cancelled"].map((value) =>
         '<option value="' + value + '"' + (value === status ? " selected" : "") + '>' + value + "</option>"
       ).join("") + "</select><div class='repair-edit'><label>Estimated Cost (৳)</label><input class='inline-field' type='number' min='0' step='0.01' data-repair-estimated value='" + esc(repair.estimatedCost ?? "") + "'><label>Final Cost (৳)</label><input class='inline-field' type='number' min='0' step='0.01' data-repair-final value='" + esc(repair.finalCost ?? "") + "'><label>Technician Note</label><textarea class='inline-field' data-repair-note>" + esc(repair.technicianNote || "") + "</textarea><button type='button' data-repair-save='" + esc(repair.ref.path) + "'>Save Cost / Note</button></div>",
     ]);
   }).join("") || '<tr><td class="order-empty" colspan="6">No repair bookings in this filter.</td></tr>';
+  const loadMoreRepairsBtn = $("loadMoreRepairsBtn");
+  if (loadMoreRepairsBtn) {
+    loadMoreRepairsBtn.hidden = !state.repairsHasMore;
+    loadMoreRepairsBtn.disabled = state.repairsLoadingMore;
+    loadMoreRepairsBtn.textContent = state.repairsLoadingMore ? "Loading…" : "Load More Repairs";
+  }
+  const repairsLoadMoreStatus = $("repairsLoadMoreStatus");
+  if (repairsLoadMoreStatus) {
+    repairsLoadMoreStatus.textContent = state.repairsLoadingMore
+      ? "Loading the next page…"
+      : state.repairsHasMore
+        ? state.repairs.length + " repair bookings loaded. More records are available."
+        : state.repairs.length + " repair bookings loaded.";
+  }
 
   const feedback = state.reviews.map((item) => ({ ...item, kind: "Review" }))
     .concat(state.questions.map((item) => ({ ...item, kind: "Question" })));
@@ -2655,6 +2703,26 @@ async function deleteOrder(orderId) {
   }
 }
 
+async function loadMoreRepairOrders() {
+  if (state.repairsLoadingMore || !state.repairsHasMore || !state.repairsCursor) return;
+  state.repairsLoadingMore = true;
+  render();
+  try {
+    const rows = await listNextRepairOrdersPage(state.repairsCursor);
+    const byPath = new Map(state.repairs.map((repair) => [repair.ref.path, repair]));
+    rows.forEach((repair) => byPath.set(repair.ref.path, repair));
+    state.repairs = [...byPath.values()];
+    if (rows.length) state.repairsCursor = rows.at(-1).ref.path;
+    state.repairsHasMore = rows.length >= ADMIN_STATE_READ_LIMIT;
+    render();
+  } catch (error) {
+    msg(error.message || "More repair bookings could not be loaded.", true);
+  } finally {
+    state.repairsLoadingMore = false;
+    render();
+  }
+}
+
 function showCustomerDetails(uid) {
   const customer = state.customers.find((item) => item.id === uid);
   if (!customer) return;
@@ -2732,6 +2800,7 @@ $("customersTable").onclick = async (event) => {
 };
 
 $("loadMoreCustomersBtn").onclick = () => { void loadMoreCustomers(); };
+$("loadMoreRepairsBtn").onclick = () => { void loadMoreRepairOrders(); };
 
 let imagePreviewZoom = 1;
 function setImagePreviewZoom(value) {

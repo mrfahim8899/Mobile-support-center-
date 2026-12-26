@@ -109,8 +109,8 @@ fun RepairTrackingScreen(
                                 }
                                 Surface(
                                     color = when(order.status) {
-                                        "Completed" -> Color(0xFF38CB89)
-                                        "Repairing", "Ready for Delivery" -> Color(0xFFFF9F43)
+                                        "Completed", "Delivered" -> Color(0xFF38CB89)
+                                        "Diagnosing", "Repairing", "Ready", "Ready for Delivery" -> Color(0xFFFF9F43)
                                         "Cancelled" -> Color(0xFFE5484D)
                                         else -> MaterialTheme.colorScheme.primary
                                     },
@@ -120,7 +120,10 @@ fun RepairTrackingScreen(
                                         text = if (isBangla) {
                                             when(order.status) {
                                                 "Completed" -> "সম্পন্ন"
+                                                "Delivered" -> "ডেলিভারড"
+                                                "Diagnosing" -> "ডায়াগনসিস চলছে"
                                                 "Repairing" -> "মেরামত চলছে"
+                                                "Ready" -> "প্রস্তুত"
                                                 "Ready for Delivery" -> "ডেলিভারির জন্য প্রস্তুত"
                                                 "Confirmed" -> "নিশ্চিত"
                                                 "Cancelled" -> "বাতিল"
