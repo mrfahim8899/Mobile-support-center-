@@ -65,6 +65,16 @@ test("Product save preserves Android type codes and writes optional compatibilit
   assert.match(app, /COMPATIBILITY_FIELDS\.map\(\(\[field, inputId\]\) => \[field, parseModelList\(\$\(inputId\)\.value\)\]\)/);
 });
 
+test("Bulk editable preview lets Admin choose a phone-gallery image and saves it with the product", () => {
+  assert.match(app, /data-bulk-gallery="${i}"/);
+  assert.match(app, /data-bulk-gallery-input="${i}" type="file" accept="image\/\*" hidden/);
+  assert.match(app, /addEventListener\("change", async event => \{\s*const input = event\.target\.closest\("\[data-bulk-gallery-input\]"\)/);
+  assert.match(app, /await uploadProductImage\(file, cloudinaryError =>/);
+  assert.match(app, /product\.imageSource = "admin-upload"/);
+  assert.match(app, /imageSource:p\.imageSource\|\|\(p\.imageUrl\?"manual-url":"auto-category"\)/);
+  assert.match(app, /p\.imageSource = p\.imageUrl \? "manual-url" : "auto-category"/);
+});
+
 test("Bulk preview and Firestore save include MRP and separate compatibility lists", () => {
   assert.match(app, /data-bulk-field="originalPrice"/);
   for (const field of ["compatibleBatteryModels", "compatibleDisplayModels", "compatiblePartModels", "compatibleCoverModels", "compatibleGlassModels"]) {
