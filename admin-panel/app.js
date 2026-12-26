@@ -963,9 +963,10 @@ function start() {
   renderReadDiagnostics();
   startRealtimeAlerts();
   watch("products", (rows) => { state.products = rows; void processPendingOrderStock(); });
-  watch("orders", (rows) => { state.orders = rows; void processPendingOrderStock(); runOldRecordCleanup(); });
+  watch("orders", (rows) => { state.orders = rows; void processPendingOrderStock(); });
   watch("users", (rows) => { state.customers = rows; });
-  watch("repairOrders", (rows) => { state.repairs = rows; runOldRecordCleanup(); }, true);
+  // Preserve complete order and repair history; admin sign-in/read must never auto-delete records.
+  watch("repairOrders", (rows) => { state.repairs = rows; }, true);
   watch("reviews", (rows) => { state.reviews = rows; }, true);
   watch("questions", (rows) => { state.questions = rows; }, true);
 }
