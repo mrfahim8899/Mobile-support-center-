@@ -7,6 +7,8 @@ const app = readFileSync(new URL("./app.js", import.meta.url), "utf8");
 const schema = readFileSync(new URL("../ADMIN_PRODUCT_SCHEMA.md", import.meta.url), "utf8");
 const worker = readFileSync(new URL("../cloudflare-worker/worker.js", import.meta.url), "utf8");
 const appControl = readFileSync(new URL("./app-control.js", import.meta.url), "utf8");
+const adminData = readFileSync(new URL("./admin-data-v3.js", import.meta.url), "utf8");
+const adminDesign = readFileSync(new URL("./admin-design-v4.js", import.meta.url), "utf8");
 const mainViewModel = readFileSync(new URL("../app/src/main/java/com/example/viewmodel/MainViewModel.kt", import.meta.url), "utf8");
 const productDetailScreen = readFileSync(new URL("../app/src/main/java/com/example/ui/screens/ProductDetailScreen.kt", import.meta.url), "utf8");
 const otaWorkflow = readFileSync(new URL("../.github/workflows/update-firestore-app-update.yml", import.meta.url), "utf8");
@@ -297,4 +299,22 @@ test("Reviews and questions are cursor-paginated and admins can reply to questio
   assert.ok(mainViewModel.includes('"answer" to (doc.getString("answer") ?: "")'));
   assert.ok(productDetailScreen.includes('question["answer"]?.toString().orEmpty()'));
   assert.ok(productDetailScreen.includes('"A: $answer"'));
+});
+
+
+test("Dashboard revenue, chart and stock panels share one bounded Firestore snapshot", () => {
+  assert.ok(adminData.includes("async function startProductRevenueSync()"));
+  assert.ok(adminData.includes('orderBy("createdAt", "desc")'));
+  assert.ok(adminData.includes('collection(db, "products")'));
+  assert.ok(adminData.includes("function publishDashboardSnapshot(limited = false)"));
+  assert.ok(adminData.includes('window.dispatchEvent(new CustomEvent("msc:dashboard-snapshot"'));
+  assert.ok(adminData.includes('createdAt: new Date()'));
+  assert.ok(adminData.includes('revenuePosSales = [{ total: saleTotal, status: "Completed", createdAt: new Date() }, ...revenuePosSales].slice(0, ADMIN_READ_PAGE_SIZE);'));
+  assert.ok(adminDesign.includes('window.addEventListener("msc:dashboard-snapshot"'));
+  assert.ok(adminDesign.includes("window.__MSC_DASHBOARD_SNAPSHOT__"));
+  assert.ok(adminDesign.includes('window.removeEventListener("msc:v4-stock-threshold"'));
+  assert.ok(adminData.includes("revenueRefreshQueued"));
+  assert.ok(!adminDesign.includes('getDocs(query(collection(db, "orders")'));
+  assert.ok(!adminDesign.includes('getDocs(query(collection(db, "posSales")'));
+  assert.ok(!adminDesign.includes('getDocs(query(collection(db, "products")'));
 });
