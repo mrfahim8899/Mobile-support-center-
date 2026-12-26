@@ -227,6 +227,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val loadedProductDocuments = linkedMapOf<String, DocumentSnapshot>()
     private var lastProductDocument: DocumentSnapshot? = null
     private var hasInitializedProducts = false
+    private var hasLoadedMoreProducts = false
     private var legacyProductPagination = false
     private var legacyFallbackAttached = false
     private val _hasMoreProducts = MutableStateFlow(false)
@@ -493,7 +494,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _hasMoreProducts.value = snapshot.size() == 20
                 }
 
-                if (!hasInitializedProducts && !legacyProductPagination) {
+                if (!hasLoadedMoreProducts && !legacyProductPagination) {
                     lastProductDocument = snapshot.documents.lastOrNull()
                     _hasMoreProducts.value = snapshot.size() == 20
                 }
@@ -521,12 +522,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 if (snapshot == null) return@addSnapshotListener
 
-                if (!hasInitializedProducts) {
-                    legacyProductPagination = true
-                    lastProductDocument = snapshot.documents.lastOrNull()
-                    _hasMoreProducts.value = snapshot.size() == 20
-                } else if (lastProductDocument == null && snapshot.documents.isNotEmpty()) {
-                    // A product may be created after an initially empty catalogue.
+                if (!hasLoadedMoreProducts && (!hasInitializedProducts || lastProductDocument == null)) {
                     legacyProductPagination = true
                     lastProductDocument = snapshot.documents.lastOrNull()
                     _hasMoreProducts.value = snapshot.size() == 20
@@ -562,6 +558,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val cursor = lastProductDocument ?: return
         if (_isLoadingMoreProducts.value || !_hasMoreProducts.value) return
         _isLoadingMoreProducts.value = true
+        hasLoadedMoreProducts = true
         val nextPageQuery = if (legacyProductPagination) {
             db.collection("products").startAfter(cursor).limit(20)
         } else {
@@ -581,6 +578,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _isLoadingMoreProducts.value = false
             }
             .addOnFailureListener { error ->
+                hasLoadedMoreProducts = false
                 _isLoadingMoreProducts.value = false
                 showToast(error.localizedMessage ?: "More products could not be loaded")
             }
