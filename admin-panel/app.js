@@ -1801,7 +1801,7 @@ function edit(product) {
   $("pSku").value = product.modelSku || "";
   $("pWarranty").value = product.warranty || "";
   $("pPrice").value = product.price ?? "";
-  $("pStock").value = Number(product.stockQuantity ?? 0);
+  $("pStock").value = Number(product.stockQuantity ?? product.stock ?? 0);
   $("pInStock").checked = isProductInStock(product);
   if ($("pProductStatus")) $("pProductStatus").value = ["draft","archived"].includes(String(product.productStatus || product.status || "").toLowerCase()) ? String(product.productStatus || product.status).toLowerCase() : "published";
   $("pOriginal").value = product.originalPrice ?? "";
