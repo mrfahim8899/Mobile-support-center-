@@ -2014,7 +2014,8 @@ async function processPendingOrderStock() {
       const result = await runTransaction(realtimeDb, async transaction => {
         const latestOrder = await transaction.get(orderRef);
         if (!latestOrder.exists() || latestOrder.data().stockDeducted === true ||
-            latestOrder.data().stockProcessingAttempted === true) return { skipped: true };
+            latestOrder.data().stockProcessingAttempted === true ||
+            String(latestOrder.data().status || latestOrder.data().trackingStatus || "").trim().toLowerCase() === "cancelled") return { skipped: true };
         const snapshots = [];
         for (const ref of refs) snapshots.push(await transaction.get(ref));
         let stockIssue = "";
