@@ -1159,12 +1159,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun cancelRepairOrder(orderId: String) {
         val user = auth.currentUser ?: return
-        val repair = _repairOrders.value.firstOrNull { it.orderId == orderId }
-            ?: return showToast(if (_isBangla.value) "রিপেয়ার বুকিং পাওয়া যায়নি" else "Repair booking not found")
-        if (!repair.status.equals("Pending", ignoreCase = true) &&
-            !repair.status.equals("Confirmed", ignoreCase = true)) {
-            return showToast(if (_isBangla.value) "শুধু Pending বা Confirmed রিপেয়ার বুকিং বাতিল করা যাবে" else "Only pending or confirmed repair bookings can be cancelled")
-        }
+        val repairRef = db.collection("users").document(user.uid).collection("repairOrders").document(orderId)
         val statusEvent = mapOf(
             "status" to "Cancelled",
             "note" to "Cancelled by customer",
@@ -1177,14 +1172,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "cancelledAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
         )
-        db.collection("users").document(user.uid).collection("repairOrders").document(orderId)
-            .update(updates)
-            .addOnSuccessListener {
-                _repairOrders.update { orders ->
-                    orders.map { if (it.orderId == orderId) it.copy(status = "Cancelled") else it }.distinctBy { it.orderId }
-                }
-                showToast(if (_isBangla.value) "রিপেয়ার বুকিং বাতিল করা হয়েছে" else "Repair booking cancelled")
-            }.addOnFailureListener { showToast(it.localizedMessage ?: "Could not cancel booking") }
+        db.runTransaction { transaction ->
+            val snapshot = transaction.get(repairRef)
+            if (!snapshot.exists()) throw IllegalStateException("Repair booking not found.")
+            val currentStatus = snapshot.getString("status") ?: "Pending"
+            if (!currentStatus.equals("Pending", ignoreCase = true) &&
+                !currentStatus.equals("Confirmed", ignoreCase = true)) {
+                throw IllegalStateException("Only pending or confirmed repair bookings can be cancelled.")
+            }
+            transaction.update(repairRef, updates)
+            true
+        }.addOnSuccessListener {
+            _repairOrders.update { orders ->
+                orders.map { if (it.orderId == orderId) it.copy(status = "Cancelled") else it }.distinctBy { it.orderId }
+            }
+            showToast(if (_isBangla.value) "রিপেয়ার বুকিং বাতিল করা হয়েছে" else "Repair booking cancelled")
+        }.addOnFailureListener { error ->
+            showToast(error.localizedMessage ?: if (_isBangla.value) "রিপেয়ার বুকিং বাতিল করা যায়নি" else "Could not cancel booking")
+        }
     }
 
     fun showToast(message: String) {
