@@ -59,21 +59,24 @@ fun CheckoutScreen(
     val paymentKeys = buildList {
         if (settings.checkout.bkashEnabled && settings.checkout.bkashNumber.isNotBlank()) add("bKash")
         if (settings.checkout.nagadEnabled && settings.checkout.nagadNumber.isNotBlank()) add("Nagad")
+        if (settings.checkout.rocketEnabled && settings.checkout.rocketMerchantNumber.isNotBlank()) add("Rocket")
         if (settings.checkout.codEnabled) add("Cash on Delivery")
     }
     LaunchedEffect(paymentKeys) { if (paymentMethodIndex !in paymentKeys.indices) paymentMethodIndex = 0 }
     val paymentMethods = paymentKeys.map { key -> when (key) {
         "bKash" -> if (isBangla) "বিকাশ (bKash)" else "bKash"
         "Nagad" -> if (isBangla) "নগদ (Nagad)" else "Nagad"
+        "Rocket" -> if (isBangla) "রকেট (Rocket)" else "Rocket"
         else -> if (isBangla) "ক্যাশ অন ডেলিভারি (COD)" else "Cash on Delivery (COD)"
     } }
     val selectedPaymentMethod = paymentKeys.getOrNull(paymentMethodIndex).orEmpty()
     val paymentNumber = when (selectedPaymentMethod) {
         "bKash" -> settings.checkout.bkashNumber
         "Nagad" -> settings.checkout.nagadNumber
+        "Rocket" -> settings.checkout.rocketMerchantNumber
         else -> ""
     }
-    val isWalletPayment = selectedPaymentMethod == "bKash" || selectedPaymentMethod == "Nagad"
+    val isWalletPayment = selectedPaymentMethod == "bKash" || selectedPaymentMethod == "Nagad" || selectedPaymentMethod == "Rocket"
     val phoneValid = Regex("^01[3-9]\\d{8}$").matches(phone.trim())
     val senderPhoneValid = Regex("^01[3-9]\\d{8}$").matches(senderPhone.trim())
     val transactionIdValid = Regex("^[A-Za-z0-9]{8,15}$").matches(transactionId.trim())
