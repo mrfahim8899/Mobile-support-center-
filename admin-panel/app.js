@@ -3112,7 +3112,7 @@ $("orderDetailsModal").addEventListener("click", async (event) => {
     const phone = modal.querySelector("[data-customer-phone]")?.value.trim() || "";
     if (!customer || !uid) return;
     if (!name) { msg("Customer name is required.", true); return; }
-    if (phone && !/^01[3-9]\\d{8}$/.test(phone)) { msg("Enter a valid 11-digit Bangladesh mobile number.", true); return; }
+    if (phone && !/^01[3-9]\d{8}$/.test(phone)) { msg("Enter a valid 11-digit Bangladesh mobile number.", true); return; }
     saveCustomerButton.disabled = true;
     try {
       await patchDocument("users/" + uid, { name, phone, updatedAt: new Date() });
