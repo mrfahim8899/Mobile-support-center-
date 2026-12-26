@@ -2702,6 +2702,26 @@ async function deleteOrder(orderId) {
   }
 }
 
+async function loadMoreRepairOrders() {
+  if (state.repairsLoadingMore || !state.repairsHasMore || !state.repairsCursor) return;
+  state.repairsLoadingMore = true;
+  render();
+  try {
+    const rows = await listNextRepairOrdersPage(state.repairsCursor);
+    const byPath = new Map(state.repairs.map((repair) => [repair.ref.path, repair]));
+    rows.forEach((repair) => byPath.set(repair.ref.path, repair));
+    state.repairs = [...byPath.values()];
+    if (rows.length) state.repairsCursor = rows.at(-1).ref.path;
+    state.repairsHasMore = rows.length >= ADMIN_STATE_READ_LIMIT;
+    render();
+  } catch (error) {
+    msg(error.message || "More repair bookings could not be loaded.", true);
+  } finally {
+    state.repairsLoadingMore = false;
+    render();
+  }
+}
+
 function showCustomerDetails(uid) {
   const customer = state.customers.find((item) => item.id === uid);
   if (!customer) return;
@@ -2779,6 +2799,7 @@ $("customersTable").onclick = async (event) => {
 };
 
 $("loadMoreCustomersBtn").onclick = () => { void loadMoreCustomers(); };
+$("loadMoreRepairsBtn").onclick = () => { void loadMoreRepairOrders(); };
 
 let imagePreviewZoom = 1;
 function setImagePreviewZoom(value) {
