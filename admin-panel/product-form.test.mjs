@@ -11,12 +11,12 @@ const appControl = readFileSync(new URL("./app-control.js", import.meta.url), "u
 test("Missing product image repair scans every product, detects legacy image fields, validates category images and batch-writes safely", () => {
   assert.ok(html.includes('id="fixMissingProductImagesBtn"'));
   assert.ok(html.includes('🖼️ Fix Missing Images (সব পণ্যে অটো ছবি বসান)'));
-  assert.ok(app.includes('const PRODUCT_IMAGE_FIELDS = ["imageUrl", "image", "img", "thumbnail"]'));
+  assert.ok(app.includes('const PRODUCT_IMAGE_FIELDS = ["imageUrl", "imageURL", "image_url", "image", "img", "thumbnailUrl", "thumbnail", "photoUrl"]'));
   assert.ok(app.includes("async function fetchAllProductsForImageFix()"));
   assert.ok(app.includes('orderBy: [{ field: { fieldPath: "__name__" }, direction: "ASCENDING" }]'));
   assert.ok(app.includes("offset += page.length"));
   assert.ok(app.includes("detectPrimaryProductImageField(products)"));
-  assert.ok(app.includes("data: { image: imageUrl, imageUrl, [imageField]: imageUrl, images: [imageUrl], updatedAt: new Date() }"));
+  assert.ok(app.includes('data: { image: imageUrl, imageUrl, [imageField]: imageUrl, images: [imageUrl], imageSource: "auto-category", updatedAt: new Date() }'));
   assert.ok(app.includes("index += 450"));
   assert.ok(app.includes("verifyAutoProductImage(url)"));
   for (const category of ["Mobile Charger","Charging Cable","Mobile Battery","Memory Card","Earphone & Audio","Power Bank","Adapter & OTG","Screen Protector","Mobile Cover","Pen Drive & Storage","Mobile Accessories"]) {
