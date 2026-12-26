@@ -366,25 +366,36 @@ fun AccountScreen(
                 onDismissRequest = { activeDialog = null },
                 title = { Text(if (isBangla) "আমার অর্ডার তালিকা ও ট্র্যাকিং" else "My Orders & Tracking") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         if (orderHistory.isEmpty()) {
                             Text(if (isBangla) "এখনো কোনো অর্ডার নেই।" else "No orders yet.")
                         } else orderHistory.forEach { order ->
                             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text("#${order["orderId"]}", fontWeight = FontWeight.Bold)
-                                    Text((if (isBangla) "স্ট্যাটাস: " else "Status: ") + order["status"].toString(), color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                                    val trackingStatus = (order["trackingStatus"] ?: order["status"] ?: "Pending").toString()
+                                    Text((if (isBangla) "স্ট্যাটাস: " else "Status: ") + trackingStatus, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
                                     Text("Total: ৳${order["total"]} | ${order["paymentMethod"]}", fontSize = 11.sp)
                                     Text((if (isBangla) "পেমেন্ট: " else "Payment: ") + (order["paymentStatus"] ?: "—").toString(), fontSize = 11.sp)
-                                    Text(order["createdAt"].toString(), fontSize = 10.sp)
+                                    Text(order["createdAt"].toString().takeIf { it.isNotBlank() } ?: "—", fontSize = 10.sp)
                                     val trackingSteps = listOf("Order Placed", "Verified", "Shipped", "Delivered")
-                                    val trackingIndex = when (order["status"].toString()) { "Pending", "Order Placed" -> 0; else -> trackingSteps.indexOf(order["status"].toString()) }
+                                    val trackingIndex = when {
+                                        trackingStatus.equals("Cancelled", ignoreCase = true) -> -1
+                                        trackingStatus.contains("deliver", ignoreCase = true) || trackingStatus.equals("completed", ignoreCase = true) -> 3
+                                        trackingStatus.contains("ship", ignoreCase = true) || trackingStatus.contains("dispatch", ignoreCase = true) -> 2
+                                        trackingStatus.equals("Verified", ignoreCase = true) || trackingStatus.equals("Confirmed", ignoreCase = true) ||
+                                            trackingStatus.equals("Processing", ignoreCase = true) || trackingStatus.equals("Preparing", ignoreCase = true) -> 1
+                                        else -> 0
+                                    }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         trackingSteps.forEachIndexed { index, step ->
                                             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                                                 Surface(
                                                     shape = CircleShape,
-                                                    color = if (trackingIndex >= index && order["status"].toString() != "Cancelled") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                                    color = if (trackingIndex >= index && trackingIndex >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                                                     modifier = Modifier.size(18.dp)
                                                 ) {}
                                                 Text(if (isBangla) listOf("অর্ডার করা হয়েছে", "যাচাই", "পাঠানো", "পৌঁছেছে")[index] else step, fontSize = 9.sp)

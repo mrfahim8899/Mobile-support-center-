@@ -410,6 +410,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun mapProductDocuments(documents: List<DocumentSnapshot>): List<Product> {
         return documents.mapNotNull { doc ->
+                // Legacy products without productStatus remain visible. Draft and archived
+                // Admin records must never leak into the customer catalogue.
+                val publicationStatus = doc.getString("productStatus")?.trim()?.lowercase(Locale.ROOT)
+                if (publicationStatus == "draft" || publicationStatus == "archived") {
+                    return@mapNotNull null
+                }
                 runCatching {
                     val imageUrls = com.example.model.ProductImageResolver.resolve(doc.data.orEmpty())
                     Product(
@@ -1317,29 +1323,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _wishlistIds.value = (doc.get("wishlistIds") as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }?.toSet() ?: emptySet()
         }
         loadCartItems(uid)
-        ordersListener = db.collection("orders").whereEqualTo("userId", uid).addSnapshotListener { snapshot, error ->
-            if (error != null || snapshot == null) return@addSnapshotListener
-            _orderHistory.value = snapshot.documents.map { d ->
-                mapOf(
-                    "orderId" to (d.getString("orderId") ?: d.id),
-                    "status" to (d.getString("status") ?: "Pending"),
-                    "trackingStatus" to (d.getString("trackingStatus") ?: d.getString("status") ?: "Pending"),
-                    "total" to (d.getDouble("total") ?: 0.0),
-                    "paymentMethod" to (d.getString("paymentMethod") ?: ""),
-                    "paymentStatus" to (d.getString("paymentStatus") ?: ""),
-                    "transactionId" to (d.getString("transactionId") ?: ""),
-                    "createdAt" to (d.getTimestamp("createdAt")?.toDate()?.toString() ?: ""),
-                    "customerName" to (d.getString("customerName") ?: ""),
-                    "customerPhone" to (d.getString("customerPhone") ?: ""),
-                    "shippingAddress" to (d.getString("shippingAddress") ?: ""),
-                    "city" to (d.getString("city") ?: ""),
-                    "postalCode" to (d.getString("postalCode") ?: ""),
-                    "subtotal" to (d.getDouble("subtotal") ?: 0.0),
-                    "statusHistory" to (d.get("statusHistory") ?: emptyList<Any>()),
-                    "items" to (d.get("items") ?: emptyList<Any>())
-                )
-            }.sortedByDescending { it["createdAt"].toString() }
-        }
+        // Read the owner's mirrored order path directly and cap the live result set.
+        // This avoids an unbounded collection-wide listener and keeps reads proportional
+        // to the customer's latest 50 orders.
+        ordersListener = db.collection("users").document(uid).collection("orders")
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(50)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                _orderHistory.value = snapshot.documents.map { d ->
+                    val createdAt = d.getTimestamp("createdAt")?.toDate()
+                    mapOf(
+                        "orderId" to (d.getString("orderId") ?: d.id),
+                        "status" to (d.getString("status") ?: "Pending"),
+                        "trackingStatus" to (d.getString("trackingStatus") ?: d.getString("status") ?: "Pending"),
+                        "total" to (d.getDouble("total") ?: 0.0),
+                        "paymentMethod" to (d.getString("paymentMethod") ?: ""),
+                        "paymentStatus" to (d.getString("paymentStatus") ?: ""),
+                        "transactionId" to (d.getString("transactionId") ?: ""),
+                        "createdAt" to (createdAt?.toString() ?: ""),
+                        "createdAtMillis" to (createdAt?.time ?: 0L),
+                        "customerName" to (d.getString("customerName") ?: ""),
+                        "customerPhone" to (d.getString("customerPhone") ?: ""),
+                        "shippingAddress" to (d.getString("shippingAddress") ?: ""),
+                        "city" to (d.getString("city") ?: ""),
+                        "postalCode" to (d.getString("postalCode") ?: ""),
+                        "subtotal" to (d.getDouble("subtotal") ?: 0.0),
+                        "statusHistory" to (d.get("statusHistory") ?: emptyList<Any>()),
+                        "items" to (d.get("items") ?: emptyList<Any>())
+                    )
+                }
+            }
         repairsListener = db.collection("users").document(uid).collection("repairOrders").addSnapshotListener { snapshot, error ->
             if (error != null || snapshot == null) return@addSnapshotListener
             _repairOrders.value = snapshot.documents.mapNotNull { doc ->
