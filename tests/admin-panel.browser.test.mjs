@@ -187,6 +187,15 @@ try {
   await productsPage.close();
 
   const designPage = await browser.newPage();
+  await designPage.addInitScript(() => {
+    window.__MSC_DASHBOARD_SNAPSHOT__ = {
+      orders: [],
+      posSales: [],
+      products: [{ id: "test-charger", name: "Test Charger", stockQuantity: 2, productStatus: "published" }],
+      limited: false,
+      fetchedAt: new Date(),
+    };
+  });
   const designErrors = [];
   designPage.on("pageerror", error => designErrors.push(error.message));
   await designPage.route("https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js",route=>route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Type":"text/javascript"},body:appModule}));
