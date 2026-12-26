@@ -1063,6 +1063,7 @@ function orderItemView(item) {
 function showOrderDetails(orderId) {
   const order = state.orders.find((item) => item.id === orderId);
   if (!order) return;
+  $("orderDetailsTitle").textContent = "Order details";
   void markOrderViewed(order);
   const modal = $("orderDetailsModal");
   const addressValue = order.shippingAddress ?? order.deliveryAddress ?? order.address ?? "";
@@ -2665,7 +2666,10 @@ function showCustomerDetails(uid) {
   const formatDate = (value) => value instanceof Date ? value.toLocaleString() : (value ? String(value) : "—");
   const addressRows = [
     ...addresses.map((address) => '<li>' + esc(address) + '</li>'),
-    ...savedAddresses.map((address) => '<li>' + esc([address.name, address.phone, address.district, address.thana, address.details].filter(Boolean).join(" · ")) + '</li>'),
+    ...savedAddresses.map((address) => {
+      const item = address && typeof address === "object" ? address : { details: address };
+      return '<li>' + esc([item.name, item.phone, item.district, item.thana, item.details].filter(Boolean).join(" · ")) + '</li>';
+    }),
   ];
   const modal = $("orderDetailsModal");
   modal.dataset.orderId = "";
