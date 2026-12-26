@@ -31,4 +31,44 @@ class CommerceModelTest {
         assertTrue(product.price >= 0.0)
         assertTrue(product.category.isNotBlank())
     }
+
+    @Test
+    fun productImageResolverSupportsLegacyAdminFields() {
+        val urls = ProductImageResolver.resolve(
+            mapOf(
+                "imageUrl" to "",
+                "image" to "https://cdn.example.com/legacy-product.jpg",
+                "images" to listOf("https://cdn.example.com/gallery-1.jpg")
+            )
+        )
+        assertEquals(
+            listOf(
+                "https://cdn.example.com/legacy-product.jpg",
+                "https://cdn.example.com/gallery-1.jpg"
+            ),
+            urls
+        )
+    }
+
+    @Test
+    fun productImageResolverReadsNestedObjectsAndRejectsUnsupportedSchemes() {
+        val urls = ProductImageResolver.resolve(
+            mapOf(
+                "thumbnail" to mapOf("url" to "https://cdn.example.com/thumb.jpg"),
+                "images" to listOf(
+                    mapOf("src" to "https://cdn.example.com/second.jpg"),
+                    "http://insecure.example.com/broken.jpg",
+                    "gs://bucket/product.jpg",
+                    "https://cdn.example.com/thumb.jpg"
+                )
+            )
+        )
+        assertEquals(
+            listOf(
+                "https://cdn.example.com/thumb.jpg",
+                "https://cdn.example.com/second.jpg"
+            ),
+            urls
+        )
+    }
 }
