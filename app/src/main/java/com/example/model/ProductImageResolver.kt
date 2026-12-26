@@ -8,7 +8,7 @@ package com.example.model
 object ProductImageResolver {
     private val directImageKeys = listOf(
         "imageUrl", "imageURL", "image_url", "image", "thumbnailUrl",
-        "thumbnail", "photoUrl", "photoURL", "picture", "url"
+        "thumbnail", "photoUrl", "photoURL", "picture"
     )
 
     fun resolve(fields: Map<String, Any?>): List<String> {
@@ -38,6 +38,6 @@ object ProductImageResolver {
     private fun isSupportedImageSource(value: String): Boolean {
         val normalized = value.trim().lowercase()
         return normalized.startsWith("https://") ||
-            normalized.startsWith("data:image/")
+            (normalized.startsWith("data:image/") && !normalized.startsWith("data:image/svg"))
     }
 }
