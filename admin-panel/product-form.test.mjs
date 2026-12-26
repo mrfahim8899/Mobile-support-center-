@@ -311,6 +311,8 @@ test("Dashboard revenue, chart and stock panels share one bounded Firestore snap
   assert.ok(adminData.includes('createdAt: new Date()'));
   assert.ok(adminDesign.includes('window.addEventListener("msc:dashboard-snapshot"'));
   assert.ok(adminDesign.includes("window.__MSC_DASHBOARD_SNAPSHOT__"));
+  assert.ok(adminDesign.includes('window.removeEventListener("msc:v4-stock-threshold"'));
+  assert.ok(adminData.includes("revenueRefreshQueued"));
   assert.ok(!adminDesign.includes('getDocs(query(collection(db, "orders")'));
   assert.ok(!adminDesign.includes('getDocs(query(collection(db, "posSales")'));
   assert.ok(!adminDesign.includes('getDocs(query(collection(db, "products")'));
