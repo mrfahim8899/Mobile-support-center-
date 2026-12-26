@@ -112,25 +112,65 @@ function productTypeCode(category, subcategory) {
   return "std";
 }
 
-function categoryImageUrl(category) {
-  const value = String(category || "").toLowerCase();
-  const categories = [
-    [/charger|charging\s*charger|mobile\s*charger/, "mobile,phone,charger,usb"],
-    [/cable|charging\s*cable|usb\s*cable/, "usb,cable,charging,data"],
-    [/battery|mobile\s*battery/, "smartphone,battery,rechargeable"],
-    [/memory\s*card|sd\s*card|pen\s*drive|flash\s*drive|storage/, "memory,card,sdcard,usb"],
-    [/earphone|audio|headphone|earbud|speaker|neckband/, "earphone,headphone,audio"],
-    [/power\s*bank/, "powerbank,portable,charger"],
-    [/adapter|otg/, "usb,adapter,connector"],
-    [/screen\s*protector|tempered\s*glass|glass/, "smartphone,screen,glass,protector"],
-    [/mobile\s*cover|cover|case/, "smartphone,phone,case,cover"],
-    [/mobile\s*accessor/, "mobile,phone,accessories"]
+const CATEGORY_IMAGE_MAP = {
+  "mobile charger": { key: "charger", label: "Mobile Charger" },
+  "charging cable": { key: "cable", label: "Charging Cable" },
+  "mobile battery": { key: "battery", label: "Mobile Battery" },
+  "memory card": { key: "memory", label: "Memory Card" },
+  "earphone & audio": { key: "earphone", label: "Earphone & Audio" },
+  "power bank": { key: "powerbank", label: "Power Bank" },
+  "adapter & otg": { key: "adapter", label: "Adapter & OTG" },
+  "screen protector": { key: "protector", label: "Screen Protector" },
+  "mobile cover": { key: "cover", label: "Mobile Cover" },
+  "pen drive & storage": { key: "storage", label: "Pen Drive & Storage" },
+  "mobile accessories": { key: "accessories", label: "Mobile Accessories" }
+};
+
+const CATEGORY_IMAGE_GLYPHS = {
+  charger: '<path d="M38 12v18m24-18v18M30 30h40v14a18 18 0 0 1-18 18h-4a18 18 0 0 1-18-18z"/><path d="M50 62v12"/>',
+  cable: '<path d="M32 18v18a18 18 0 0 0 36 0V18"/><path d="M25 18h14M61 18h14M50 54v20"/>',
+  battery: '<rect x="27" y="24" width="46" height="48" rx="7"/><path d="M42 18h16M52 34 42 51h10l-4 13 14-20H52z"/>',
+  memory: '<rect x="30" y="18" width="40" height="58" rx="5"/><path d="M38 18v-7m8 7v-7m8 7v-7m8 7v-7M40 54h20"/>',
+  earphone: '<path d="M24 48V39a26 26 0 0 1 52 0v9"/><rect x="20" y="44" width="15" height="25" rx="7"/><rect x="65" y="44" width="15" height="25" rx="7"/>',
+  powerbank: '<rect x="26" y="20" width="48" height="58" rx="9"/><path d="M45 14h10M50 34 40 52h12l-4 13 14-22H50z"/>',
+  adapter: '<rect x="30" y="30" width="40" height="40" rx="8"/><path d="M42 30V17m16 13V17M50 70v9m-9-27h18"/>',
+  protector: '<rect x="34" y="12" width="32" height="64" rx="6"/><path d="M42 20h16M47 67h6"/>',
+  cover: '<rect x="29" y="12" width="42" height="66" rx="9"/><circle cx="50" cy="23" r="5"/><path d="M42 70h16"/>',
+  storage: '<rect x="25" y="28" width="50" height="38" rx="7"/><path d="M40 28V17h20v11M42 54h16"/>',
+  accessories: '<circle cx="50" cy="48" r="25"/><path d="M50 33v30M35 48h30M39 37l22 22m0-22L39 59"/>'
+};
+
+function normalizeProductCategory(category) {
+  return String(category || "").trim().toLocaleLowerCase().replace(/\\s+/g, " ");
+}
+
+function resolveCategoryImage(category) {
+  const normalized = normalizeProductCategory(category);
+  if (CATEGORY_IMAGE_MAP[normalized]) return CATEGORY_IMAGE_MAP[normalized];
+  const fallbackRules = [
+    [/power\\s*bank|powerbank/, "powerbank"],
+    [/charger/, "charger"],
+    [/cable|wire/, "cable"],
+    [/battery|batt\\b/, "battery"],
+    [/memory|sd\\s*card/, "memory"],
+    [/earphone|headphone|earbud|audio|neckband|speaker/, "earphone"],
+    [/otg|adapter|connector/, "adapter"],
+    [/glass|screen\\s*protector|tempered/, "protector"],
+    [/cover|case/, "cover"],
+    [/pen\\s*drive|flash\\s*drive|storage|usb\\s*drive/, "storage"],
+    [/accessor|mobile\\s*accessories/, "accessories"]
   ];
-  const match = categories.find(([pattern]) => pattern.test(value));
-  const tags = match ? match[1] : "mobile,phone,accessories";
-  let lock = 17;
-  for (const char of value) lock = (lock * 31 + char.charCodeAt(0)) >>> 0;
-  return "https://loremflickr.com/480/480/" + encodeURIComponent(tags) + "?lock=" + lock;
+  const match = fallbackRules.find(([pattern]) => pattern.test(normalized));
+  const key = match?.[1] || "accessories";
+  return Object.values(CATEGORY_IMAGE_MAP).find(item => item.key === key) || CATEGORY_IMAGE_MAP["mobile accessories"];
+}
+
+function categoryImageUrl(category) {
+  const item = resolveCategoryImage(category);
+  const glyph = CATEGORY_IMAGE_GLYPHS[item.key] || CATEGORY_IMAGE_GLYPHS.accessories;
+  const safeLabel = item.label.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="0 0 100 100" role="img" aria-label="' + safeLabel + ' product icon"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#172b4d"/><stop offset="1" stop-color="#07111f"/></linearGradient></defs><rect width="100" height="100" rx="16" fill="url(#bg)"/><circle cx="50" cy="45" r="36" fill="#d5a84b" opacity=".13"/><g fill="none" stroke="#f1c96b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">' + glyph + '</g><text x="50" y="91" fill="#f7f3e8" font-family="Arial,sans-serif" font-size="5" text-anchor="middle">' + safeLabel + '</text></svg>';
+  return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
 }
 
 const PRODUCT_IMAGE_FIELDS = ["imageUrl", "image", "img", "thumbnail"];
@@ -229,7 +269,7 @@ async function fixMissingProductImages() {
       const imageField = resolveProductImageField(product, primaryField);
       return [{
         path: product.ref.path,
-        data: { [imageField]: imageUrl, imageUrl, images: [imageUrl], updatedAt: new Date() }
+        data: { image: imageUrl, imageUrl, [imageField]: imageUrl, images: [imageUrl], updatedAt: new Date() }
       }];
     });
 
