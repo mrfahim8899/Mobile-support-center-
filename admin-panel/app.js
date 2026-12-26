@@ -239,6 +239,12 @@ const CATEGORY_PRODUCT_PHOTOS = {
   ]
 };
 
+function categoryImageUrl(category) {
+  const resolvedCategory = resolveCategoryImage(category);
+  return CATEGORY_PRODUCT_PHOTOS[resolvedCategory?.key]?.[0] ||
+    CATEGORY_PRODUCT_PHOTOS.accessories?.[0] || "";
+}
+
 const PRODUCT_IMAGE_FIELDS = ["imageUrl", "imageURL", "image_url", "image", "img", "thumbnailUrl", "thumbnail", "photoUrl"];
 
 function hasProductImage(value) {

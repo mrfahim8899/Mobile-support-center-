@@ -331,3 +331,13 @@ test("Direct JSON Array Upload accepts 5–100 products, previews editable field
   assert.ok(html.includes("Direct JSON Array Upload (5–100 Products)"));
   assert.ok(html.includes("Add All Products to App & Website"));
 });
+
+
+test("Bulk JSON preview and product rendering resolve fallback images through the existing category image map", () => {
+  assert.match(app, /function categoryImageUrl\(category\)/);
+  assert.match(app, /const resolvedCategory = resolveCategoryImage\(category\)/);
+  assert.match(app, /CATEGORY_PRODUCT_PHOTOS\[resolvedCategory\?\.key\]\?\.\[0\]/);
+  assert.ok(app.includes("imageUrl: product.imageUrl || categoryImageUrl(product.category)"));
+  assert.ok(app.includes("[categoryImageUrl(p.category)].filter(Boolean)"));
+  assert.ok(app.includes("product.imageUrl || categoryImageUrl(product.category)"));
+});
