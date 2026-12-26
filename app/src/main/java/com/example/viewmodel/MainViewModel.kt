@@ -1159,10 +1159,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun cancelRepairOrder(orderId: String) {
         val user = auth.currentUser ?: return
+        val repair = _repairOrders.value.firstOrNull { it.orderId == orderId }
+            ?: return showToast(if (_isBangla.value) "রিপেয়ার বুকিং পাওয়া যায়নি" else "Repair booking not found")
+        if (!repair.status.equals("Pending", ignoreCase = true)) {
+            return showToast(if (_isBangla.value) "শুধু Pending রিপেয়ার বুকিং বাতিল করা যাবে" else "Only pending repair bookings can be cancelled")
+        }
+        val statusEvent = mapOf(
+            "status" to "Cancelled",
+            "note" to "Cancelled by customer",
+            "at" to System.currentTimeMillis()
+        )
+        val updates = mapOf(
+            "status" to "Cancelled",
+            "trackingStatus" to "Cancelled",
+            "statusHistory" to FieldValue.arrayUnion(statusEvent),
+            "cancelledAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
         db.collection("users").document(user.uid).collection("repairOrders").document(orderId)
-            .update("status", "Cancelled")
+            .update(updates)
             .addOnSuccessListener {
-                _repairOrders.update { orders -> orders.map { if (it.orderId == orderId) it.copy(status = "Cancelled") else it }.distinctBy { it.orderId } }
+                _repairOrders.update { orders ->
+                    orders.map { if (it.orderId == orderId) it.copy(status = "Cancelled") else it }.distinctBy { it.orderId }
+                }
                 showToast(if (_isBangla.value) "রিপেয়ার বুকিং বাতিল করা হয়েছে" else "Repair booking cancelled")
             }.addOnFailureListener { showToast(it.localizedMessage ?: "Could not cancel booking") }
     }
