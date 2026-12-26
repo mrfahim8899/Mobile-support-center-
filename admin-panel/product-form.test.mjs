@@ -227,6 +227,9 @@ test("Single product Add/Edit/Delete updates the bounded local Admin list withou
   assert.match(app, /state\.products = \[savedProduct, \.\.\.state\.products\]\.slice\(0, ADMIN_STATE_READ_LIMIT\)/);
   assert.match(app, /document\.dispatchEvent\(new CustomEvent\("msc:products-changed"\)\)/);
   assert.match(app, /state\.products = state\.products\.filter\(\(item\) => String\(item\.id\) !== String\(product\.id\)\)/);
-  assert.match(app, /async function watch\(collectionName, callback, group = false\)/);
-  assert.match(app, /refresh\(\);\s*state\.unsubs\.push/);
+  const saveStart = app.indexOf("async function saveProduct(event)");
+  const saveEnd = app.indexOf("\\nconst stockProcessingOrders", saveStart);
+  assert.ok(saveStart >= 0 && saveEnd > saveStart);
+  assert.ok(!app.slice(saveStart, saveEnd).includes("listCollection("), "Product save must not trigger another collection read.");
+  assert.ok(app.includes("const ADMIN_STATE_READ_LIMIT = 100;"));
 });
