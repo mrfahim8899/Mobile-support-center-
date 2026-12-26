@@ -254,3 +254,18 @@ test("Customer management uses bounded cursor pagination, safe profile details a
   assert.ok(app.includes("records already loaded in this Admin Panel session"));
   assert.ok(app.includes("Firebase Authentication, orders, repairs and nested subcollections remain unchanged."));
 });
+
+
+test("Repair management paginates collection-group history on demand and shows complete booking details", () => {
+  assert.ok(html.includes('id="loadMoreRepairsBtn"'));
+  assert.ok(html.includes('id="repairsLoadMoreStatus"'));
+  assert.ok(app.includes("async function listNextRepairOrdersPage(cursorPath)"));
+  assert.ok(app.includes('from: [{ collectionId: "repairOrders", allDescendants: true }]'));
+  assert.ok(app.includes('startAt: { values: [{ referenceValue: documentName }], before: false }'));
+  assert.ok(app.includes("async function loadMoreRepairOrders()"));
+  assert.ok(app.includes("state.repairs = [...byPath.values()]"));
+  for (const field of ["repair.preferredDate", "repair.preferredTime", "repair.serviceMode", "repair.pickupAddress", "repair.paymentMethod", "repair.repairCategory", "repair.dateCreated"]) {
+    assert.ok(app.includes(field), "Missing repair detail field: " + field);
+  }
+  for (const status of ["Diagnosing", "Ready", "Ready for Delivery", "Delivered"]) assert.ok(app.includes('"' + status + '"'), "Missing repair status: " + status);
+});
