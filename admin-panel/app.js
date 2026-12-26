@@ -1880,6 +1880,7 @@ async function saveProduct(event) {
       if (uploadStatus) { uploadStatus.textContent = "Checking product image URL…"; uploadStatus.dataset.loading = "true"; }
       await verifyProductImageUrl(manualImageUrl);
       state.productImages.unshift(manualImageUrl);
+      state.productImageSource = "manual-url";
       state.imageUrl = manualImageUrl;
       renderProductImagePreviews();
     }
