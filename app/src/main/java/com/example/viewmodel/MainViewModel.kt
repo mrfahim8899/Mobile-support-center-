@@ -237,6 +237,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var ordersListener: ListenerRegistration? = null
     private var repairsListener: ListenerRegistration? = null
     private var appSettingsListener: ListenerRegistration? = null
+    private var cartLoadingUid: String? = null
+    private var cartLoadedUid: String? = null
+    private var myReviewsLoadingUid: String? = null
+    private var myReviewsLoadedUid: String? = null
 
     private val _appSettings = MutableStateFlow(AppRemoteSettings())
     val appSettings: StateFlow<AppRemoteSettings> = _appSettings.asStateFlow()
@@ -684,7 +688,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
         db.collection("products").document(productId.toString()).collection(collection).add(payload)
             .addOnSuccessListener {
-                if (type == "review") loadCustomerReviews()
+                if (type == "review") {
+                    loadCustomerReviews()
+                    myReviewsLoadedUid = null
+                    loadMyReviews(user.uid)
+                }
                 showToast(if (_isBangla.value) "সফলভাবে Firestore-এ সংরক্ষিত হয়েছে" else "Your ${type} was saved")
             }
             .addOnFailureListener { showToast(it.localizedMessage ?: if (_isBangla.value) "সংরক্ষণ করা যায়নি" else "Could not save ${type}") }
@@ -1373,6 +1381,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         questionsListener?.remove()
         questionsListener = null
         auth.signOut()
+        cartLoadingUid = null
+        cartLoadedUid = null
+        myReviewsLoadingUid = null
+        myReviewsLoadedUid = null
         _screenHistory.clear()
         _cartItems.value = emptyList()
         _wishlistIds.value = emptySet()
@@ -1420,10 +1432,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Wait until the live product snapshot is available so saved cart rows
         // can be resolved to current product details without dropping items.
         val productsById = _products.value.associateBy { it.id }
-        if (productsById.isEmpty()) return
+        if (productsById.isEmpty() || cartLoadedUid == uid || cartLoadingUid == uid) return
+        cartLoadingUid = uid
 
         db.collection("users").document(uid).collection("cartItems").get()
             .addOnSuccessListener { snapshot ->
+                if (auth.currentUser?.uid != uid) {
+                    if (cartLoadingUid == uid) cartLoadingUid = null
+                    return@addOnSuccessListener
+                }
+                cartLoadingUid = null
+                cartLoadedUid = uid
                 val saved = snapshot.documents.mapNotNull { row ->
                     val id = (row.getLong("productId") ?: return@mapNotNull null).toInt()
                     val product = productsById[id] ?: return@mapNotNull null
@@ -1453,7 +1472,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             }
-            .addOnFailureListener { showToast(it.localizedMessage ?: "Cart sync failed") }
+            .addOnFailureListener {
+                if (cartLoadingUid == uid) cartLoadingUid = null
+                showToast(it.localizedMessage ?: "Cart sync failed")
+            }
     }
 
     private fun loadUserData(uid: String) {
@@ -1544,17 +1566,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadMyReviews(uid: String) {
         val productsById = _products.value.associateBy { it.id }
-        if (productsById.isEmpty()) {
-            _myReviews.value = emptyList()
+        if (productsById.isEmpty() || myReviewsLoadedUid == uid || myReviewsLoadingUid == uid) {
+            if (productsById.isEmpty()) _myReviews.value = emptyList()
             return
         }
+        myReviewsLoadingUid = uid
 
-        // One customer-filtered collection-group query replaces per-product review reads.
+        // One bounded customer-filtered collection-group query replaces per-product review reads.
         db.collectionGroup("reviews")
             .whereEqualTo("userId", uid)
             .limit(50)
             .get()
             .addOnSuccessListener { snapshot ->
+                if (auth.currentUser?.uid != uid) {
+                    if (myReviewsLoadingUid == uid) myReviewsLoadingUid = null
+                    return@addOnSuccessListener
+                }
+                myReviewsLoadingUid = null
+                myReviewsLoadedUid = uid
                 _myReviews.value = snapshot.documents.mapNotNull { document ->
                     val productId = (document.getLong("productId")
                         ?: document.reference.parent.parent?.id?.toLongOrNull())?.toInt()
@@ -1573,6 +1602,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }.sortedByDescending { it["createdAtMillis"] as? Long ?: 0L }
             }
             .addOnFailureListener { error ->
+                if (myReviewsLoadingUid == uid) myReviewsLoadingUid = null
                 showToast(error.localizedMessage ?: "Your reviews could not be loaded")
             }
     }
