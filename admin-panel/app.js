@@ -1145,6 +1145,7 @@ function showRepairDetails(path) {
     '<div><small>Customer</small><b>' + esc(name) + '</b></div>' +
     '<div><small>Phone</small><b>' + esc(phone || "—") + '</b> ' + whatsappButton(phone, customerUpdateMessage("Repair", name, id, status)) + '</div>' +
     '<div><small>Repair ID</small><b>' + esc(id) + '</b></div>' +
+    '<div><small>Booking date</small><b>' + esc(repair.dateCreated || "—") + '</b></div>' +
     '<div><small>Current status</small><b>' + esc(status) + '</b></div>' +
     '<div><small>Device</small><b>' + esc([repair.deviceBrand, repair.deviceModel].filter(Boolean).join(" ") || "—") + '</b></div>' +
     '<div><small>Repair category</small><b>' + esc(repair.repairCategory || "—") + '</b></div>' +
@@ -1438,7 +1439,7 @@ function render() {
       esc(repair.customDescription || repair.issueType || "—") + "<br>" + photo,
       esc(status),
       '<button type="button" data-view-repair="' + esc(repair.ref.path) + '">View</button> <select data-repair-path="' + esc(repair.ref.path) + '">' +
-      ["Pending", "Confirmed", "Repairing", "Ready for Delivery", "Completed", "Delivered", "Cancelled"].map((value) =>
+      ["Pending", "Confirmed", "Diagnosing", "Repairing", "Ready", "Ready for Delivery", "Completed", "Delivered", "Cancelled"].map((value) =>
         '<option value="' + value + '"' + (value === status ? " selected" : "") + '>' + value + "</option>"
       ).join("") + "</select><div class='repair-edit'><label>Estimated Cost (৳)</label><input class='inline-field' type='number' min='0' step='0.01' data-repair-estimated value='" + esc(repair.estimatedCost ?? "") + "'><label>Final Cost (৳)</label><input class='inline-field' type='number' min='0' step='0.01' data-repair-final value='" + esc(repair.finalCost ?? "") + "'><label>Technician Note</label><textarea class='inline-field' data-repair-note>" + esc(repair.technicianNote || "") + "</textarea><button type='button' data-repair-save='" + esc(repair.ref.path) + "'>Save Cost / Note</button></div>",
     ]);
