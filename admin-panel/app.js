@@ -126,57 +126,88 @@ const CATEGORY_IMAGE_MAP = {
   "mobile accessories": { key: "accessories", label: "Mobile Accessories" }
 };
 
-const CATEGORY_IMAGE_GLYPHS = {
-  charger: '<path d="M38 12v18m24-18v18M30 30h40v14a18 18 0 0 1-18 18h-4a18 18 0 0 1-18-18z"/><path d="M50 62v12"/>',
-  cable: '<path d="M32 18v18a18 18 0 0 0 36 0V18"/><path d="M25 18h14M61 18h14M50 54v20"/>',
-  battery: '<rect x="27" y="24" width="46" height="48" rx="7"/><path d="M42 18h16M52 34 42 51h10l-4 13 14-20H52z"/>',
-  memory: '<rect x="30" y="18" width="40" height="58" rx="5"/><path d="M38 18v-7m8 7v-7m8 7v-7m8 7v-7M40 54h20"/>',
-  earphone: '<path d="M24 48V39a26 26 0 0 1 52 0v9"/><rect x="20" y="44" width="15" height="25" rx="7"/><rect x="65" y="44" width="15" height="25" rx="7"/>',
-  powerbank: '<rect x="26" y="20" width="48" height="58" rx="9"/><path d="M45 14h10M50 34 40 52h12l-4 13 14-22H50z"/>',
-  adapter: '<rect x="30" y="30" width="40" height="40" rx="8"/><path d="M42 30V17m16 13V17M50 70v9m-9-27h18"/>',
-  protector: '<rect x="34" y="12" width="32" height="64" rx="6"/><path d="M42 20h16M47 67h6"/>',
-  cover: '<rect x="29" y="12" width="42" height="66" rx="9"/><circle cx="50" cy="23" r="5"/><path d="M42 70h16"/>',
-  storage: '<rect x="25" y="28" width="50" height="38" rx="7"/><path d="M40 28V17h20v11M42 54h16"/>',
-  accessories: '<circle cx="50" cy="48" r="25"/><path d="M50 33v30M35 48h30M39 37l22 22m0-22L39 59"/>'
-};
-
 function normalizeProductCategory(category) {
-  return String(category || "").trim().toLocaleLowerCase().replace(/\\s+/g, " ");
+  return String(category || "").trim().toLocaleLowerCase().replace(/\s+/g, " ");
 }
 
 function resolveCategoryImage(category) {
   const normalized = normalizeProductCategory(category);
   if (CATEGORY_IMAGE_MAP[normalized]) return CATEGORY_IMAGE_MAP[normalized];
   const fallbackRules = [
-    [/power\\s*bank|powerbank/, "powerbank"],
+    [/power\s*bank|powerbank/, "powerbank"],
     [/charger/, "charger"],
     [/cable|wire/, "cable"],
-    [/battery|batt\\b/, "battery"],
-    [/memory|sd\\s*card/, "memory"],
+    [/battery|batt\b/, "battery"],
+    [/memory|sd\s*card/, "memory"],
     [/earphone|headphone|earbud|audio|neckband|speaker/, "earphone"],
     [/otg|adapter|connector/, "adapter"],
-    [/glass|screen\\s*protector|tempered/, "protector"],
+    [/glass|screen\s*protector|tempered/, "protector"],
     [/cover|case/, "cover"],
-    [/pen\\s*drive|flash\\s*drive|storage|usb\\s*drive/, "storage"],
-    [/accessor|mobile\\s*accessories/, "accessories"]
+    [/pen\s*drive|flash\s*drive|storage|usb\s*drive/, "storage"],
+    [/accessor|mobile\s*accessories/, "accessories"]
   ];
   const match = fallbackRules.find(([pattern]) => pattern.test(normalized));
   const key = match?.[1] || "accessories";
   return Object.values(CATEGORY_IMAGE_MAP).find(item => item.key === key) || CATEGORY_IMAGE_MAP["mobile accessories"];
 }
 
-function categoryImageUrl(category) {
-  const item = resolveCategoryImage(category);
-  const glyph = CATEGORY_IMAGE_GLYPHS[item.key] || CATEGORY_IMAGE_GLYPHS.accessories;
-  const safeLabel = item.label.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="0 0 100 100" role="img" aria-label="' + safeLabel + ' product icon"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#172b4d"/><stop offset="1" stop-color="#07111f"/></linearGradient></defs><rect width="100" height="100" rx="16" fill="url(#bg)"/><circle cx="50" cy="45" r="36" fill="#d5a84b" opacity=".13"/><g fill="none" stroke="#f1c96b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">' + glyph + '</g><text x="50" y="91" fill="#f7f3e8" font-family="Arial,sans-serif" font-size="5" text-anchor="middle">' + safeLabel + '</text></svg>';
-  return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
-}
+const CATEGORY_PRODUCT_PHOTOS = {
+  charger: [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2b/Black_USB_Phone_Charger.jpg/960px-Black_USB_Phone_Charger.jpg",
+    "https://cdn.dummyjson.com/product-images/mobile-accessories/apple-iphone-charger/1.webp"
+  ],
+  cable: [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cf/Pink_USB_Cable.jpg/960px-Pink_USB_Cable.jpg"
+  ],
+  battery: [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a4/Samsung_mobile_phone_battery.JPG/960px-Samsung_mobile_phone_battery.JPG",
+    "https://cdn.dummyjson.com/product-images/mobile-accessories/apple-magsafe-battery-pack/1.webp"
+  ],
+  memory: [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fa/SD_Card.jpg/960px-SD_Card.jpg"
+  ],
+  earphone: [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/AirPodsEarbuds.jpg/960px-AirPodsEarbuds.jpg",
+    "https://cdn.dummyjson.com/product-images/mobile-accessories/beats-flex-wireless-earphones/1.webp"
+  ],
+  powerbank: [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/91/Power_Bank.jpg/960px-Power_Bank.jpg",
+    "https://cdn.dummyjson.com/product-images/mobile-accessories/apple-magsafe-battery-pack/1.webp"
+  ],
+  adapter: [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/USB-OTG-Adapters.jpg/960px-USB-OTG-Adapters.jpg"
+  ],
+  protector: [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6a/Samsung_Galaxy_A04e_front_with_screen_protector.jpg/500px-Samsung_Galaxy_A04e_front_with_screen_protector.jpg"
+  ],
+  cover: [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b6/Phone_case.jpg/500px-Phone_case.jpg",
+    "https://cdn.dummyjson.com/product-images/mobile-accessories/iphone-12-silicone-case-with-magsafe-plum/1.webp"
+  ],
+  storage: [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/78/USB_flash_drive2.jpg/960px-USB_flash_drive2.jpg"
+  ],
+  accessories: [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/USB-OTG-Adapters.jpg/960px-USB-OTG-Adapters.jpg",
+    "https://cdn.dummyjson.com/product-images/mobile-accessories/apple-airpods/1.webp"
+  ]
+};
 
 const PRODUCT_IMAGE_FIELDS = ["imageUrl", "image", "img", "thumbnail"];
 
 function hasProductImage(value) {
-  return typeof value === "string" && (/^https:\/\//i.test(value.trim()) || /^data:image\/svg\+xml(?:;[^,]*)?,/i.test(value.trim()));
+  if (typeof value !== "string" || !value.trim()) return false;
+  const imageUrl = value.trim();
+  if (/^data:image\/svg\+xml/i.test(imageUrl)) return false;
+  if (/^https:\/\//i.test(imageUrl)) {
+    try {
+      if (/(^|\.)unsplash\.com$/i.test(new URL(imageUrl).hostname)) return false;
+    } catch {
+      return false;
+    }
+    return true;
+  }
+  return /^data:image\/(?!svg\+xml)/i.test(imageUrl);
 }
 
 function productHasAnyImage(product) {
@@ -201,12 +232,32 @@ function verifyAutoProductImage(url) {
     const image = new Image();
     const timeout = setTimeout(() => {
       image.src = "";
-      reject(new Error("Product image server did not respond in time."));
-    }, 12000);
-    image.onload = () => { clearTimeout(timeout); resolve(url); };
-    image.onerror = () => { clearTimeout(timeout); reject(new Error("Category product image could not be loaded.")); };
+      reject(new Error("Image server timeout"));
+    }, 15000);
+    image.onload = () => {
+      clearTimeout(timeout);
+      if (image.naturalWidth > 0 && image.naturalHeight > 0) resolve(url);
+      else reject(new Error("Image has no usable dimensions"));
+    };
+    image.onerror = () => {
+      clearTimeout(timeout);
+      reject(new Error("Image URL failed to load in this browser"));
+    };
     image.src = url;
   });
+}
+
+async function resolveWorkingCategoryImage(categoryKey) {
+  const candidates = CATEGORY_PRODUCT_PHOTOS[categoryKey] || CATEGORY_PRODUCT_PHOTOS.accessories;
+  const errors = [];
+  for (const url of candidates) {
+    try {
+      return await verifyAutoProductImage(url);
+    } catch (error) {
+      errors.push(error.message || "Image failed");
+    }
+  }
+  throw new Error(errors.join("; ") || "No working product photo URL is configured");
 }
 
 async function fetchAllProductsForImageFix() {
@@ -233,38 +284,42 @@ async function fetchAllProductsForImageFix() {
   return products;
 }
 
-async function fixMissingProductImages() {
+async function runProductImageRepair(forceOverwriteAll = false) {
   const button = $("fixMissingProductImagesBtn");
+  const forceButton = $("forceOverwriteAllAutoImagesBtn");
   const status = $("autoImageFixStatus");
-  if (button?.disabled) return;
-  if (button) { button.disabled = true; button.textContent = "ছবি যাচাই ও সংরক্ষণ হচ্ছে…"; }
+  if (button?.disabled || forceButton?.disabled) return;
+  [button, forceButton].filter(Boolean).forEach(item => { item.disabled = true; });
+  if (button) button.textContent = "ছবি যাচাই ও সংরক্ষণ হচ্ছে…";
+  if (forceButton) forceButton.textContent = "সব পণ্যের ছবি বদলানো হচ্ছে…";
   if (status) status.textContent = "Firestore-এর সব পণ্য যাচাই করা হচ্ছে…";
   try {
     const products = await fetchAllProductsForImageFix();
-    const missing = products.filter(product => !productHasAnyImage(product));
-    if (!missing.length) {
-      if (status) status.textContent = "সব " + products.length + "টি পণ্যে ছবি আছে।";
-      msg("কোনো পণ্যের ছবি অনুপস্থিত নেই।");
+    const targets = forceOverwriteAll ? products : products.filter(product => !productHasAnyImage(product));
+    if (!targets.length) {
+      if (status) status.textContent = "সব " + products.length + "টি পণ্যে ছবি আছে; পরিবর্তন প্রয়োজন নেই।";
+      msg("কোনো অনুপস্থিত বা placeholder ছবি পাওয়া যায়নি।");
       return;
     }
 
     const primaryField = detectPrimaryProductImageField(products);
     const urlByCategory = new Map();
     const skipped = [];
-    for (const product of missing) {
+    for (const product of targets) {
       const category = String(product.category || "Mobile Accessories").trim() || "Mobile Accessories";
-      if (urlByCategory.has(category)) continue;
-      const url = categoryImageUrl(category);
+      const imageCategory = resolveCategoryImage(category);
+      if (urlByCategory.has(imageCategory.key) || skipped.includes(imageCategory.key)) continue;
       try {
-        urlByCategory.set(category, await verifyAutoProductImage(url));
+        urlByCategory.set(imageCategory.key, await resolveWorkingCategoryImage(imageCategory.key));
       } catch (error) {
-        skipped.push(category);
+        skipped.push(imageCategory.key);
       }
     }
 
-    const updates = missing.flatMap(product => {
+    const updates = targets.flatMap(product => {
       const category = String(product.category || "Mobile Accessories").trim() || "Mobile Accessories";
-      const imageUrl = urlByCategory.get(category);
+      const imageCategory = resolveCategoryImage(category);
+      const imageUrl = urlByCategory.get(imageCategory.key);
       if (!imageUrl) return [];
       const imageField = resolveProductImageField(product, primaryField);
       return [{
@@ -285,15 +340,25 @@ async function fixMissingProductImages() {
     });
     render();
     document.dispatchEvent(new CustomEvent("msc:products-changed"));
-    const skippedText = skipped.length ? " ছবি পাওয়া যায়নি: " + [...new Set(skipped)].join(", ") : "";
-    if (status) status.textContent = "সম্পন্ন: " + updates.length + "টি পণ্যে ছবি বসানো হয়েছে।" + skippedText;
-    msg(updates.length + "টি পণ্যে স্বয়ংক্রিয় ছবি সংরক্ষণ হয়েছে।" + (skipped.length ? " কিছু ক্যাটাগরি বাদ গেছে।" : ""));
+    const skippedText = skipped.length ? " ছবি লোড হয়নি: " + skipped.join(", ") : "";
+    const modeText = forceOverwriteAll ? "সব পণ্যের" : "অনুপস্থিত/placeholder ছবির";
+    if (status) status.textContent = "সম্পন্ন: " + updates.length + "/" + targets.length + "টি " + modeText + " ছবি আপডেট হয়েছে।" + skippedText;
+    msg(updates.length + "টি পণ্যে যাচাইকৃত ছবি সংরক্ষণ হয়েছে।" + (skipped.length ? " কিছু ক্যাটাগরি বাদ গেছে।" : ""));
   } catch (error) {
     if (status) status.textContent = "ব্যর্থ: " + (error.message || "Unknown error");
-    msg("Missing product images could not be fixed: " + (error.message || "Unknown error"), true);
+    msg("Product image repair failed: " + (error.message || "Unknown error"), true);
   } finally {
     if (button) { button.disabled = false; button.textContent = "🖼️ Fix Missing Images (সব পণ্যে অটো ছবি বসান)"; }
+    if (forceButton) { forceButton.disabled = false; forceButton.textContent = "⚡ Force Overwrite All Auto-Images (সব পণ্যের ছবি বদলান)"; }
   }
+}
+
+async function fixMissingProductImages() {
+  return runProductImageRepair(false);
+}
+
+async function forceOverwriteAllAutoImages() {
+  return runProductImageRepair(true);
 }
 
 function renderGroundingEvidence(targetId, result) {
@@ -2311,7 +2376,7 @@ document.addEventListener("msc:bulk-edit", async (event) => {
   } catch (error) { msg(error.message || "Selected products could not be updated.", true); }
 });
 
-$("fixMissingProductImagesBtn")?.addEventListener("click", fixMissingProductImages);
+$("fixMissingProductImagesBtn")?.addEventListener("click", fixMissingProductImages);\n$("forceOverwriteAllAutoImagesBtn")?.addEventListener("click", forceOverwriteAllAutoImages);
 
 $("productsTable").onclick = async (event) => {
   const replaceImageButton = event.target.closest("[data-replace-image]");

@@ -23,7 +23,8 @@ test("Missing product image repair scans every product, detects legacy image fie
     assert.ok(app.includes('"'+category.toLowerCase()+'"'), "Missing exact category mapping: "+category);
   }
   assert.ok(app.includes("normalizeProductCategory(category)"));
-  assert.ok(app.includes("data:image/svg+xml;charset=UTF-8,"));
+  assert.ok(app.includes("CATEGORY_PRODUCT_PHOTOS"));
+  assert.ok(!app.includes("CATEGORY_IMAGE_GLYPHS"));
   assert.ok(app.includes("data: { image: imageUrl, imageUrl, [imageField]: imageUrl"));
 
   for (const category of ["memory", "earphone", "powerbank", "adapter", "protector", "accessories"]) assert.ok(app.includes(category));
@@ -198,4 +199,20 @@ test("Accessories Database applies newline-separated specifications and closes t
   assert.ok(app.includes('"accessoriesDatabaseModal", "imagePreviewModal"'));
   assert.ok(app.includes('if (modalId === "accessoriesDatabaseModal") closeAccessoriesDatabase()'));
   assert.match(app, /replacement phone battery\|repair part\|display assembly/);
+});
+
+test("Auto-image repair uses direct verified product photos and offers force overwrite for every product", () => {
+  assert.ok(html.includes('id="forceOverwriteAllAutoImagesBtn"'));
+  assert.ok(html.includes("Force Overwrite All Auto-Images"));
+  assert.ok(app.includes("async function resolveWorkingCategoryImage(categoryKey)"));
+  assert.ok(app.includes("image.naturalWidth > 0 && image.naturalHeight > 0"));
+  assert.ok(app.includes("async function runProductImageRepair(forceOverwriteAll = false)"));
+  assert.ok(app.includes("const targets = forceOverwriteAll ? products : products.filter(product => !productHasAnyImage(product))"));
+  assert.ok(app.includes("forceOverwriteAllAutoImages"));
+  assert.ok(app.includes("unsplash\\.com"));
+  assert.ok(app.includes("thumb.wikimedia.org/wikipedia/commons/thumb/"));
+  assert.ok(app.includes("cdn.dummyjson.com/product-images/mobile-accessories/"));
+  for (const key of ["charger","cable","battery","memory","earphone","powerbank","adapter","protector","cover","storage","accessories"]) {
+    assert.ok(app.includes(key), "Missing photo mapping for "+key);
+  }
 });
