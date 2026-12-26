@@ -176,7 +176,7 @@ function categoryImageUrl(category) {
 const PRODUCT_IMAGE_FIELDS = ["imageUrl", "image", "img", "thumbnail"];
 
 function hasProductImage(value) {
-  return typeof value === "string" && /^https:\/\//i.test(value.trim());
+  return typeof value === "string" && (/^https:\/\//i.test(value.trim()) || /^data:image\/svg\+xml(?:;[^,]*)?,/i.test(value.trim()));
 }
 
 function productHasAnyImage(product) {
