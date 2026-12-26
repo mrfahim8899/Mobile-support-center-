@@ -145,86 +145,116 @@ fun HomeScreen(
             }
             Spacer(modifier = Modifier.height(20.dp))
         }
-        // Compact Hero Banner: 358dp at 390dp screen width, 136dp height.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-                .height(136.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF102A56),
-                            Color(0xFF1D5AA6)
-                        )
+        // Remote promotional banner: preserve full artwork and keep the CTA compact.
+        if (activeBanners.isNotEmpty()) {
+            val banner = activeBanners[bannerIndex.coerceIn(0, activeBanners.lastIndex)]
+            if (banner.imageUrl.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    ProductImage(
+                        imageUrl = banner.imageUrl,
+                        contentDescription = banner.title,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 5f),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit
                     )
-                )
-                .padding(16.dp)
-        ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(1.dp)
-            ) {
-                if (activeBanners.isNotEmpty()) {
-                    val banner = activeBanners[bannerIndex.coerceIn(0, activeBanners.lastIndex)]
-                    if (banner.imageUrl.isNotBlank()) {
-                        ProductImage(
-                            imageUrl = banner.imageUrl,
-                            contentDescription = banner.title,
-                            modifier = Modifier.fillMaxWidth().height(24.dp).clip(RoundedCornerShape(6.dp))
-                        )
-                    }
-                    Text(
-                        text = banner.title,
-                        fontSize = 15.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        maxLines = 1
-                    )
-                    if (banner.subtitle.isNotBlank()) {
-                        Text(
-                            text = banner.subtitle,
-                            fontSize = 11.sp,
-                            lineHeight = 13.sp,
-                            color = Color.White.copy(alpha = 0.82f),
-                            maxLines = 1
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
                     if (banner.buttonText.isNotBlank()) {
                         Button(
                             onClick = { onSetCategory("All"); onNavigate(Screen.Shop) },
-                            modifier = Modifier.fillMaxWidth().height(44.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                            shape = RoundedCornerShape(10.dp)
-                        ) { Text(banner.buttonText, maxLines = 1) }
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(10.dp)
+                                .height(36.dp)
+                                .wrapContentWidth(),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                            shape = RoundedCornerShape(9.dp)
+                        ) {
+                            Text(banner.buttonText, maxLines = 1, fontSize = 12.sp)
+                        }
                     }
-                } else {
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .height(136.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            brush = Brush.linearGradient(
+                                colors = listOf(Color(0xFF102A56), Color(0xFF1D5AA6))
+                            )
+                        )
+                        .padding(16.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Text(
+                            text = banner.title,
+                            fontSize = 15.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                        if (banner.subtitle.isNotBlank()) {
+                            Text(
+                                text = banner.subtitle,
+                                fontSize = 11.sp,
+                                lineHeight = 13.sp,
+                                color = Color.White.copy(alpha = 0.82f),
+                                maxLines = 1
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (banner.buttonText.isNotBlank()) {
+                            Button(
+                                onClick = { onSetCategory("All"); onNavigate(Screen.Shop) },
+                                modifier = Modifier.height(36.dp).wrapContentWidth(),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                shape = RoundedCornerShape(9.dp)
+                            ) { Text(banner.buttonText, maxLines = 1, fontSize = 12.sp) }
+                        }
+                    }
+                }
+            }
+        } else {
+            // Original built-in hero banner remains unchanged when no remote banner is active.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .height(136.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        brush = Brush.linearGradient(
+                            colors = listOf(Color(0xFF102A56), Color(0xFF1D5AA6))
+                        )
+                    )
+                    .padding(16.dp)
+            ) {
+                Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth().height(18.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primary,
-                            shape = RoundedCornerShape(5.dp)
-                        ) {
+                        Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(5.dp)) {
                             Text(
                                 text = if (isBangla) "১০০% অরিজিনাল অ্যাপল গ্যাজেট" else "100% Authentic Apple Gear",
-                                color = Color.White,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                maxLines = 1
+                                color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), maxLines = 1
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             repeat(3) { idx ->
                                 Box(
-                                    modifier = Modifier
-                                        .size(if (idx == bannerIndex) 12.dp else 6.dp, 6.dp)
+                                    modifier = Modifier.size(if (idx == bannerIndex) 12.dp else 6.dp, 6.dp)
                                         .background(
                                             color = if (idx == bannerIndex) MaterialTheme.colorScheme.primary else Color.LightGray,
                                             shape = RoundedCornerShape(3.dp)
@@ -234,9 +264,9 @@ fun HomeScreen(
                         }
                     }
                     val heroTitle = when (bannerIndex) {
-                        0 -> if (isBangla) "iPhone 16 Pro Max · MagSafe Gear" else "iPhone 16 Pro Max · MagSafe Gear"
-                        1 -> if (isBangla) "AirPods Pro (2nd Gen) · ANC" else "AirPods Pro (2nd Gen) · ANC"
-                        else -> if (isBangla) "Apple Fast Charger · MagSafe" else "Apple Fast Charger · MagSafe"
+                        0 -> "iPhone 16 Pro Max · MagSafe Gear"
+                        1 -> "AirPods Pro (2nd Gen) · ANC"
+                        else -> "Apple Fast Charger · MagSafe"
                     }
                     val heroSubtitle = when (bannerIndex) {
                         0 -> if (isBangla) "সিলিকন কেস ও টেম্পার্ড গ্লাস" else "Silicone cases & camera lens protection"
@@ -244,19 +274,12 @@ fun HomeScreen(
                         else -> if (isBangla) "নিরাপদ ও দ্রুত চার্জিং" else "Original adapters with fast, safe charging"
                     }
                     Text(
-                        text = heroTitle,
-                        fontSize = 15.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1
+                        text = heroTitle, fontSize = 15.sp, lineHeight = 18.sp,
+                        fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1
                     )
                     Text(
-                        text = heroSubtitle,
-                        fontSize = 11.sp,
-                        lineHeight = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
+                        text = heroSubtitle, fontSize = 11.sp, lineHeight = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1
                     )
                     Spacer(Modifier.weight(1f))
                     Row(
@@ -268,9 +291,7 @@ fun HomeScreen(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1f).fillMaxHeight().testTag("shop_now_btn"),
                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                        ) {
-                            Text(if (isBangla) "শপ দেখুন" else "Shop Now", fontSize = 12.sp, maxLines = 1)
-                        }
+                        ) { Text(if (isBangla) "শপ দেখুন" else "Shop Now", fontSize = 12.sp, maxLines = 1) }
                         OutlinedButton(
                             onClick = { onNavigate(Screen.RepairBooking) },
                             shape = RoundedCornerShape(10.dp),
