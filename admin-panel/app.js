@@ -2339,6 +2339,32 @@ async function applyOrderPatch(order, patch) {
   order.stockRestored = true;
 }
 
+async function assertTransactionIdUnique(order) {
+  const transactionId = String(order?.transactionId || "").trim();
+  if (!transactionId) throw new Error("Transaction ID is missing.");
+  const response = await firestoreRequest(":runQuery", {
+    method: "POST",
+    body: {
+      structuredQuery: {
+        from: [{ collectionId: "orders" }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: "transactionId" },
+            op: "EQUAL",
+            value: { stringValue: transactionId },
+          },
+        },
+        limit: 2,
+      },
+    },
+  });
+  const duplicate = (response || [])
+    .filter((item) => item.document)
+    .map((item) => documentFromRest(item.document))
+    .find((item) => item.id !== order.id);
+  if (duplicate) throw new Error("This Transaction ID is already linked to another order. Verify the merchant transaction before proceeding.");
+}
+
 async function pay(id, status) {
   const order = state.orders.find((item) => item.id === id);
   if (!order) return;
@@ -2354,6 +2380,7 @@ async function pay(id, status) {
   if (status === "Rejected" && !confirm("Reject this payment submission?")) return;
   if (status === "Collected" && !confirm("Confirm that the full Cash on Delivery amount was received from the customer?")) return;
   try {
+    if (status === "Verified") await assertTransactionIdUnique(order);
     const reviewedAt = new Date();
     const paymentStatus = status === "Collected" ? "Paid - Cash on Delivery" : status;
     const paymentPatch = {
