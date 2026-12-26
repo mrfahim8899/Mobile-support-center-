@@ -49,7 +49,7 @@ data class RepairOrder(
     val preferredTime: String,
     val paymentMethod: String, // "bKash", "Nagad", "Rocket", "Cash Payment"
     val estimatedCost: Double,
-    val status: String, // "Pending", "Diagnosing", "Repairing", "Ready", "Completed", "Cancelled"
+    val status: String, // "Pending", "Confirmed", "Diagnosing", "Repairing", "Ready for Delivery", "Completed", "Delivered", "Cancelled"
     val dateCreated: String,
     val technicianName: String = "Fahim",
     val technicianPhone: String = "01789106501",
