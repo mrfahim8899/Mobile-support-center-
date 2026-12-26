@@ -460,13 +460,33 @@ async function patchDocument(path, data) {
   });
 }
 
-async function commitDocumentUpdates(entries) {
+async function commitDocumentUpdates(entries, productCategories = []) {
   const writes = entries.map(({ path, data, createOnly = false, mustExist = false }) => ({
     update: { name: documentsUrl.replace("https://firestore.googleapis.com/v1/", "") + "/" + path, fields: encodeFields(data) },
     updateMask: { fieldPaths: Object.keys(data) },
     ...(createOnly ? { currentDocument: { exists: false } } : {}),
     ...(mustExist ? { currentDocument: { exists: true } } : {}),
   }));
+  // Register each newly used product category in the existing remote App Control
+  // settings document in the same Firestore commit. Array-union avoids an extra
+  // read and prevents duplicate identical category objects.
+  const categories = [...new Map(productCategories
+    .map((value) => String(value || "").trim())
+    .filter(Boolean)
+    .map((name) => [name.toLocaleLowerCase(), name])).values()];
+  if (categories.length) {
+    writes.push({
+      transform: {
+        document: documentsUrl.replace("https://firestore.googleapis.com/v1/", "") + "/app_config/store_settings",
+        fieldTransforms: [{
+          fieldPath: "categories",
+          appendMissingElements: {
+            values: categories.map((name) => ({ mapValue: { fields: encodeFields({ name, active: true }) } })),
+          },
+        }],
+      },
+    });
+  }
   return firestoreRequest(":commit", { method: "POST", body: { writes } });
 }
 
@@ -1308,7 +1328,7 @@ async function uploadBulkJsonProducts() {
   try {
     for (let offset = 0; offset < entries.length; offset += batchSize) {
       const chunk = entries.slice(offset, offset + batchSize);
-      await commitDocumentUpdates(chunk);
+      await commitDocumentUpdates(chunk, chunk.map((entry) => entry.data.category));
       completed += chunk.length;
       const saved = chunk.map(entry => entry.product);
       state.products.push(...saved);
@@ -1435,7 +1455,8 @@ async function saveBulkProducts() {
     });
     for (let offset=0;offset<entries.length;offset+=400) {
       $("bulkSaveStatus").textContent = "Firestore-এ "+Math.min(offset+400,entries.length)+"/"+entries.length+"টি সেভ হচ্ছে…";
-      await commitDocumentUpdates(entries.slice(offset,offset+400));
+      const batch = entries.slice(offset,offset+400);
+      await commitDocumentUpdates(batch, batch.map((entry) => entry.data.category));
     }
     bulkProductDrafts = [];
     $("bulkPreviewCards").innerHTML = "";
@@ -1629,7 +1650,7 @@ async function saveProduct(event) {
       path: "products/" + id,
       data,
       ...(oldId ? { mustExist: true } : { createOnly: true }),
-    }]);
+    }], [category]);
     clearForm();
     msg("Product saved.");
   } catch (error) {
@@ -2116,7 +2137,10 @@ document.addEventListener("msc:bulk-edit", async (event) => {
   if (["published","draft","archived"].includes(event.detail?.productStatus)) patch.productStatus = event.detail.productStatus;
   if (!targets.length || !Object.keys(patch).length) return;
   try {
-    await commitDocumentUpdates(targets.map((product) => ({ path: "products/" + product.id, data: { ...patch, updatedAt: new Date() } })));
+    await commitDocumentUpdates(
+      targets.map((product) => ({ path: "products/" + product.id, data: { ...patch, updatedAt: new Date() } })),
+      patch.category ? [patch.category] : []
+    );
     targets.forEach((product) => Object.assign(product, patch));
     render(); msg("Selected product information updated.");
     document.dispatchEvent(new CustomEvent("msc:products-changed"));
