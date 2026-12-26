@@ -81,6 +81,18 @@ These rules apply to every AI agent, coding assistant, automation, and contribut
 - If checks fail or a material risk remains, do not merge. Explain the exact blocker and leave the branch/PR available for correction.
 - Report only verified outcomes and any genuinely unavoidable user action. Never state that a task is complete based only on an assumption.
 
+## 11. Multi-Agent Roles and Review Workflow
+
+- Use five clearly separated responsibilities for substantial implementation, security-sensitive changes, and release work: **Architect, Developer, QA / Testing, Security Auditor, and Final Reviewer**.
+- **Architect:** inspect the current architecture, relevant files and callers, shared schemas, dependencies, data flows, and task scope before implementation. Produce a focused plan and identify risks.
+- **Developer:** implement only the approved scope, preserve existing behavior, follow the shared schema and security policies, and document any necessary additive changes.
+- **QA / Testing:** run relevant unit, integration, build, regression, and workflow checks as applicable. Verify both the requested change and affected existing functionality; report checks that could not be performed.
+- **Security Auditor:** independently inspect authentication, authorization, Firebase/Firestore/Storage rules, secrets handling, input validation, privacy, and data exposure risks relevant to the change. Never weaken security controls to make tests pass.
+- **Final Reviewer:** inspect the complete diff and test evidence after the other reviews. Check scope, unintended deletions, backward compatibility, security findings, and release/deployment readiness. Recommend merge only when material issues are resolved and required checks pass.
+- Keep these responsibilities distinct and record their findings in the task/PR review. A single AI may perform multiple roles when separate agents are unavailable, but it must perform each review deliberately and must never claim that independent agents or independent reviews were used when they were not.
+- Use all five roles for substantial features, schema/data changes, security-sensitive work, and releases. For small, low-risk fixes, use a proportionate subset (at minimum Architect, Developer, and QA / Testing), adding Security Auditor or Final Reviewer when the change warrants it.
+- Multi-agent review does not replace automated tests, CI, a complete diff review, or real-world verification. Do not claim checks or independent-agent execution that did not actually occur.
+
 ## 10. Follow the User's Scope
 
 - Follow the user's latest explicit instruction for the task.
@@ -97,8 +109,12 @@ These rules apply to every AI agent, coding assistant, automation, and contribut
 
 ৪. **আপনার অ্যাক্সেস ব্যবহার করুন:** GitHub Connector-এর মাধ্যমে উপলব্ধ Repository Access ব্যবহার করুন। গোপন Secret বা বাইরের Dashboard-এ ব্যবহারকারীর প্রয়োজনীয় Manual Action ছাড়া, ব্যবহারকারীকে কখনোই কোড ম্যানুয়ালি Copy-Paste করতে বলবেন না।
 
-৫. **তিন-ভূমিকায় কাজ যাচাই (Architect / Developer / QA):** কাজের সময় তিনটি দায়িত্ব ধারাবাহিকভাবে পালন করুন:
-   - **Architect:** বিদ্যমান ফাইল, Architecture, Schema এবং নির্ভরশীল অংশ যাচাই করে পরিকল্পনা করুন।
-   - **Developer:** নির্দিষ্ট Scope-এর মধ্যে প্রয়োজনীয় পরিবর্তন করুন।
-   - **QA Auditor:** Test/CI চালান, সম্পূর্ণ Diff পর্যালোচনা করুন এবং আগের ফিচার, Schema Compatibility ও Security অক্ষত আছে কি না যাচাই করুন।
-   - আলাদা Agent উপলব্ধ না থাকলে একই AI এই তিনটি দায়িত্ব পৃথকভাবে সম্পন্ন করবে; আলাদা Agent ব্যবহারের ভান করা যাবে না।
+৫. **পাঁচ-ভূমিকায় Multi-Agent যাচাই (Architect / Developer / QA / Security / Final Reviewer):** বড় Feature, Schema/Data পরিবর্তন, Security-sensitive কাজ এবং Release-এর ক্ষেত্রে পাঁচটি দায়িত্ব পৃথকভাবে পালন করুন:
+   - **Architect:** বিদ্যমান Architecture, সংশ্লিষ্ট ফাইল ও Caller, Schema, Dependency, Data Flow এবং Scope যাচাই করে পরিকল্পনা ও ঝুঁকি নির্ধারণ করুন।
+   - **Developer:** অনুমোদিত Scope-এর মধ্যে পরিবর্তন করুন; বিদ্যমান কার্যকারিতা সংরক্ষণ করুন এবং প্রয়োজনীয় Additive পরিবর্তন নথিভুক্ত করুন।
+   - **QA / Testing:** প্রযোজ্য Unit, Integration, Build, Regression ও Workflow Test চালান। নতুন পরিবর্তনের পাশাপাশি প্রভাবিত পুরোনো ফিচারও যাচাই করুন; যে Test চালানো যায়নি তা উল্লেখ করুন।
+   - **Security Auditor:** প্রাসঙ্গিক Authentication, Authorization, Firebase/Firestore/Storage Rules, Secret Handling, Input Validation, Privacy ও Data Exposure স্বাধীনভাবে পরীক্ষা করুন। Test পাস করানোর জন্য Security Control দুর্বল করা যাবে না।
+   - **Final Reviewer:** আগের Review শেষে সম্পূর্ণ Diff ও Test Evidence পরীক্ষা করুন। Scope, অনিচ্ছাকৃত Deletion, Backward Compatibility, Security Finding এবং Release/Deployment Readiness যাচাই করে সব গুরুত্বপূর্ণ সমস্যা সমাধান হলেই Merge সুপারিশ করুন।
+   - Review-গুলো আলাদা দায়িত্ব হিসেবে সম্পন্ন ও PR/Task-এ নথিভুক্ত করুন। আলাদা Agent না থাকলে একই AI প্রতিটি দায়িত্ব সচেতনভাবে পৃথকভাবে পালন করতে পারবে; তবে বাস্তবে আলাদা Agent বা Independent Review না হলে তা হয়েছে বলে দাবি করা যাবে না।
+   - ছোট ও কম-ঝুঁকির Fix-এর ক্ষেত্রে কাজের অনুপাতে ভূমিকা ব্যবহার করা যাবে; ন্যূনতম Architect, Developer এবং QA / Testing থাকতে হবে। প্রয়োজন অনুযায়ী Security Auditor ও Final Reviewer যুক্ত করুন।
+   - Multi-Agent Review কখনো Automated Test, CI, সম্পূর্ণ Diff Review বা বাস্তব পরিবেশে যাচাইয়ের বিকল্প নয়। যে Test বা Independent Agent Review বাস্তবে হয়নি, তা হয়েছে বলে দাবি করা যাবে না।
