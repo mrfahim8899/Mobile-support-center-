@@ -7,6 +7,7 @@ const app = readFileSync(new URL("./app.js", import.meta.url), "utf8");
 const schema = readFileSync(new URL("../ADMIN_PRODUCT_SCHEMA.md", import.meta.url), "utf8");
 const worker = readFileSync(new URL("../cloudflare-worker/worker.js", import.meta.url), "utf8");
 const appControl = readFileSync(new URL("./app-control.js", import.meta.url), "utf8");
+const otaWorkflow = readFileSync(new URL("../.github/workflows/update-firestore-app-update.yml", import.meta.url), "utf8");
 
 test("Missing product image repair scans every product, detects legacy image fields, validates category images and batch-writes safely", () => {
   assert.ok(html.includes('id="fixMissingProductImagesBtn"'));
@@ -268,4 +269,14 @@ test("Repair management paginates collection-group history on demand and shows c
     assert.ok(app.includes(field), "Missing repair detail field: " + field);
   }
   for (const status of ["Diagnosing", "Ready", "Ready for Delivery", "Delivered"]) assert.ok(app.includes('"' + status + '"'), "Missing repair status: " + status);
+});
+
+
+test("OTA release lookup authenticates GitHub API access and tolerates release publication delay", () => {
+  assert.ok(otaWorkflow.includes("GITHUB_TOKEN: ${{ github.token }}"));
+  assert.ok(otaWorkflow.includes("Authorization:"));
+  assert.ok(otaWorkflow.includes("process.env.GITHUB_TOKEN"));
+  assert.ok(otaWorkflow.includes("releaseResponse.status !== 404"));
+  assert.ok(otaWorkflow.includes("setTimeout(resolve, 5000)"));
+  assert.ok(otaWorkflow.includes("contents: read"));
 });
