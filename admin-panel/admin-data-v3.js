@@ -19,6 +19,7 @@ let revenueProducts = [];
 let revenueUnsubs = [];
 let revenueObserver = null;
 let revenueLoading = false;
+let revenueRefreshQueued = false;
 const ADMIN_READ_PAGE_SIZE = 100;
 
 const money = (value) => "৳" + (Number.isFinite(Number(value)) ? Number(value).toLocaleString("en-BD", { maximumFractionDigits: 2 }) : "0");
@@ -142,6 +143,7 @@ function publishDashboardSnapshot(limited = false) {
 function stopProductRevenueSync() {
   revenueLoadVersion++;
   revenueLoading = false;
+  revenueRefreshQueued = false;
   revenueUnsubs.forEach((unsubscribe)=>unsubscribe());
   revenueUnsubs=[];
   if(revenueObserver){revenueObserver.disconnect();revenueObserver=null;}
@@ -154,7 +156,11 @@ function stopProductRevenueSync() {
 let revenueLoadVersion = 0;
 async function startProductRevenueSync() {
   const target = $("totalRevenue");
-  if (!target || !adminReady || revenueLoading) return;
+  if (!target || !adminReady) return;
+  if (revenueLoading) {
+    revenueRefreshQueued = true;
+    return;
+  }
   const version = ++revenueLoadVersion;
   revenueLoading = true;
   try {
@@ -175,7 +181,13 @@ async function startProductRevenueSync() {
   } catch (error) {
     console.error("Bounded shared dashboard snapshot failed:", error);
   } finally {
-    if (version === revenueLoadVersion) revenueLoading = false;
+    if (version === revenueLoadVersion) {
+      revenueLoading = false;
+      if (revenueRefreshQueued) {
+        revenueRefreshQueued = false;
+        void startProductRevenueSync();
+      }
+    }
   }
 }
 window.addEventListener("msc:admin-refresh", () => {
@@ -251,7 +263,8 @@ function renderPosCart(root) {
       });
       // Reflect the committed POS sale in the shared dashboard snapshot without another Firestore read.
       const saleTotal = cartSnapshot.reduce((sum, item) => sum + item.price * item.quantity, 0);
-      revenuePosSales = [...revenuePosSales, { total: saleTotal, status: "Completed", createdAt: new Date() }];
+      revenuePosSales = [...revenuePosSales, { total: saleTotal, status: "Completed", createdAt: new Date() }].slice(-ADMIN_READ_PAGE_SIZE);
+      if (revenueLoading) revenueRefreshQueued = true;
       const soldByProduct = new Map();
       cartSnapshot.forEach((item) => soldByProduct.set(String(item.productId), (soldByProduct.get(String(item.productId)) || 0) + Number(item.quantity || 0)));
       revenueProducts = revenueProducts.map((product) => {
