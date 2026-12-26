@@ -1461,9 +1461,12 @@ async function autoFillProductFromAI() {
   }
   if (button) { button.disabled = true; button.dataset.originalText ||= button.textContent; button.textContent = "✨ AI তথ্য খুঁজছে…"; }
   try {
+    const user = auth.currentUser;
+    if (!user) throw new Error("Admin sign-in required.");
+    const idToken = await user.getIdToken();
     const response = await fetch(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + idToken },
       body: JSON.stringify({ modelName })
     });
     let result;
@@ -1696,7 +1699,10 @@ async function generateBulkProducts() {
   const button = $("bulkGenerateBtn");
   button.disabled = true; button.textContent = "✨ AI তালিকা তৈরি করছে…";
   try {
-    const response = await fetch(bulkWorkerEndpoint("ai-bulk-products"), {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,categoryPrefix:prefix,defaultPrice:priceRaw ? Number(priceRaw) : 0,defaultStock:stockRaw ? Number(stockRaw) : 0})});
+    const user = auth.currentUser;
+    if (!user) throw new Error("Admin sign-in required.");
+    const idToken = await user.getIdToken();
+    const response = await fetch(bulkWorkerEndpoint("ai-bulk-products"), {method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+idToken},body:JSON.stringify({text,categoryPrefix:prefix,defaultPrice:priceRaw ? Number(priceRaw) : 0,defaultStock:stockRaw ? Number(stockRaw) : 0})});
     const result = await response.json().catch(()=>({}));
     if (!response.ok || result?.ok !== true || !Array.isArray(result.products) || !result.products.length) {
       const failures = Array.isArray(result?.failedProducts) ? result.failedProducts : [];
