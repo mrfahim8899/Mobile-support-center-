@@ -122,7 +122,7 @@ function updateProductRevenue() {
   if(!target||!adminReady)return;
   const recognized=revenueOrders.filter((item)=>{
     const status=String(item.status||item.trackingStatus||"");
-    return status!=="Cancelled"&&(item.paymentStatus==="Verified"||(item.paymentMethod==="Cash on Delivery"&&status==="Delivered"));
+    return status!=="Cancelled"&&(item.paymentStatus==="Verified"||item.paymentStatus==="Paid - Cash on Delivery");
   }).reduce((sum,item)=>sum+(Number(item.total)||0),0);
   const pos=revenuePosSales.reduce((sum,item)=>sum+(Number(item.total)||0),0);
   const formatted="৳"+(recognized+pos).toLocaleString("en-BD",{maximumFractionDigits:2});
