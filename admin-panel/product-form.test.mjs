@@ -220,3 +220,13 @@ test("Auto-image repair uses direct verified product photos and offers force ove
     assert.ok(app.includes(key), "Missing photo mapping for "+key);
   }
 });
+
+
+test("Single product Add/Edit/Delete updates the bounded local Admin list without another Firestore collection read", () => {
+  assert.match(app, /const existingIndex = state\.products\.findIndex\(\(product\) => String\(product\.id\) === String\(id\)\)/);
+  assert.match(app, /state\.products = \[savedProduct, \.\.\.state\.products\]\.slice\(0, ADMIN_STATE_READ_LIMIT\)/);
+  assert.match(app, /document\.dispatchEvent\(new CustomEvent\("msc:products-changed"\)\)/);
+  assert.match(app, /state\.products = state\.products\.filter\(\(item\) => String\(item\.id\) !== String\(product\.id\)\)/);
+  assert.match(app, /async function watch\(collectionName, callback, group = false\)/);
+  assert.match(app, /refresh\(\);\s*state\.unsubs\.push/);
+});
