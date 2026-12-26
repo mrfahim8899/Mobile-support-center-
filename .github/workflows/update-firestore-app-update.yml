@@ -59,6 +59,7 @@ jobs:
       - name: Publish verified APK version to Firestore appUpdate
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          GITHUB_TOKEN: ${{ github.token }}
           FIREBASE_PROJECT_ID: gen-lang-client-0403862543
           FIRESTORE_DATABASE_ID: ai-studio-android-remixrem-b3dd7d0d-c03d-4f9e-97a4-96d9ffbe7aa2
           VERSION_CODE_INPUT: ${{ inputs.version_code }}
@@ -71,7 +72,7 @@ jobs:
           import { getFirestore } from 'firebase-admin/firestore';
           import { readFile } from 'node:fs/promises';
 
-          const required = ['FIREBASE_SERVICE_ACCOUNT_JSON', 'FIREBASE_PROJECT_ID', 'FIRESTORE_DATABASE_ID'];
+          const required = ['FIREBASE_SERVICE_ACCOUNT_JSON', 'GITHUB_TOKEN', 'FIREBASE_PROJECT_ID', 'FIRESTORE_DATABASE_ID'];
           for (const key of required) {
             if (!process.env[key]) throw new Error(`Missing required value: ${key}`);
           }
@@ -86,12 +87,24 @@ jobs:
           }
 
           const tag = `v${versionName}`;
-          const releaseResponse = await fetch(
-            `https://api.github.com/repos/mrfahim8899/Mobile-support-center-/releases/tags/${encodeURIComponent(tag)}`,
-            { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'msc-ota-release-sync' } }
-          );
-          if (!releaseResponse.ok) {
-            throw new Error(`GitHub Release ${tag} is not available (HTTP ${releaseResponse.status})`);
+          let releaseResponse;
+          for (let attempt = 1; attempt <= 10; attempt += 1) {
+            releaseResponse = await fetch(
+              `https://api.github.com/repos/mrfahim8899/Mobile-support-center-/releases/tags/${encodeURIComponent(tag)}`,
+              {
+                headers: {
+                  Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
+                  Accept: 'application/vnd.github+json',
+                  'User-Agent': 'msc-ota-release-sync',
+                },
+              }
+            );
+            if (releaseResponse.ok) break;
+            if (releaseResponse.status !== 404 || attempt === 10) {
+              throw new Error(`GitHub Release ${tag} is not available (HTTP ${releaseResponse.status})`);
+            }
+            console.log(`GitHub Release ${tag} is not published yet; retrying (${attempt}/10).`);
+            await new Promise(resolve => setTimeout(resolve, 5000));
           }
           const release = await releaseResponse.json();
           const apkAsset = release.assets?.find(asset => asset.name === 'app-debug.apk' && asset.size > 0);
