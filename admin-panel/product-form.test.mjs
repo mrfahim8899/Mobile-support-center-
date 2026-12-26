@@ -309,6 +309,7 @@ test("Dashboard revenue, chart and stock panels share one bounded Firestore snap
   assert.ok(adminData.includes("function publishDashboardSnapshot(limited = false)"));
   assert.ok(adminData.includes('window.dispatchEvent(new CustomEvent("msc:dashboard-snapshot"'));
   assert.ok(adminData.includes('createdAt: new Date()'));
+  assert.ok(adminData.includes('revenuePosSales = [{ total: saleTotal, status: "Completed", createdAt: new Date() }, ...revenuePosSales].slice(0, ADMIN_READ_PAGE_SIZE);'));
   assert.ok(adminDesign.includes('window.addEventListener("msc:dashboard-snapshot"'));
   assert.ok(adminDesign.includes("window.__MSC_DASHBOARD_SNAPSHOT__"));
   assert.ok(adminDesign.includes('window.removeEventListener("msc:v4-stock-threshold"'));
