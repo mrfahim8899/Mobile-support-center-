@@ -492,6 +492,9 @@ const state = {
   cleanupInProgress: false,
   cleanupCompleted: false,
   customers: [],
+  customersCursor: null,
+  customersHasMore: false,
+  customersLoadingMore: false,
   repairs: [],
   reviews: [],
   questions: [],
@@ -706,6 +709,9 @@ async function listCollection(collectionName) {
     body: {
       structuredQuery: {
         from: [{ collectionId: collectionName }],
+        ...(collectionName === "users" ? {
+          orderBy: [{ field: { fieldPath: "__name__" }, direction: "ASCENDING" }],
+        } : {}),
         limit: ADMIN_STATE_READ_LIMIT,
       },
     },
@@ -713,6 +719,23 @@ async function listCollection(collectionName) {
   return (response || [])
     .filter((item) => item.document)
     .map((item) => documentFromRest(item.document));
+}
+
+async function listNextCustomersPage(cursorPath) {
+  if (!cursorPath) return [];
+  const documentName = documentsUrl.replace(/^https:\/\/firestore.googleapis.com\/v1\//, "") + "/" + cursorPath;
+  const response = await firestoreRequest(":runQuery", {
+    method: "POST",
+    body: {
+      structuredQuery: {
+        from: [{ collectionId: "users" }],
+        orderBy: [{ field: { fieldPath: "__name__" }, direction: "ASCENDING" }],
+        startAt: { values: [{ referenceValue: documentName }], before: false },
+        limit: ADMIN_STATE_READ_LIMIT,
+      },
+    },
+  });
+  return (response || []).filter((item) => item.document).map((item) => documentFromRest(item.document));
 }
 
 async function listCollectionGroup(collectionId) {
@@ -964,7 +987,11 @@ function start() {
   startRealtimeAlerts();
   watch("products", (rows) => { state.products = rows; void processPendingOrderStock(); });
   watch("orders", (rows) => { state.orders = rows; void processPendingOrderStock(); });
-  watch("users", (rows) => { state.customers = rows; });
+  watch("users", (rows) => {
+    state.customers = rows;
+    state.customersCursor = rows.at(-1)?.ref.path || null;
+    state.customersHasMore = rows.length >= ADMIN_STATE_READ_LIMIT;
+  });
   // Preserve complete order and repair history; admin sign-in/read must never auto-delete records.
   watch("repairOrders", (rows) => { state.repairs = rows; }, true);
   watch("reviews", (rows) => { state.reviews = rows; }, true);
@@ -1036,6 +1063,7 @@ function orderItemView(item) {
 function showOrderDetails(orderId) {
   const order = state.orders.find((item) => item.id === orderId);
   if (!order) return;
+  $("orderDetailsTitle").textContent = "Order details";
   void markOrderViewed(order);
   const modal = $("orderDetailsModal");
   const addressValue = order.shippingAddress ?? order.deliveryAddress ?? order.address ?? "";
@@ -1332,8 +1360,23 @@ function render() {
 
   $("customersTable").innerHTML = state.customers.map((customer) => row([
     esc(customer.id), esc(customer.name), esc(customer.email), esc(customer.phone),
+    '<button type="button" data-view-customer="' + esc(customer.id) + '">View</button> ' +
     '<button type="button" class="danger" data-delete-customer="' + esc(customer.id) + '">Delete Customer</button>',
   ])).join("");
+  const loadMoreCustomersBtn = $("loadMoreCustomersBtn");
+  if (loadMoreCustomersBtn) {
+    loadMoreCustomersBtn.hidden = !state.customersHasMore;
+    loadMoreCustomersBtn.disabled = state.customersLoadingMore;
+    loadMoreCustomersBtn.textContent = state.customersLoadingMore ? "Loading…" : "Load More Customers";
+  }
+  const customersLoadMoreStatus = $("customersLoadMoreStatus");
+  if (customersLoadMoreStatus) {
+    customersLoadMoreStatus.textContent = state.customersLoadingMore
+      ? "Loading the next page…"
+      : state.customersHasMore
+        ? state.customers.length + " customers loaded. More records are available."
+        : state.customers.length + " customers loaded.";
+  }
 
   renderRepairFilterTabs();
   const visibleRepairs = state.repairs.filter((repair) => {
@@ -2612,20 +2655,83 @@ async function deleteOrder(orderId) {
   }
 }
 
+function showCustomerDetails(uid) {
+  const customer = state.customers.find((item) => item.id === uid);
+  if (!customer) return;
+  const orders = state.orders.filter((order) => order.userId === uid || order.customerUid === uid);
+  const repairs = state.repairs.filter((repair) => repair.ref?.path?.split("/")[1] === uid || repair.userId === uid);
+  const addresses = Array.isArray(customer.addresses) ? customer.addresses : [];
+  const savedAddresses = Array.isArray(customer.savedAddresses) ? customer.savedAddresses : [];
+  const wishlistIds = Array.isArray(customer.wishlistIds) ? customer.wishlistIds : [];
+  const formatDate = (value) => value instanceof Date ? value.toLocaleString() : (value ? String(value) : "—");
+  const addressRows = [
+    ...addresses.map((address) => '<li>' + esc(address) + '</li>'),
+    ...savedAddresses.map((address) => {
+      const item = address && typeof address === "object" ? address : { details: address };
+      return '<li>' + esc([item.name, item.phone, item.district, item.thana, item.details].filter(Boolean).join(" · ")) + '</li>';
+    }),
+  ];
+  const modal = $("orderDetailsModal");
+  modal.dataset.orderId = "";
+  $("orderDetailsTitle").textContent = "Customer details";
+  $("orderDetailsContent").innerHTML =
+    '<div class="order-detail-grid">' +
+    '<div><small>Customer UID</small><b>' + esc(customer.id) + '</b></div>' +
+    '<div><small>Name</small><b>' + esc(customer.name || "—") + '</b></div>' +
+    '<div><small>Email</small><b>' + esc(customer.email || "—") + '</b></div>' +
+    '<div><small>Phone</small><b>' + esc(customer.phone || "—") + '</b></div>' +
+    '<div><small>Profile created</small><b>' + esc(formatDate(customer.createdAt)) + '</b></div>' +
+    '<div><small>Last profile update</small><b>' + esc(formatDate(customer.updatedAt)) + '</b></div>' +
+    '<div><small>Orders in current Admin Panel data</small><b>' + orders.length + '</b></div>' +
+    '<div><small>Repairs in current Admin Panel data</small><b>' + repairs.length + '</b></div>' +
+    '<div><small>Wishlist products</small><b>' + wishlistIds.length + '</b></div></div>' +
+    '<h3>Saved addresses</h3>' +
+    (addressRows.length ? '<ul>' + addressRows.join("") + '</ul>' : '<p class="muted">No saved addresses on this profile.</p>') +
+    '<p class="notice">Order and repair counts above use records already loaded in this Admin Panel session; they are not complete historical totals.</p>';
+  openAdminModal("orderDetailsModal");
+}
+
+async function loadMoreCustomers() {
+  if (state.customersLoadingMore || !state.customersHasMore || !state.customersCursor) return;
+  state.customersLoadingMore = true;
+  render();
+  try {
+    const rows = await listNextCustomersPage(state.customersCursor);
+    const byId = new Map(state.customers.map((customer) => [customer.id, customer]));
+    rows.forEach((customer) => byId.set(customer.id, customer));
+    state.customers = [...byId.values()];
+    if (rows.length) state.customersCursor = rows.at(-1).ref.path;
+    state.customersHasMore = rows.length >= ADMIN_STATE_READ_LIMIT;
+    render();
+  } catch (error) {
+    msg(error.message || "More customers could not be loaded.", true);
+  } finally {
+    state.customersLoadingMore = false;
+    render();
+  }
+}
+
 $("customersTable").onclick = async (event) => {
+  const viewButton = event.target.closest("[data-view-customer]");
+  if (viewButton) {
+    showCustomerDetails(viewButton.dataset.viewCustomer);
+    return;
+  }
   const button = event.target.closest("[data-delete-customer]");
   if (!button) return;
   const uid = button.dataset.deleteCustomer;
-  if (!uid || !confirm("আপনি কি নিশ্চিতভাবে এই কাস্টমারের রেকর্ডটি ডিলিট করতে চান?")) return;
+  if (!uid || !confirm("শুধু users/" + uid + " প্রোফাইল ডকুমেন্টটি মুছে যাবে। Firebase Authentication অ্যাকাউন্ট, অর্ডার, রিপেয়ার বুকিং বা nested collection মুছবে না। চালিয়ে যাবেন?")) return;
   try {
     await deleteDocument("users/" + uid);
     state.customers = state.customers.filter((item) => item.id !== uid);
     render();
-    msg("Customer Firestore profile document deleted. Firebase Authentication account was not deleted.");
+    msg("Only the customer profile document was deleted. Firebase Authentication, orders, repairs and nested subcollections remain unchanged.");
   } catch (error) {
     msg(error.message || "Customer record could not be deleted.", true);
   }
 };
+
+$("loadMoreCustomersBtn").onclick = () => { void loadMoreCustomers(); };
 
 let imagePreviewZoom = 1;
 function setImagePreviewZoom(value) {
