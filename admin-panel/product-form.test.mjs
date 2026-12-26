@@ -54,7 +54,7 @@ test("Product images use camera/gallery upload and direct Image URL without AI o
   assert.ok(html.includes('id="pGalleryBtn"'));
   assert.ok(html.includes('id="pCamera" type="file" accept="image/*" capture="environment"'));
   assert.ok(html.includes('id="pImage" type="file" accept="image/*" multiple hidden'));
-  assert.ok(app.includes('$("pImageUrlAddBtn").onclick'));
+  assert.ok(app.includes('$("pImageUrlAddBtn").addEventListener("click"'));
   assert.ok(app.includes('$("pCamera").addEventListener("change", addSelectedProductFiles)'));
   assert.ok(app.includes('$("pImage").addEventListener("change", addSelectedProductFiles)'));
   assert.ok(app.includes("function renderProductImagePreviews()"));
