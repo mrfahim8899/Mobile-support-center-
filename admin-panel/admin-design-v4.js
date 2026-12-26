@@ -317,6 +317,7 @@
       onAuthStateChanged(auth, async (user) => {
         liveUnsubs.forEach((unsubscribe) => { try { unsubscribe(); } catch {} });
         liveUnsubs = [];
+        thresholdListenerAdded = false;
         $("mscSalesChart")?.replaceChildren();
         if ($("mscLowStockList")) $("mscLowStockList").textContent = "Firestore থেকে ডেটা লোড হচ্ছে…";
         if ($("mscSalesChartStatus")) $("mscSalesChartStatus").textContent = "Firestore থেকে ডেটা লোড হচ্ছে…";
@@ -428,6 +429,7 @@
           liveUnsubs.push(() => window.removeEventListener("msc:admin-refresh", handleAdminRefresh));
           if (!thresholdListenerAdded) {
             window.addEventListener("msc:v4-stock-threshold", drawLowStock);
+            liveUnsubs.push(() => window.removeEventListener("msc:v4-stock-threshold", drawLowStock));
             thresholdListenerAdded = true;
           }
         } catch (error) {
