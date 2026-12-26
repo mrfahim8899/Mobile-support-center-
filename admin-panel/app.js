@@ -3099,7 +3099,8 @@ $("feedbackTable").onclick = async (event) => {
   if (!button) return;
   const item = [...state.reviews, ...state.questions].find((entry) => entry.ref.path === button.dataset.feedback);
   const kind = item?.kind || (state.questions.some((entry) => entry.ref.path === button.dataset.feedback) ? "Question" : "Review");
-  if (!confirm("Delete this " + kind.toLowerCase() + " document permanently? The customer account and related orders/repairs will remain unchanged.")) return;
+  const deleteWarning = kind === "Review" ? " Product rating summary is not recalculated by this delete action." : "";
+  if (!confirm("Delete this " + kind.toLowerCase() + " document permanently? The customer account and related orders/repairs will remain unchanged." + deleteWarning)) return;
   try {
     await deleteDocument(button.dataset.feedback);
     state.reviews = state.reviews.filter((entry) => entry.ref.path !== button.dataset.feedback);
