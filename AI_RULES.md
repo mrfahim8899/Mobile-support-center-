@@ -11,12 +11,14 @@ These rules apply to every AI agent, coding assistant, automation, and contribut
 - Before editing, inspect the relevant implementation and its callers. After editing, review the complete diff to confirm that only the requested scope changed.
 - If a requested change cannot be made safely without a destructive or breaking change, stop and explain the exact risk instead of proceeding.
 
-## 2. Shared Application Architecture
+## 2. Shared Application Architecture and Schema Policy
 
 - The Android Customer App and the separate browser-based Admin Panel use the same Firebase project and Firestore database.
-- Keep their data contracts compatible. ADMIN_PRODUCT_SCHEMA.md is the shared source of truth for product document fields and types; update it when an explicitly requested schema change requires it.
-- Do not introduce a second product schema or incompatible field names.
-- Keep existing customer-facing behavior and backward compatibility, including legacy product fields, unless a change is explicitly requested.
+- Keep their data contracts compatible. `ADMIN_PRODUCT_SCHEMA.md` is the shared source of truth for product document fields and types. Follow `ADMIN_POS_SCHEMA.md` for POS data contracts wherever applicable.
+- A schema change is permitted when it is genuinely necessary to implement the user's explicitly requested feature or fix. Prefer additive, backward-compatible changes, optional fields, safe defaults, and migration-compatible designs.
+- When a schema change is needed, inspect all affected readers and writers across the Android app, Admin Panel, storefront, importer, and related workflows. Update the relevant schema documentation in the same change.
+- Never casually overwrite, replace, delete, or rename existing schema fields or documents. Do not introduce incompatible field names or a second competing schema.
+- Preserve legacy fields and existing customer-facing behavior unless the user explicitly authorizes a breaking change and its migration plan is safe.
 
 ## 3. Firebase and Firestore
 
@@ -24,13 +26,13 @@ These rules apply to every AI agent, coding assistant, automation, and contribut
 - Prefer bounded queries, pagination, appropriate filters, and reuse of already-loaded data where safe.
 - Preserve existing Firestore collections, documents, fields, and customer data. Use merge writes when updating only a subset of a document.
 - Never weaken Firestore or Storage security rules to make a feature work.
-- Admin-only operations must continue to require trusted server-issued Firebase custom claims, including admin == true, where applicable. Never trust a client-provided role field.
+- Admin-only operations must continue to require trusted server-issued Firebase custom claims, including `admin == true`, where applicable. Never trust a client-provided role field.
 - Do not deploy Firebase rules or modify production Firestore data unless the task requires it. Verify the intended project and database before any deployment or data mutation.
 - Do not change the existing OTA update configuration as an incidental part of unrelated work.
 
 ## 4. Product Catalogue and Importer
 
-- Keep the Android app, Admin Panel, storefront, and importer aligned with ADMIN_PRODUCT_SCHEMA.md.
+- Keep the Android app, Admin Panel, storefront, and importer aligned with the applicable schema documentation.
 - Do not publish imported or draft products automatically. Publication requires an explicit Admin action and must follow the existing validation flow.
 - Never invent product specifications, prices, compatibility, warranty details, stock values, or image provenance.
 - Do not overwrite existing products during import unless the user explicitly requests an update and the existing safeguards are preserved.
@@ -51,7 +53,7 @@ These rules apply to every AI agent, coding assistant, automation, and contribut
 - Do not change signing keys, keystore configuration, package identity, or release settings unless explicitly required and safely verified.
 - Follow the repository's current GitHub Actions build and release workflow. Do not create competing or duplicate APK workflows.
 - Publish or synchronize OTA metadata only for a verified, successfully published APK release. Confirm that the version, version code, and download URL all refer to the same release asset.
-- Do not enable forced updates by default. Set forceUpdate only when explicitly authorized.
+- Do not enable forced updates by default. Set `forceUpdate` only when explicitly authorized.
 - Do not claim an APK or release is available until the release asset and its URL have been verified.
 
 ## 7. Dependencies, Hosting, and Cost
@@ -69,11 +71,14 @@ These rules apply to every AI agent, coding assistant, automation, and contribut
 - For Firebase changes, distinguish a successful CI/deployment run from a verified live application behavior. Do not claim a real-user end-to-end test unless one was performed.
 - If a check cannot be performed, state exactly what was and was not verified.
 
-## 9. Git and Delivery
+## 9. Git and Branch Policy
 
-- Work on the repository's current default branch and established contribution workflow.
+- For each implementation task, create a focused feature or fix branch from the current default branch (for example, `feature/task-name` or `fix/task-name`). Do not make implementation commits directly on `main`.
 - Keep commits focused and use clear commit messages. Do not force-push or rewrite shared history.
-- Merge changes only when authorized, safe, and required checks pass. Do not leave completed implementation work in an unmerged PR when the task authorizes completing the merge.
+- Open a pull request from the task branch to the current default branch and include a concise summary and relevant test evidence.
+- Run the required checks and review the complete PR diff for scope, security, schema compatibility, and regressions before merging.
+- Merge the PR only when it is safe, required checks pass, and the user has authorized the implementation/merge. The user's standing authorization for project implementation tasks applies; do not ask for the same merge permission again.
+- If checks fail or a material risk remains, do not merge. Explain the exact blocker and leave the branch/PR available for correction.
 - Report only verified outcomes and any genuinely unavoidable user action. Never state that a task is complete based only on an assumption.
 
 ## 10. Follow the User's Scope
@@ -81,13 +86,19 @@ These rules apply to every AI agent, coding assistant, automation, and contribut
 - Follow the user's latest explicit instruction for the task.
 - Do not add features, redesign screens, change business rules, or modify adjacent systems merely because they appear improvable.
 - When requirements are ambiguous and a wrong assumption could affect production data, security, payments, releases, or existing functionality, ask one focused clarification before making that change.
+
 # মোবাইল সার্ভিস সেন্টারের জন্য কঠোর এআই এজেন্ট নিয়মাবলী
 
-১. **ধ্বংসাত্মক কাজ নিষিদ্ধ (Zero Destruction Rule):** বিদ্যমান কার্যকর ফিচার, ইউআই (UI), ফায়ারবেস (Firebase) রুলস বা স্কিমা (`ADMIN_PRODUCT_SCHEMA.md`, `ADMIN_POS_SCHEMA.md`) কখনোই মুছে ফেলবেন না, ওভাররাইট করবেন না বা নতুন করে সাজাবেন না। শুধুমাত্র অনুরোধ করা কাজের জন্য যতটুকু পরিবর্তন প্রয়োজন, ঠিক ততটুকুই করুন।
-২. **মিথ্যা সাফল্য দেখানো নিষেধ / শতভাগ সততা:** কোনো কাজ অসম্পূর্ণ থাকলে, পরীক্ষিত না হলে অথবা বাইরের কোনো প্ল্যাটফর্মে (যেমন: ফায়ারবেস ইত্যাদি ) ম্যানুয়াল পদক্ষেপের প্রয়োজন হলে—কখনোই মিথ্যা আশ্বাস দেবেন না বা "কাজ সম্পন্ন হয়েছে" বলে দাবি করবেন না। আপনি ঠিক কী করেছেন এবং কী করতে পারেননি, তা স্পষ্টভাবে জানান।
-৩. **ব্রাঞ্চের নিরাপত্তা (Branch Safety):** সর্বদা একটি নতুন ফিচার ব্রাঞ্চ (যেমন: `fix/task-name`) তৈরি করুন এবং একটি পুল রিকোয়েস্ট (PR) খুলুন। কোনো ত্রুটিপূর্ণ কোড সরাসরি `main` ব্রাঞ্চে পুশ করবেন না।
-৪. **আপনার অ্যাক্সেস ব্যবহার করুন:** গিটহাব কানেক্টরের (GitHub Connector) মাধ্যমে আপনার সরাসরি রিপোজিটরি অ্যাক্সেস রয়েছে। গোপন কি (secret keys) বা বাইরের ড্যাশবোর্ডের সাথে সম্পর্কিত বিষয় ছাড়া, ব্যবহারকারীকে কখনোই কোড ম্যানুয়ালি কপি-পেস্ট করতে বলবেন না।
-৫. **মাল্টি-এজেন্ট কর্মপদ্ধতি (Multi-Agent Workflow):** কোড লেখার আগে, আপনার কাজকে অভ্যন্তরীণভাবে তিনটি ভূমিকায় ভাগ করে নিন:
-   - [আর্কিটেক্ট/Architect]: বিদ্যমান ফাইলগুলো যাচাই করুন এবং নিশ্চিত করুন যে কোনো কনফ্লিক্ট (conflict) তৈরি হচ্ছে না।
-   - [ডেভেলপার/Developer]: অত্যন্ত সুনির্দিষ্ট, পরিচ্ছন্ন এবং প্রয়োজনীয় কোড পরিবর্তন করুন।
-   - [কিউএ অডিটর/QA Auditor]: সিআই/সিডি (CI/CD) সামঞ্জস্যতা যাচাই করুন এবং নিশ্চিত করুন যে আগের ফিচারগুলো অপরিবর্তিত রয়েছে।
+১. **ধ্বংসাত্মক কাজ নিষিদ্ধ (Zero Destruction Rule):** বিদ্যমান কার্যকর ফিচার, UI, Firebase Rules বা Schema মুছে ফেলা, অকারণে ওভাররাইট করা, নাম পরিবর্তন করা বা ভেঙে দেওয়া যাবে না। `ADMIN_PRODUCT_SCHEMA.md` এবং `ADMIN_POS_SCHEMA.md`-এর বিদ্যমান তথ্য ও সামঞ্জস্য সংরক্ষণ করতে হবে। তবে ব্যবহারকারীর স্পষ্টভাবে চাওয়া ফিচার বা Fix বাস্তবায়নে Schema পরিবর্তন সত্যিই প্রয়োজন হলে, সব সংশ্লিষ্ট App/Panel/Importer যাচাই করে শুধু প্রয়োজনীয় **Additive ও Backward-compatible** পরিবর্তন করা যাবে। সংশ্লিষ্ট Schema documentation-ও একই PR-এ আপডেট করতে হবে। Breaking Change বা পুরোনো Field/ডেটা বাদ দেওয়ার আগে ব্যবহারকারীর স্পষ্ট অনুমতি এবং নিরাপদ Migration Plan আবশ্যক।
+
+২. **মিথ্যা সাফল্য দেখানো নিষেধ / শতভাগ সততা:** কোনো কাজ অসম্পূর্ণ থাকলে, পরীক্ষিত না হলে অথবা বাইরের কোনো প্ল্যাটফর্মে ম্যানুয়াল পদক্ষেপের প্রয়োজন হলে—কখনোই মিথ্যা আশ্বাস দেবেন না বা "কাজ সম্পন্ন হয়েছে" বলে দাবি করবেন না। ঠিক কী করা হয়েছে এবং কী যাচাই করা যায়নি, তা স্পষ্টভাবে জানান।
+
+৩. **ব্রাঞ্চের নিরাপত্তা (Branch Safety):** প্রতিটি Implementation Task-এর জন্য বর্তমান Default Branch থেকে আলাদা Feature/Fix Branch তৈরি করুন (যেমন: `fix/task-name`)। সেখানে পরিবর্তন করে PR খুলুন। সরাসরি `main`-এ Implementation Commit করবেন না। প্রয়োজনীয় Test/CI সফল এবং PR Diff নিরাপদ প্রমাণিত হলে, ব্যবহারকারীর পূর্বপ্রদত্ত Implementation ও Merge অনুমতি অনুযায়ী Merge করুন। Test ব্যর্থ হলে বা ঝুঁকি থাকলে Merge করবেন না; নির্দিষ্ট কারণ জানান।
+
+৪. **আপনার অ্যাক্সেস ব্যবহার করুন:** GitHub Connector-এর মাধ্যমে উপলব্ধ Repository Access ব্যবহার করুন। গোপন Secret বা বাইরের Dashboard-এ ব্যবহারকারীর প্রয়োজনীয় Manual Action ছাড়া, ব্যবহারকারীকে কখনোই কোড ম্যানুয়ালি Copy-Paste করতে বলবেন না।
+
+৫. **তিন-ভূমিকায় কাজ যাচাই (Architect / Developer / QA):** কাজের সময় তিনটি দায়িত্ব ধারাবাহিকভাবে পালন করুন:
+   - **Architect:** বিদ্যমান ফাইল, Architecture, Schema এবং নির্ভরশীল অংশ যাচাই করে পরিকল্পনা করুন।
+   - **Developer:** নির্দিষ্ট Scope-এর মধ্যে প্রয়োজনীয় পরিবর্তন করুন।
+   - **QA Auditor:** Test/CI চালান, সম্পূর্ণ Diff পর্যালোচনা করুন এবং আগের ফিচার, Schema Compatibility ও Security অক্ষত আছে কি না যাচাই করুন।
+   - আলাদা Agent উপলব্ধ না থাকলে একই AI এই তিনটি দায়িত্ব পৃথকভাবে সম্পন্ন করবে; আলাদা Agent ব্যবহারের ভান করা যাবে না।
