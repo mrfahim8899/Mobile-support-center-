@@ -1721,7 +1721,7 @@ async function autoFillProductFromAI() {
 
 let bulkProductDrafts = [];
 let bulkJsonUploadInProgress = false;
-const BULK_JSON_REQUIRED_KEYS = ["name","brand","model","warranty","price","stock","regularPrice","category","subCategory","badge","colors","description","specifications","imageUrl"];
+const BULK_JSON_REQUIRED_KEYS = ["name", "category", "price", "stock"];
 
 function setBulkJsonProgress(completed, total, statusText) {
   const wrap = $("bulkJsonProgressWrap");
@@ -1747,11 +1747,11 @@ function validateBulkJsonProducts(rawText) {
   let parsed;
   try { parsed = JSON.parse(rawText); } catch (error) { throw new Error("JSON syntax ভুল: " + error.message); }
   if (!Array.isArray(parsed)) throw new Error("Root value অবশ্যই JSON array হতে হবে।");
-  if (parsed.length < 50 || parsed.length > 100) throw new Error("একবারে ৫০ থেকে ১০০টি product দিতে হবে। বর্তমানে " + parsed.length + "টি আছে।");
+  if (parsed.length < 5 || parsed.length > 100) throw new Error("একবারে ৫ থেকে ১০০টি product দিতে হবে। বর্তমানে " + parsed.length + "টি আছে।");
   return parsed.map((item, index) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("Product " + (index + 1) + " একটি JSON object নয়।");
     const missing = BULK_JSON_REQUIRED_KEYS.filter(key => !Object.prototype.hasOwnProperty.call(item, key));
-    if (missing.length) throw new Error("Product " + (index + 1) + "-এ field নেই: " + missing.join(", "));
+    if (missing.length) throw new Error("Product " + (index + 1) + "-এ প্রয়োজনীয় field নেই: " + missing.join(", "));
     const name = String(item.name ?? "").trim();
     const category = String(item.category ?? "").trim();
     if (!name) throw new Error("Product " + (index + 1) + "-এর name খালি।");
@@ -1760,100 +1760,47 @@ function validateBulkJsonProducts(rawText) {
     if (!Number.isFinite(price) || price <= 0) throw new Error("Product " + (index + 1) + "-এর price ০-এর বেশি হতে হবে।");
     const stock = Number(item.stock);
     if (!Number.isSafeInteger(stock) || stock < 0) throw new Error("Product " + (index + 1) + "-এর stock ০ বা তার বেশি পূর্ণসংখ্যা হতে হবে।");
-    const regularPrice = item.regularPrice === "" || item.regularPrice === null ? null : Number(item.regularPrice);
+    const regularPrice = item.regularPrice === "" || item.regularPrice == null ? null : Number(item.regularPrice);
     if (regularPrice !== null && (!Number.isFinite(regularPrice) || regularPrice <= price)) throw new Error("Product " + (index + 1) + "-এর regularPrice price-এর চেয়ে বেশি হতে হবে।");
-    const colors = Array.isArray(item.colors) ? item.colors.map(value => String(value).trim()).filter(Boolean) : typeof item.colors === "string" ? parseModelList(item.colors) : null;
-    if (!colors) throw new Error("Product " + (index + 1) + "-এর colors array অথবা comma-separated string হতে হবে।");
+    const colors = Array.isArray(item.colors) ? item.colors.map(value => String(value).trim()).filter(Boolean) : typeof item.colors === "string" ? parseModelList(item.colors) : [];
     const suppliedImageUrl = String(item.imageUrl ?? "").trim();
-    const imageUrl = suppliedImageUrl || categoryImageUrl(category);
-    if (imageUrl) {
+    if (suppliedImageUrl) {
       let url;
-      try { url = new URL(imageUrl); } catch { throw new Error("Product " + (index + 1) + "-এর imageUrl সঠিক URL নয়।"); }
+      try { url = new URL(suppliedImageUrl); } catch { throw new Error("Product " + (index + 1) + "-এর imageUrl সঠিক URL নয়।"); }
       if (url.protocol !== "https:" || url.username || url.password) throw new Error("Product " + (index + 1) + "-এর imageUrl public HTTPS হতে হবে।");
     }
     return {
       name, brand: String(item.brand ?? "").trim(), model: String(item.model ?? "").trim(),
       warranty: String(item.warranty ?? "").trim(), price, stock, regularPrice,
-      category, subCategory: String(item.subCategory ?? "").trim(), badge: String(item.badge ?? "").trim(),
+      category, subCategory: String(item.subCategory ?? item.type ?? "").trim(), badge: String(item.badge ?? "").trim(),
       colors, description: String(item.description ?? "").trim(),
-      specifications: parseBulkJsonSpecifications(item.specifications, index), imageUrl
+      specifications: item.specifications == null ? {} : parseBulkJsonSpecifications(item.specifications, index),
+      imageUrl: suppliedImageUrl
     };
   });
 }
 async function uploadBulkJsonProducts() {
   if (bulkJsonUploadInProgress) return;
-  const button = $("bulkJsonUploadBtn");
   const status = $("bulkJsonUploadStatus");
-  let products;
   try {
-    products = validateBulkJsonProducts($("bulkProductsJsonInput").value.trim());
+    const products = validateBulkJsonProducts($("bulkProductsJsonInput").value.trim());
+    if (!auth.currentUser) throw new Error("প্রিভিউ দেখতে Admin হিসেবে লগইন করুন।");
+    bulkProductDrafts = products.map(product => ({
+      ...product,
+      type: product.subCategory,
+      originalPrice: product.regularPrice ?? "",
+      compatibility: {},
+      imageUrl: product.imageUrl || categoryImageUrl(product.category)
+    }));
+    renderBulkPreview();
+    $("bulkPreviewWrap").classList.remove("hidden");
+    $("bulkSaveStatus").textContent = "";
+    status.style.color = "";
+    status.textContent = products.length + "টি পণ্যের প্রিভিউ তৈরি হয়েছে। তথ্য ও ছবি যাচাই/এডিট করে নিচের Add All বাটনে চাপুন। এখনো Firestore-এ সেভ হয়নি।";
+    $("bulkPreviewWrap").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (error) {
     status.textContent = error.message || "JSON validation failed.";
     status.style.color = "#ff8585";
-    return;
-  }
-  if (!auth.currentUser) {
-    status.textContent = "Firestore-এ সেভ করতে Admin হিসেবে লগইন করুন।";
-    status.style.color = "#ff8585";
-    return;
-  }
-  const startId = Math.max(0, ...state.products.map(product => Number(product.id) || 0)) + 1;
-  if (!Number.isSafeInteger(startId) || startId <= 0 || startId + products.length - 1 > Number.MAX_SAFE_INTEGER) {
-    status.textContent = "নতুন Product ID তৈরি করা যাচ্ছে না। Product list refresh করুন।";
-    status.style.color = "#ff8585";
-    return;
-  }
-  const entries = products.map((product, index) => {
-    const id = startId + index;
-    const images = [product.imageUrl || categoryImageUrl(product.category)];
-    const data = {
-      id, name: product.name, brand: product.brand, modelSku: product.model, warranty: product.warranty,
-      price: product.price, ...(product.regularPrice === null ? {} : { originalPrice: product.regularPrice }),
-      stockQuantity: product.stock, stock: product.stock, inStock: product.stock > 0,
-      category: product.category, badge: product.badge,
-      type: productTypeCode(product.category, product.subCategory),
-      productSubcategory: product.subCategory, colors: product.colors,
-      description: product.description, specifications: product.specifications,
-      imageUrl: product.imageUrl || categoryImageUrl(product.category), images, productStatus: "published",
-      createdAt: new Date(), updatedAt: new Date()
-    };
-    return { path: "products/" + id, data, createOnly: true, product: { ...data, ref: { path: "products/" + id } } };
-  });
-  bulkJsonUploadInProgress = true;
-  button.disabled = true;
-  $("smartBulkImportCloseBtn").disabled = true;
-  $("bulkGenerateBtn").disabled = true;
-  status.style.color = "";
-  let completed = 0;
-  const batchSize = 10;
-  setBulkJsonProgress(0, entries.length, "Uploading 0 of " + entries.length + "...");
-  try {
-    for (let offset = 0; offset < entries.length; offset += batchSize) {
-      const chunk = entries.slice(offset, offset + batchSize);
-      await commitDocumentUpdates(chunk, chunk.map((entry) => entry.data.category));
-      completed += chunk.length;
-      const saved = chunk.map(entry => entry.product);
-      state.products.push(...saved);
-      render();
-      setBulkJsonProgress(completed, entries.length, "Uploading " + completed + " of " + entries.length + "...");
-      status.textContent = completed === entries.length ? "সব product Firestore-এ সেভ হয়েছে।" : completed + " of " + entries.length + "টি সেভ হয়েছে…";
-      await new Promise(resolve => window.setTimeout(resolve, 0));
-    }
-    document.dispatchEvent(new CustomEvent("msc:products-changed"));
-    $("bulkProductsJsonInput").value = "";
-    status.textContent = completed + "টি product active Firestore products collection-এ সফলভাবে যোগ হয়েছে।";
-    window.showAdminToast?.(completed + "টি product Firestore-এ সেভ হয়েছে।", "success");
-    setBulkJsonProgress(completed, entries.length, "Completed " + completed + " of " + entries.length + ".");
-  } catch (error) {
-    status.textContent = completed + " of " + entries.length + "টি সেভ হয়েছে। বাকি অংশ ব্যর্থ: " + (error.message || "Firestore error");
-    status.style.color = "#ff8585";
-    setBulkJsonProgress(completed, entries.length, "Stopped at " + completed + " of " + entries.length + ".");
-    window.showAdminToast?.(status.textContent, "danger");
-  } finally {
-    bulkJsonUploadInProgress = false;
-    button.disabled = false;
-    $("smartBulkImportCloseBtn").disabled = false;
-    $("bulkGenerateBtn").disabled = false;
   }
 }
 function bulkStatus(message, error = false) {
@@ -1873,8 +1820,9 @@ function renderBulkPreview() {
   wrap.classList.toggle("hidden", !bulkProductDrafts.length);
   host.innerHTML = bulkProductDrafts.map((p, i) => `<article class="bulk-preview-card" data-bulk-card="${i}">
     <h4>${i + 1}. ${esc(p.name || p.model || "Product")}</h4>
-    ${p.imageUrl ? `<img class="bulk-preview-image" src="${esc(p.imageUrl)}" alt="Product image">` : '<div class="bulk-preview-image" style="display:grid;place-items:center;color:var(--muted)">ছবি পাওয়া যায়নি — পরে যোগ করুন</div>'}
+    <img class="bulk-preview-image" data-bulk-image-preview="${i}" src="${esc(p.imageUrl || "")}" alt="Product image" style="${p.imageUrl ? "" : "display:none"}"><div class="bulk-preview-image" data-bulk-image-empty="${i}" style="display:${p.imageUrl ? "none" : "grid"};place-items:center;color:var(--muted)">ছবি যোগ করুন</div>
     <label>Product Name</label><input data-bulk-field="name" value="${esc(p.name)}">
+    <label>Product Image URL (HTTPS)</label><input data-bulk-field="imageUrl" type="url" value="${esc(p.imageUrl || "")}" placeholder="https://...">
     <div class="bulk-two"><div><label>Brand</label><input data-bulk-field="brand" value="${esc(p.brand)}"></div><div><label>Model / SKU</label><input data-bulk-field="model" value="${esc(p.model)}"></div></div>
     <div class="bulk-two"><div><label>Price (৳)</label><input data-bulk-field="price" type="number" min="0" step=".01" value="${esc(p.price)}"></div><div><label>Regular / MRP Price (৳)</label><input data-bulk-field="originalPrice" type="number" min="0" step=".01" value="${esc(p.originalPrice || "")}"></div></div>
     <div class="bulk-two"><div><label>Stock</label><input data-bulk-field="stock" type="number" min="0" step="1" value="${esc(p.stock)}"></div><div><label>Warranty</label><input data-bulk-field="warranty" value="${esc(p.warranty)}"></div></div>
@@ -1895,6 +1843,7 @@ $("bulkPreviewCards").addEventListener("input", event => {
   if (!p) return;
   if (field === "specifications") p.specifications = specs(event.target.value);
   else if (field === "colors") p.colors = parseModelList(event.target.value);
+  else if (field === "imageUrl") { p.imageUrl = event.target.value.trim(); const image = card.querySelector("[data-bulk-image-preview]"); const empty = card.querySelector("[data-bulk-image-empty]"); if (image) { image.src = p.imageUrl; image.style.display = p.imageUrl ? "" : "none"; } if (empty) empty.style.display = p.imageUrl ? "none" : "grid"; }
   else if (COMPATIBILITY_FIELDS.some(([key]) => key === field)) {
     p.compatibility ||= {};
     p.compatibility[field] = parseModelList(event.target.value);
@@ -1952,17 +1901,22 @@ async function saveBulkProducts() {
       if (!Number.isSafeInteger(stock) || stock < 0) throw new Error("প্রোডাক্ট "+(i+1)+"-এর Stock পূর্ণসংখ্যা হতে হবে।");
       return p;
     });
-    const startId = Math.max(0,...state.products.map(p=>Number(p.id)||0))+1;
+    const startId = await getNextProductId();
     const entries = drafts.map((p,i)=> {
       const id = startId+i;
-      const images = p.imageUrl ? [p.imageUrl] : [];
-      return {path:"products/"+id,data:{id,name:String(p.name).trim(),brand:String(p.brand||"").trim(),modelSku:String(p.model||"").trim(),warranty:String(p.warranty||"").trim(),specifications:p.specifications&&typeof p.specifications==="object"?p.specifications:{},description:String(p.description||"").trim(),price:Number(p.price),originalPrice:p.originalPrice===""||p.originalPrice==null?undefined:Number(p.originalPrice),stockQuantity:Number(p.stock),stock:Number(p.stock),inStock:Number(p.stock)>0,category:String(p.category).trim(),badge:String(p.badge||"").trim(),type:productTypeCode(p.category,p.type),productSubcategory:String(p.type||"").trim(),colors:Array.isArray(p.colors)?p.colors:[],...Object.fromEntries(COMPATIBILITY_FIELDS.map(([field])=>[field,parseModelList(p.compatibility?.[field])])),imageUrl:images[0]||"",images,createdAt:new Date(),updatedAt:new Date()},createOnly:true};
+      const images = p.imageUrl ? [p.imageUrl] : [categoryImageUrl(p.category)].filter(Boolean);
+      return {path:"products/"+id,data:{id,name:String(p.name).trim(),brand:String(p.brand||"").trim(),modelSku:String(p.model||"").trim(),warranty:String(p.warranty||"").trim(),specifications:p.specifications&&typeof p.specifications==="object"?p.specifications:{},description:String(p.description||"").trim(),price:Number(p.price),originalPrice:p.originalPrice===""||p.originalPrice==null?undefined:Number(p.originalPrice),stockQuantity:Number(p.stock),stock:Number(p.stock),inStock:Number(p.stock)>0,category:String(p.category).trim(),badge:String(p.badge||"").trim(),type:productTypeCode(p.category,p.type),productSubcategory:String(p.type||"").trim(),colors:Array.isArray(p.colors)?p.colors:[],productStatus:"published",...Object.fromEntries(COMPATIBILITY_FIELDS.map(([field])=>[field,parseModelList(p.compatibility?.[field])])),imageUrl:images[0]||"",images,createdAt:new Date(),updatedAt:new Date()},createOnly:true};
     });
     for (let offset=0;offset<entries.length;offset+=400) {
       $("bulkSaveStatus").textContent = "Firestore-এ "+Math.min(offset+400,entries.length)+"/"+entries.length+"টি সেভ হচ্ছে…";
       const batch = entries.slice(offset,offset+400);
       await commitDocumentUpdates(batch, batch.map((entry) => entry.data.category));
     }
+    const savedProducts = entries.map(entry => ({ ...entry.data, id: String(entry.data.id), productStatus: "published", ref: { path: entry.path } }));
+    state.products = [...savedProducts, ...state.products].slice(0, ADMIN_STATE_READ_LIMIT);
+    render();
+    document.dispatchEvent(new CustomEvent("msc:products-changed"));
+    $("bulkProductsJsonInput").value = "";
     bulkProductDrafts = [];
     $("bulkPreviewCards").innerHTML = "";
     $("bulkPreviewWrap").classList.add("hidden");

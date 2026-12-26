@@ -318,3 +318,16 @@ test("Dashboard revenue, chart and stock panels share one bounded Firestore snap
   assert.ok(!adminDesign.includes('getDocs(query(collection(db, "posSales")'));
   assert.ok(!adminDesign.includes('getDocs(query(collection(db, "products")'));
 });
+
+
+test("Direct JSON Array Upload accepts 5–100 products, previews editable fields and publishes only after Add All", () => {
+  assert.match(app, /parsed\.length < 5 \|\| parsed\.length > 100/);
+  assert.ok(app.includes('status.textContent = products.length + "টি পণ্যের প্রিভিউ তৈরি হয়েছে।'));
+  assert.ok(app.includes('data-bulk-field="imageUrl"'));
+  assert.ok(app.includes('data-bulk-image-preview'));
+  assert.ok(app.includes('const startId = await getNextProductId();'));
+  assert.ok(app.includes('productStatus:"published"'));
+  assert.ok(app.includes('document.dispatchEvent(new CustomEvent("msc:products-changed"))'));
+  assert.ok(html.includes("Direct JSON Array Upload (5–100 Products)"));
+  assert.ok(html.includes("Add All Products to App & Website"));
+});
