@@ -23,6 +23,8 @@ data class AppCheckoutSettings(
     val bkashNumber: String = "01789106501",
     val nagadEnabled: Boolean = true,
     val nagadNumber: String = "01847663254",
+    val rocketEnabled: Boolean = false,
+    val rocketMerchantNumber: String = "",
     val codEnabled: Boolean = true,
     val pekuaDelivery: Double = 0.0,
     val outsideDelivery: Double = 0.0,
