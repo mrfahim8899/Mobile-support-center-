@@ -1328,7 +1328,7 @@ async function uploadBulkJsonProducts() {
   try {
     for (let offset = 0; offset < entries.length; offset += batchSize) {
       const chunk = entries.slice(offset, offset + batchSize);
-      await commitDocumentUpdates(chunk);
+      await commitDocumentUpdates(chunk, chunk.map((entry) => entry.data.category));
       completed += chunk.length;
       const saved = chunk.map(entry => entry.product);
       state.products.push(...saved);
@@ -2137,7 +2137,10 @@ document.addEventListener("msc:bulk-edit", async (event) => {
   if (["published","draft","archived"].includes(event.detail?.productStatus)) patch.productStatus = event.detail.productStatus;
   if (!targets.length || !Object.keys(patch).length) return;
   try {
-    await commitDocumentUpdates(targets.map((product) => ({ path: "products/" + product.id, data: { ...patch, updatedAt: new Date() } })));
+    await commitDocumentUpdates(
+      targets.map((product) => ({ path: "products/" + product.id, data: { ...patch, updatedAt: new Date() } })),
+      patch.category ? [patch.category] : []
+    );
     targets.forEach((product) => Object.assign(product, patch));
     render(); msg("Selected product information updated.");
     document.dispatchEvent(new CustomEvent("msc:products-changed"));
