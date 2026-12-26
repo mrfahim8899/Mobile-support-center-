@@ -7,14 +7,14 @@ package com.example.model
  */
 object ProductImageResolver {
     private val directImageKeys = listOf(
-        "imageUrl", "imageURL", "image_url", "image", "thumbnailUrl",
+        "imageUrl", "imageURL", "image_url", "image", "img", "thumbnailUrl",
         "thumbnail", "photoUrl", "photoURL", "picture"
     )
 
     fun resolve(fields: Map<String, Any?>): List<String> {
         val candidates = mutableListOf<String>()
         directImageKeys.forEach { key -> collect(fields[key], candidates, allowNested = true) }
-        listOf("images", "gallery", "photos", "productImages").forEach { key ->
+        listOf("images", "imageUrls", "gallery", "photos", "productImages").forEach { key ->
             collect(fields[key], candidates, allowNested = true)
         }
         return candidates.map { it.trim() }
