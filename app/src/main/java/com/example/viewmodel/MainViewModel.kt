@@ -525,6 +525,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     legacyProductPagination = true
                     lastProductDocument = snapshot.documents.lastOrNull()
                     _hasMoreProducts.value = snapshot.size() == 20
+                } else if (lastProductDocument == null && snapshot.documents.isNotEmpty()) {
+                    // A product may be created after an initially empty catalogue.
+                    legacyProductPagination = true
+                    lastProductDocument = snapshot.documents.lastOrNull()
+                    _hasMoreProducts.value = snapshot.size() == 20
                 }
                 snapshot.documents.forEach { document ->
                     loadedProductDocuments[document.id] = document
