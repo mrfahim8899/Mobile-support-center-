@@ -1529,7 +1529,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         estimatedCost = doc.getDouble("estimatedCost") ?: doc.getLong("estimatedCost")?.toDouble() ?: 0.0,
                         finalCost = doc.getDouble("finalCost") ?: doc.getLong("finalCost")?.toDouble(),
                         technicianNote = doc.getString("technicianNote") ?: "",
-                        status = doc.getString("status") ?: "Pending",
+                        status = doc.getString("status") ?: doc.getString("trackingStatus") ?: "Unknown",
                         dateCreated = doc.getString("dateCreated") ?: ""
                     )
                 }.getOrNull()
