@@ -233,3 +233,8 @@ test("Single product Add/Edit/Delete updates the bounded local Admin list withou
   assert.ok(!app.slice(saveStart, saveEnd).includes("listCollection("), "Product save must not trigger another collection read.");
   assert.ok(app.includes("const ADMIN_STATE_READ_LIMIT = 100;"));
 });
+
+
+test("Editing legacy products preserves stock stored in the stock alias", () => {
+  assert.match(app, /\$\("pStock"\)\.value = Number\(product\.stockQuantity \?\? product\.stock \?\? 0\)/);
+});
