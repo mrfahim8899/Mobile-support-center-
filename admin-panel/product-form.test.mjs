@@ -251,6 +251,6 @@ test("Customer management uses bounded cursor pagination, safe profile details a
   assert.ok(app.includes("function showCustomerDetails(uid)"));
   assert.ok(app.includes('$("orderDetailsTitle").textContent = "Order details";'));
   assert.ok(app.includes("state.customers = [...byId.values()]"));
-  assert.ok(app.includes("orders and repairs in this Admin Panel session"));
+  assert.ok(app.includes("records already loaded in this Admin Panel session"));
   assert.ok(app.includes("Firebase Authentication, orders, repairs and nested subcollections remain unchanged."));
 });
