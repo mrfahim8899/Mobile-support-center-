@@ -416,7 +416,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         name = doc.getString("name") ?: return@runCatching null,
                         price = doc.getDouble("price") ?: 0.0,
                         originalPrice = doc.getDouble("originalPrice"),
-                        category = doc.getString("category") ?: "Other",
+                        category = doc.getString("category")?.trim()?.takeIf { it.isNotBlank() } ?: "Other",
                         badge = doc.getString("badge"),
                         colors = (doc.get("colors") as? List<*>)?.mapNotNull { it as? String } ?: listOf("#2B2F33"),
                         description = doc.getString("description") ?: "",
