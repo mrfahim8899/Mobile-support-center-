@@ -522,7 +522,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 if (snapshot == null) return@addSnapshotListener
 
-                if (!hasLoadedMoreProducts && (!hasInitializedProducts || lastProductDocument == null)) {
+                if (!hasLoadedMoreProducts) {
                     legacyProductPagination = true
                     lastProductDocument = snapshot.documents.lastOrNull()
                     _hasMoreProducts.value = snapshot.size() == 20
