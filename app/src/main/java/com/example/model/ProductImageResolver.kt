@@ -38,7 +38,6 @@ object ProductImageResolver {
     private fun isSupportedImageSource(value: String): Boolean {
         val normalized = value.trim().lowercase()
         return normalized.startsWith("https://") ||
-            normalized.startsWith("http://") ||
             normalized.startsWith("data:image/")
     }
 }
