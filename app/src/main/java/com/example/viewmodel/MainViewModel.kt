@@ -628,11 +628,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadProductFeedback(productId: Int) {
         clearProductFeedbackListeners()
-
-        reviewsListener?.remove()
-        questionsListener?.remove()
-        _productReviews.value = emptyList()
-        _productQuestions.value = emptyList()
         val productRef = db.collection("products").document(productId.toString())
         reviewsListener = productRef.collection("reviews")
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
@@ -651,6 +646,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         questionsListener = productRef.collection("questions")
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(50)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     showToast(error.localizedMessage ?: "Questions could not be loaded")
