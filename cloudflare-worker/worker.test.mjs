@@ -14,7 +14,7 @@ const unsignedToken = tokenHeader + "." + tokenClaims;
 const signature = base64url(await webcrypto.subtle.sign("RSASSA-PKCS1-v1_5", testKeyPair.privateKey, new TextEncoder().encode(unsignedToken)));
 const adminAuthorization = "Bearer " + unsignedToken + "." + signature;
 function aiRequest(url, init) { const headers = new Headers(init.headers || {}); headers.set("Authorization", adminAuthorization); return new Request(url, { ...init, headers }); }
-function setMockFetch(handler) { setMockFetch(async (url, options = {}) => { if (String(url).includes("securetoken@system.gserviceaccount.com")) return new Response(JSON.stringify({ keys: [testPublicJwk] }), { status: 200 }); return handler(url, options); }; }
+function setMockFetch(handler) { globalThis.fetch = async (url, options = {}) => { if (String(url).includes("securetoken@system.gserviceaccount.com")) return new Response(JSON.stringify({ keys: [testPublicJwk] }), { status: 200 }); return handler(url, options); }; }
 
 const originalFetch = globalThis.fetch;
 
@@ -296,7 +296,7 @@ test("bulk product research keeps valid products when another model fails valida
   const invalid = { ...valid, name: "", model: "", category: "Smartphone", type: "Android smartphone", specifications: {} };
   const original = globalThis.fetch;
   let groqCalls = 0;
-  globalThis.fetch = async (url, options = {}) => {
+  setMockFetch(async (url, options = {}) => {
     if (String(url).includes("api.exa.ai/search")) {
       return new Response(JSON.stringify({ results: [{ title: "Product source", url: "https://example.com/source", text: "Verified product details and Bangladesh listing." }] }), { status: 200 });
     }
