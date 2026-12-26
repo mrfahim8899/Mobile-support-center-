@@ -241,6 +241,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var cartLoadedUid: String? = null
     private var myReviewsLoadingUid: String? = null
     private var myReviewsLoadedUid: String? = null
+    private var myReviewsRequestVersion = 0
 
     private val _appSettings = MutableStateFlow(AppRemoteSettings())
     val appSettings: StateFlow<AppRemoteSettings> = _appSettings.asStateFlow()
@@ -691,6 +692,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (type == "review") {
                     loadCustomerReviews()
                     myReviewsLoadedUid = null
+                    myReviewsLoadingUid = null
+                    myReviewsRequestVersion++
                     loadMyReviews(user.uid)
                 }
                 showToast(if (_isBangla.value) "সফলভাবে Firestore-এ সংরক্ষিত হয়েছে" else "Your ${type} was saved")
@@ -1385,6 +1388,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         cartLoadedUid = null
         myReviewsLoadingUid = null
         myReviewsLoadedUid = null
+        myReviewsRequestVersion++
         _screenHistory.clear()
         _cartItems.value = emptyList()
         _wishlistIds.value = emptySet()
@@ -1571,6 +1575,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         myReviewsLoadingUid = uid
+        val requestVersion = ++myReviewsRequestVersion
 
         // One bounded customer-filtered collection-group query replaces per-product review reads.
         db.collectionGroup("reviews")
@@ -1578,8 +1583,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .limit(50)
             .get()
             .addOnSuccessListener { snapshot ->
-                if (auth.currentUser?.uid != uid) {
-                    if (myReviewsLoadingUid == uid) myReviewsLoadingUid = null
+                if (requestVersion != myReviewsRequestVersion || auth.currentUser?.uid != uid) {
+                    if (myReviewsLoadingUid == uid && requestVersion == myReviewsRequestVersion) myReviewsLoadingUid = null
                     return@addOnSuccessListener
                 }
                 myReviewsLoadingUid = null
@@ -1602,8 +1607,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }.sortedByDescending { it["createdAtMillis"] as? Long ?: 0L }
             }
             .addOnFailureListener { error ->
-                if (myReviewsLoadingUid == uid) myReviewsLoadingUid = null
-                showToast(error.localizedMessage ?: "Your reviews could not be loaded")
+                if (requestVersion == myReviewsRequestVersion && myReviewsLoadingUid == uid) {
+                    myReviewsLoadingUid = null
+                    showToast(error.localizedMessage ?: "Your reviews could not be loaded")
+                }
             }
     }
 
