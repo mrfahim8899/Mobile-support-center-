@@ -608,13 +608,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val productId = (document.getLong("productId")
                         ?: document.reference.parent.parent?.id?.toLongOrNull())?.toInt()
                         ?: return@mapNotNull null
-                    val product = productsById[productId] ?: return@mapNotNull null
+                    val product = productsById[productId]
                     val message = document.getString("message")?.trim().orEmpty()
                     if (message.isBlank()) return@mapNotNull null
                     CustomerReview(
                         userName = document.getString("userName")?.takeIf(String::isNotBlank) ?: "Customer",
                         message = message,
-                        productName = product.name,
+                        productName = product?.name ?: "Product #$productId",
                         createdAtMillis = document.getTimestamp("createdAt")?.toDate()?.time ?: 0L
                     )
                 }.take(10)
