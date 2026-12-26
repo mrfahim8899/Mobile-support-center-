@@ -222,7 +222,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val myReviews: StateFlow<List<Map<String, Any>>> = _myReviews.asStateFlow()
     private var reviewsListener: ListenerRegistration? = null
     private var questionsListener: ListenerRegistration? = null
+    private var productsListener: ListenerRegistration? = null
+    private var legacyProductsListener: ListenerRegistration? = null
+    private val loadedProductDocuments = linkedMapOf<String, DocumentSnapshot>()
     private var lastProductDocument: DocumentSnapshot? = null
+    private var hasInitializedProducts = false
+    private var hasLoadedMoreProducts = false
+    private var legacyProductPagination = false
+    private var legacyFallbackAttached = false
     private val _hasMoreProducts = MutableStateFlow(false)
     val hasMoreProducts: StateFlow<Boolean> = _hasMoreProducts.asStateFlow()
     private val _isLoadingMoreProducts = MutableStateFlow(false)
@@ -451,41 +458,127 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     }
 
+    /**
+     * Keep the first product page live so Admin-published products and image edits
+     * appear without restarting the customer app. Older pages remain cursor-paginated
+     * to avoid reading the full catalogue on every launch.
+     */
     private fun loadProducts() {
-        _isLoadingMoreProducts.value = true
-        db.collection("products").limit(20).get()
-            .addOnSuccessListener { snapshot ->
-                lastProductDocument = snapshot.documents.lastOrNull()
-                _hasMoreProducts.value = snapshot.size() == 20
-                val loaded = mapProductDocuments(snapshot.documents)
-                _products.value = loaded
-                loadCustomerReviews()
-                auth.currentUser?.uid?.let { uid ->
-                    loadMyReviews(uid)
-                    loadCartItems(uid)
+        productsListener?.remove()
+        productsListener = db.collection("products")
+            .orderBy("id", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(20)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    _isLoadingMoreProducts.value = false
+                    if (!hasInitializedProducts) {
+                        showToast(error.localizedMessage ?: "Products could not be loaded")
+                        attachLegacyProductsListener()
+                    }
+                    return@addSnapshotListener
                 }
-                _isLoadingMoreProducts.value = false
+                if (snapshot == null) return@addSnapshotListener
+
+                // Older product records may not have the canonical numeric "id" field.
+                // Fall back to the legacy document-ID ordering without changing those records.
+                if (snapshot.isEmpty && !hasInitializedProducts) {
+                    attachLegacyProductsListener()
+                    return@addSnapshotListener
+                }
+
+                // If the catalogue was empty on launch, initialize pagination when the
+                // first Admin-published product arrives later in this same app session.
+                if (lastProductDocument == null && snapshot.documents.isNotEmpty()) {
+                    legacyProductPagination = false
+                    lastProductDocument = snapshot.documents.lastOrNull()
+                    _hasMoreProducts.value = snapshot.size() == 20
+                }
+
+                if (!hasLoadedMoreProducts && !legacyProductPagination) {
+                    lastProductDocument = snapshot.documents.lastOrNull()
+                    _hasMoreProducts.value = snapshot.size() == 20
+                }
+                snapshot.documents.forEach { document ->
+                    loadedProductDocuments[document.id] = document
+                }
+                publishLoadedProducts()
+                finishInitialProductLoadIfNeeded()
             }
-            .addOnFailureListener { error ->
-                _isLoadingMoreProducts.value = false
-                showToast(error.localizedMessage ?: "Products could not be loaded")
+    }
+
+    private fun attachLegacyProductsListener() {
+        if (legacyFallbackAttached) return
+        legacyFallbackAttached = true
+        legacyProductsListener = db.collection("products")
+            .limit(20)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    _isLoadingMoreProducts.value = false
+                    if (!hasInitializedProducts) {
+                        showToast(error.localizedMessage ?: "Legacy products could not be loaded")
+                        finishInitialProductLoadIfNeeded()
+                    }
+                    return@addSnapshotListener
+                }
+                if (snapshot == null) return@addSnapshotListener
+
+                if (!hasLoadedMoreProducts) {
+                    legacyProductPagination = true
+                    lastProductDocument = snapshot.documents.lastOrNull()
+                    _hasMoreProducts.value = snapshot.size() == 20
+                }
+                snapshot.documents.forEach { document ->
+                    loadedProductDocuments[document.id] = document
+                }
+                publishLoadedProducts()
+                finishInitialProductLoadIfNeeded()
             }
+    }
+
+    private fun publishLoadedProducts() {
+        _products.value = loadedProductDocuments.values
+            .mapNotNull { document -> mapProductDocuments(listOf(document)).firstOrNull() }
+            .distinctBy { it.id }
+            .sortedByDescending { it.id }
+    }
+
+    private fun finishInitialProductLoadIfNeeded() {
+        if (!hasInitializedProducts) {
+            hasInitializedProducts = true
+            loadCustomerReviews()
+            auth.currentUser?.uid?.let { uid ->
+                loadMyReviews(uid)
+                loadCartItems(uid)
+            }
+        }
+        _isLoadingMoreProducts.value = false
     }
 
     fun loadMoreProducts() {
         val cursor = lastProductDocument ?: return
         if (_isLoadingMoreProducts.value || !_hasMoreProducts.value) return
         _isLoadingMoreProducts.value = true
-        db.collection("products").startAfter(cursor).limit(20).get()
+        hasLoadedMoreProducts = true
+        val nextPageQuery = if (legacyProductPagination) {
+            db.collection("products").startAfter(cursor).limit(20)
+        } else {
+            db.collection("products")
+                .orderBy("id", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                .startAfter(cursor)
+                .limit(20)
+        }
+        nextPageQuery.get()
             .addOnSuccessListener { snapshot ->
                 lastProductDocument = snapshot.documents.lastOrNull() ?: cursor
                 _hasMoreProducts.value = snapshot.size() == 20
-                val next = mapProductDocuments(snapshot.documents)
-                val currentIds = _products.value.map { it.id }.toSet()
-                _products.value = _products.value + next.filterNot { it.id in currentIds }
+                snapshot.documents.forEach { document ->
+                    loadedProductDocuments[document.id] = document
+                }
+                publishLoadedProducts()
                 _isLoadingMoreProducts.value = false
             }
             .addOnFailureListener { error ->
+                hasLoadedMoreProducts = false
                 _isLoadingMoreProducts.value = false
                 showToast(error.localizedMessage ?: "More products could not be loaded")
             }
@@ -1424,6 +1517,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ordersListener?.remove()
         repairsListener?.remove()
         appSettingsListener?.remove()
+        productsListener?.remove()
+        legacyProductsListener?.remove()
+        loadedProductDocuments.clear()
         super.onCleared()
     }
 

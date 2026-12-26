@@ -17,9 +17,22 @@ object ProductImageResolver {
         listOf("images", "imageUrls", "gallery", "photos", "productImages").forEach { key ->
             collect(fields[key], candidates, allowNested = true)
         }
-        return candidates.map { it.trim() }
+        return candidates.map(::normalizeImageSource)
             .filter { it.isNotBlank() && isSupportedImageSource(it) }
             .distinct()
+    }
+
+    /**
+     * Older Admin entries sometimes contain protocol-relative or HTTP image URLs.
+     * Upgrade those to HTTPS rather than enabling Android cleartext traffic globally.
+     */
+    private fun normalizeImageSource(raw: String): String {
+        val value = raw.trim()
+        return when {
+            value.startsWith("//") -> "https:$value"
+            value.startsWith("http://", ignoreCase = true) -> "https://" + value.substringAfter("://")
+            else -> value
+        }
     }
 
     private fun collect(value: Any?, output: MutableList<String>, allowNested: Boolean) {

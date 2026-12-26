@@ -11,12 +11,12 @@ const appControl = readFileSync(new URL("./app-control.js", import.meta.url), "u
 test("Missing product image repair scans every product, detects legacy image fields, validates category images and batch-writes safely", () => {
   assert.ok(html.includes('id="fixMissingProductImagesBtn"'));
   assert.ok(html.includes('🖼️ Fix Missing Images (সব পণ্যে অটো ছবি বসান)'));
-  assert.ok(app.includes('const PRODUCT_IMAGE_FIELDS = ["imageUrl", "image", "img", "thumbnail"]'));
+  assert.ok(app.includes('const PRODUCT_IMAGE_FIELDS = ["imageUrl", "imageURL", "image_url", "image", "img", "thumbnailUrl", "thumbnail", "photoUrl"]'));
   assert.ok(app.includes("async function fetchAllProductsForImageFix()"));
   assert.ok(app.includes('orderBy: [{ field: { fieldPath: "__name__" }, direction: "ASCENDING" }]'));
   assert.ok(app.includes("offset += page.length"));
   assert.ok(app.includes("detectPrimaryProductImageField(products)"));
-  assert.ok(app.includes("data: { image: imageUrl, imageUrl, [imageField]: imageUrl, images: [imageUrl], updatedAt: new Date() }"));
+  assert.ok(app.includes('data: { image: imageUrl, imageUrl, [imageField]: imageUrl, images: [imageUrl], imageSource: "auto-category", updatedAt: new Date() }'));
   assert.ok(app.includes("index += 450"));
   assert.ok(app.includes("verifyAutoProductImage(url)"));
   for (const category of ["Mobile Charger","Charging Cable","Mobile Battery","Memory Card","Earphone & Audio","Power Bank","Adapter & OTG","Screen Protector","Mobile Cover","Pen Drive & Storage","Mobile Accessories"]) {
@@ -81,7 +81,8 @@ test("Product images use camera/gallery upload and direct Image URL without AI o
   assert.ok(app.includes('$("pImage").addEventListener("change", addSelectedProductFiles)'));
   assert.ok(app.includes("function renderProductImagePreviews()"));
   assert.ok(app.includes("async function uploadProductImage(file, onFallback)"));
-  assert.ok(app.includes("return compressImageToFirestoreDataUrl(file)"));
+  assert.ok(app.includes("return await compressImageToFirestoreDataUrl(preparedFile)"));
+  assert.ok(app.includes("const preparedFile = await prepareProductImageForUpload(file)"));
   assert.ok(!app.includes('bulkWorkerEndpoint("ai-product-image")'));
   assert.ok(!app.includes("fetchBulkImage") && !app.includes("generateAIProductImages"));
   assert.ok(!html.includes("AI Studio Gallery") && !html.includes("Google-এ ছবি খুঁজুন") && !html.includes("aiProductImageGenerateBtn"));
@@ -207,7 +208,10 @@ test("Auto-image repair uses direct verified product photos and offers force ove
   assert.ok(app.includes("async function resolveWorkingCategoryImage(categoryKey)"));
   assert.ok(app.includes("image.naturalWidth > 0 && image.naturalHeight > 0"));
   assert.ok(app.includes("async function runProductImageRepair(forceOverwriteAll = false)"));
-  assert.ok(app.includes("const targets = forceOverwriteAll ? products : products.filter(product => !productHasAnyImage(product))"));
+  assert.ok(app.includes('product.imageSource !== "admin-upload" && product.imageSource !== "manual-url"'));
+  assert.ok(app.includes("(forceOverwriteAll || !productHasAnyImage(product))"));
+  assert.ok(app.includes("const images = [...newImages, ...state.productImages].slice(0, 4)"));
+  assert.ok(app.includes('newImages.length ? "admin-upload" : state.productImageSource'));
   assert.ok(app.includes("forceOverwriteAllAutoImages"));
   assert.ok(app.includes("unsplash\\.com"));
   assert.ok(app.includes("thumb.wikimedia.org/wikipedia/commons/thumb/"));
