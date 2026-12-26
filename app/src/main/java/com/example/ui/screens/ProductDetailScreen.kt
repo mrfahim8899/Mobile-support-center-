@@ -205,6 +205,14 @@ fun ProductDetailScreen(
                         Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
                             Text("Q: ${question["userName"] ?: "Customer"}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                             Text(question["message"]?.toString().orEmpty(), fontSize = 13.sp)
+                            val answer = question["answer"]?.toString().orEmpty()
+                            if (answer.isNotBlank()) {
+                                Text(
+                                    if (isBangla) "উত্তর: $answer" else "A: $answer",
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
                 }
