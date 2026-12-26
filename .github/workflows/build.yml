@@ -152,6 +152,8 @@ jobs:
           npm --prefix product-importer-service test
       - name: Install Firestore rules test dependencies
         run: npm install --prefix tests
+      - name: Audit direct and transitive npm dependencies
+        run: node .github/scripts/dependency-audit.mjs
       - name: Run Firestore and Storage security rules tests in emulators
         run: |
           npm install --global firebase-tools
