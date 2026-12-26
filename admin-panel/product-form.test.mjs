@@ -238,3 +238,18 @@ test("Single product Add/Edit/Delete updates the bounded local Admin list withou
 test("Editing legacy products preserves stock stored in the stock alias", () => {
   assert.match(app, /\$\("pStock"\)\.value = Number\(product\.stockQuantity \?\? product\.stock \?\? 0\)/);
 });
+
+
+test("Customer management uses bounded cursor pagination, safe profile details and transparent profile-only deletion", () => {
+  assert.ok(html.includes('id="loadMoreCustomersBtn"'));
+  assert.ok(html.includes('id="customersLoadMoreStatus"'));
+  assert.ok(html.includes("Export Loaded CSV"));
+  assert.ok(app.includes('orderBy: [{ field: { fieldPath: "__name__" }, direction: "ASCENDING" }]'));
+  assert.ok(app.includes("async function listNextCustomersPage(cursorPath)"));
+  assert.ok(app.includes('startAt: { values: [{ referenceValue: documentName }], before: false }'));
+  assert.ok(app.includes("async function loadMoreCustomers()"));
+  assert.ok(app.includes("function showCustomerDetails(uid)"));
+  assert.ok(app.includes("state.customers = [...byId.values()]"));
+  assert.ok(app.includes("orders and repairs in this Admin Panel session"));
+  assert.ok(app.includes("Firebase Authentication, orders, repairs and nested subcollections remain unchanged."));
+});
