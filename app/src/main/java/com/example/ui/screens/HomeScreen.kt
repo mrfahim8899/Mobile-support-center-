@@ -582,8 +582,13 @@ private fun RowScope.HomeGridProductCard(
                 modifier = Modifier.fillMaxWidth().height(132.dp)
                     .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
             ) {
-                if (product.imageUrl.isNotBlank()) {
-                    ProductImage(product.imageUrl, product.name, Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)))
+                if (product.imageUrl.isNotBlank() || product.images.any { it.isNotBlank() }) {
+                    ProductImage(
+                        product.imageUrl.ifBlank { product.images.firstOrNull().orEmpty() },
+                        product.name,
+                        Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)),
+                        fallbackImageUrls = product.images
+                    )
                 } else {
                     Icon(
                         imageVector = when (product.type) {
