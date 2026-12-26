@@ -58,7 +58,7 @@ fun ProductImage(
 
     if (activeSource.startsWith("data:image/", ignoreCase = true)) {
         val bitmap by produceState<Bitmap?>(initialValue = null, key1 = activeSource) {
-            value = withContext(Dispatchers.IO) {
+            val decoded = withContext(Dispatchers.IO) {
                 runCatching {
                     val encoded = activeSource.substringAfter(",", "")
                     require(encoded.isNotBlank()) { "Image data is empty." }
@@ -66,9 +66,8 @@ fun ProductImage(
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                 }.getOrNull()
             }
-        }
-        LaunchedEffect(activeSource, bitmap) {
-            if (bitmap == null && sourceIndex < sources.lastIndex) sourceIndex++
+            value = decoded
+            if (decoded == null && sourceIndex < sources.lastIndex) sourceIndex++
         }
         if (bitmap != null) {
             Image(bitmap = bitmap!!.asImageBitmap(), contentDescription = contentDescription, modifier = modifier, contentScale = contentScale)
