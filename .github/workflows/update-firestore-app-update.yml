@@ -78,8 +78,8 @@ jobs:
           }
 
           const gradle = await readFile('app/build.gradle.kts', 'utf8');
-          const gradleCode = gradle.match(/versionCode\\s*=\\s*(\\d+)/)?.[1];
-          const gradleName = gradle.match(/versionName\\s*=\\s*"([^"]+)"/)?.[1];
+          const gradleCode = gradle.match(/versionCode\s*=\s*(\d+)/)?.[1];
+          const gradleName = gradle.match(/versionName\s*=\s*"([^"]+)"/)?.[1];
           const versionCode = Number(process.env.VERSION_CODE_INPUT || gradleCode);
           const versionName = process.env.VERSION_NAME_INPUT || gradleName;
           if (!Number.isSafeInteger(versionCode) || versionCode < 1 || !versionName) {
