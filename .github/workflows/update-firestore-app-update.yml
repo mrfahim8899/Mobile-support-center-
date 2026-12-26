@@ -25,10 +25,9 @@ on:
         required: true
         default: false
         type: boolean
-  # Automatically publish the just-built APK metadata after the main build
-  # workflow has uploaded and verified the GitHub Release asset.
+  # Publish APK metadata only after the Firebase security rules deployment succeeds.
   workflow_run:
-    workflows: ["Build and Validate Mobile Service Center"]
+    workflows: ["Deploy Firestore Security Rules"]
     types: [completed]
     branches: [main]
 
