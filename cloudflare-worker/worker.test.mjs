@@ -211,7 +211,7 @@ test("single-product AI refuses zero prices and placeholder specifications", asy
   const originalFetch = globalThis.fetch;
   setMockFetch(mockResearchResponse(invalidProduct));
   try {
-    const request = new Request("https://worker.example/ai-product", {
+    const request = aiRequest("https://worker.example/ai-product", {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.33" },
       body: JSON.stringify({ modelName: "Samsung AB463651BU" })
@@ -246,7 +246,7 @@ test("bulk product AI accepts partial verified details and leaves missing price 
   const originalFetch = globalThis.fetch;
   setMockFetch(mockResearchResponse(partialProduct));
   try {
-    const request = new Request("https://worker.example/ai-bulk-products", {
+    const request = aiRequest("https://worker.example/ai-bulk-products", {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.34" },
       body: JSON.stringify({ text: "Hoco C12 20W Fast Charger", defaultPrice: 0, defaultStock: 0 })
@@ -269,7 +269,7 @@ test("single-product AI rejects results without Exa live search sources", async 
   const originalFetch = globalThis.fetch;
   setMockFetch(async () => new Response(JSON.stringify({ results: [] }), { status: 200 }));
   try {
-    const request = new Request("https://worker.example/ai-product", {
+    const request = aiRequest("https://worker.example/ai-product", {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.35" },
       body: JSON.stringify({ modelName: "Samsung AB463651BU" })
@@ -343,7 +343,7 @@ test("bulk product AI retries Groq rate limits using the provider wait time", as
     return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(product) } }] }), { status: 200 });
   };
   try {
-    const request = new Request("https://worker.example/ai-bulk-products", {
+    const request = aiRequest("https://worker.example/ai-bulk-products", {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.61" },
       body: JSON.stringify({ text: "Vivo Y04", defaultPrice: 0, defaultStock: 0 })
@@ -379,7 +379,7 @@ test("bulk product AI retries Groq failed_generation with a compact JSON prompt"
     return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(product) } }] }), { status: 200 });
   };
   try {
-    const request = new Request("https://worker.example/ai-bulk-products", {
+    const request = aiRequest("https://worker.example/ai-bulk-products", {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.62" },
       body: JSON.stringify({ text: "OPPO A3x", defaultPrice: 0, defaultStock: 0 })
