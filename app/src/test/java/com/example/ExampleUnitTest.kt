@@ -59,7 +59,8 @@ class CommerceModelTest {
                     mapOf("src" to "https://cdn.example.com/second.jpg"),
                     "http://insecure.example.com/broken.jpg",
                     "gs://bucket/product.jpg",
-                    "https://cdn.example.com/thumb.jpg"
+                    "https://cdn.example.com/thumb.jpg",
+                    "data:image/svg+xml;base64,PHN2Zz4=" 
                 )
             )
         )
