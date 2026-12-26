@@ -1,28 +1,36 @@
 name: Update Firestore App Update Config
 
 on:
+  # Keep manual publishing available, but derive version and URL from the current
+  # Android build/release when inputs are left blank.
   workflow_dispatch:
     inputs:
       version_code:
-        description: "Android versionCode"
-        required: true
-        default: "3"
+        description: "Android versionCode (blank = read from app/build.gradle.kts)"
+        required: false
+        default: ""
         type: string
       version_name:
-        description: "Android versionName"
-        required: true
-        default: "1.0.2"
+        description: "Android versionName (blank = read from app/build.gradle.kts)"
+        required: false
+        default: ""
         type: string
       download_url:
-        description: "Public GitHub Release APK URL"
-        required: true
-        default: "https://github.com/mrfahim8899/Mobile-support-center-/releases/download/v1.0.2/app-debug.apk"
+        description: "Public GitHub Release APK URL (blank = use matching release asset)"
+        required: false
+        default: ""
         type: string
       force_update:
         description: "Require update"
         required: true
         default: false
         type: boolean
+  # Automatically publish the just-built APK metadata after the main build
+  # workflow has uploaded and verified the GitHub Release asset.
+  workflow_run:
+    workflows: ["Build and Validate Mobile Service Center"]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
@@ -33,10 +41,13 @@ concurrency:
 
 jobs:
   update-firestore:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout main repository state
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && 'main' || github.ref }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -46,31 +57,55 @@ jobs:
       - name: Install Firebase Admin SDK
         run: npm install --no-save firebase-admin@13
 
-      - name: Update only appUpdate map
+      - name: Publish verified APK version to Firestore appUpdate
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           FIREBASE_PROJECT_ID: gen-lang-client-0403862543
           FIRESTORE_DATABASE_ID: ai-studio-android-remixrem-b3dd7d0d-c03d-4f9e-97a4-96d9ffbe7aa2
-          VERSION_CODE: ${{ inputs.version_code }}
-          VERSION_NAME: ${{ inputs.version_name }}
-          DOWNLOAD_URL: ${{ inputs.download_url }}
+          VERSION_CODE_INPUT: ${{ inputs.version_code }}
+          VERSION_NAME_INPUT: ${{ inputs.version_name }}
+          DOWNLOAD_URL_INPUT: ${{ inputs.download_url }}
           FORCE_UPDATE: ${{ inputs.force_update }}
         run: |
           node --input-type=module <<'NODE'
           import admin from 'firebase-admin';
           import { getFirestore } from 'firebase-admin/firestore';
+          import { readFile } from 'node:fs/promises';
 
-          const required = ['FIREBASE_SERVICE_ACCOUNT_JSON', 'VERSION_CODE', 'VERSION_NAME', 'DOWNLOAD_URL'];
+          const required = ['FIREBASE_SERVICE_ACCOUNT_JSON', 'FIREBASE_PROJECT_ID', 'FIRESTORE_DATABASE_ID'];
           for (const key of required) {
             if (!process.env[key]) throw new Error(`Missing required value: ${key}`);
           }
 
-          const versionCode = Number(process.env.VERSION_CODE);
-          if (!Number.isSafeInteger(versionCode) || versionCode < 1) {
-            throw new Error('version_code must be a positive integer');
+          const gradle = await readFile('app/build.gradle.kts', 'utf8');
+          const gradleCode = gradle.match(/versionCode\\s*=\\s*(\\d+)/)?.[1];
+          const gradleName = gradle.match(/versionName\\s*=\\s*"([^"]+)"/)?.[1];
+          const versionCode = Number(process.env.VERSION_CODE_INPUT || gradleCode);
+          const versionName = process.env.VERSION_NAME_INPUT || gradleName;
+          if (!Number.isSafeInteger(versionCode) || versionCode < 1 || !versionName) {
+            throw new Error('Could not determine a valid Android version from Gradle or workflow inputs');
           }
-          if (!/^https:\/\/github\.com\/mrfahim8899\/Mobile-support-center-\/releases\/download\//.test(process.env.DOWNLOAD_URL)) {
-            throw new Error('download_url must be a GitHub Release APK URL from this repository');
+
+          const tag = `v${versionName}`;
+          const releaseResponse = await fetch(
+            `https://api.github.com/repos/mrfahim8899/Mobile-support-center-/releases/tags/${encodeURIComponent(tag)}`,
+            { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'msc-ota-release-sync' } }
+          );
+          if (!releaseResponse.ok) {
+            throw new Error(`GitHub Release ${tag} is not available (HTTP ${releaseResponse.status})`);
+          }
+          const release = await releaseResponse.json();
+          const apkAsset = release.assets?.find(asset => asset.name === 'app-debug.apk' && asset.size > 0);
+          if (!apkAsset?.browser_download_url) {
+            throw new Error(`Verified APK asset app-debug.apk is missing from ${tag}`);
+          }
+
+          const downloadUrl = process.env.DOWNLOAD_URL_INPUT || apkAsset.browser_download_url;
+          if (
+            !downloadUrl.startsWith('https://github.com/mrfahim8899/Mobile-support-center-/releases/download/') ||
+            downloadUrl !== apkAsset.browser_download_url
+          ) {
+            throw new Error('Download URL must exactly match this version\'s verified GitHub Release APK asset');
           }
 
           const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
@@ -82,30 +117,31 @@ jobs:
             credential: admin.credential.cert(serviceAccount),
             projectId: process.env.FIREBASE_PROJECT_ID,
           });
-
-          const db = getFirestore(app, process.env.FIRESTORE_DATABASE_ID);
-          const docRef = db.collection('app_config').doc('store_settings');
-
-          await docRef.set({
-            appUpdate: {
-              downloadUrl: process.env.DOWNLOAD_URL,
+          try {
+            const db = getFirestore(app, process.env.FIRESTORE_DATABASE_ID);
+            const docRef = db.collection('app_config').doc('store_settings');
+            const updateConfig = {
+              downloadUrl,
               forceUpdate: process.env.FORCE_UPDATE === 'true',
               versionCode,
-              versionName: process.env.VERSION_NAME,
-            },
-          }, { merge: true });
+              versionName,
+            };
 
-          const snapshot = await docRef.get();
-          const saved = snapshot.get('appUpdate');
-          if (
-            saved?.versionCode !== versionCode ||
-            saved?.versionName !== process.env.VERSION_NAME ||
-            saved?.downloadUrl !== process.env.DOWNLOAD_URL ||
-            saved?.forceUpdate !== (process.env.FORCE_UPDATE === 'true')
-          ) {
-            throw new Error('Firestore read-back verification failed');
+            // Merge only the appUpdate map; preserve every other store setting.
+            await docRef.set({ appUpdate: updateConfig }, { merge: true });
+
+            const snapshot = await docRef.get();
+            const saved = snapshot.get('appUpdate');
+            if (
+              saved?.versionCode !== versionCode ||
+              saved?.versionName !== versionName ||
+              saved?.downloadUrl !== downloadUrl ||
+              saved?.forceUpdate !== (process.env.FORCE_UPDATE === 'true')
+            ) {
+              throw new Error('Firestore read-back verification failed');
+            }
+            console.log(`Verified Firestore appUpdate: ${tag} (versionCode ${versionCode}) -> ${downloadUrl}`);
+          } finally {
+            await app.delete();
           }
-
-          console.log('Verified Firestore appUpdate configuration:', JSON.stringify(saved));
-          await app.delete();
           NODE
