@@ -45,26 +45,65 @@ fun ProductImage(
     imageUrl: String,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Crop
+    contentScale: ContentScale = ContentScale.Crop,
+    fallbackImageUrls: List<String> = emptyList()
 ) {
-    if (imageUrl.startsWith("data:image/", ignoreCase = true)) {
-        val bitmap by produceState<Bitmap?>(initialValue = null, key1 = imageUrl) {
-            value = withContext(Dispatchers.IO) {
+    val sources = remember(imageUrl, fallbackImageUrls) {
+        (listOf(imageUrl) + fallbackImageUrls).map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+    }
+    var sourceIndex by remember(sources) { mutableStateOf(0) }
+    val activeSource = sources.getOrNull(sourceIndex).orEmpty()
+
+    if (activeSource.startsWith("data:image/", ignoreCase = true)) {
+        val bitmap by produceState<Bitmap?>(initialValue = null, key1 = activeSource) {
+            val decoded = withContext(Dispatchers.IO) {
                 runCatching {
-                    val encoded = imageUrl.substringAfter(",", "")
+                    val encoded = activeSource.substringAfter(",", "")
                     require(encoded.isNotBlank()) { "Image data is empty." }
                     val bytes = Base64.decode(encoded, Base64.DEFAULT)
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                 }.getOrNull()
             }
+            value = decoded
+            if (decoded == null && sourceIndex < sources.lastIndex) sourceIndex++
         }
         if (bitmap != null) {
             Image(bitmap = bitmap!!.asImageBitmap(), contentDescription = contentDescription, modifier = modifier, contentScale = contentScale)
         } else {
-            Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant))
+            Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Image, contentDescription = contentDescription, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    } else if (activeSource.startsWith("https://", ignoreCase = true)) {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val request = remember(activeSource) {
+            coil.request.ImageRequest.Builder(context)
+                .data(activeSource)
+                .crossfade(true)
+                .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
+                .diskCachePolicy(coil.request.CachePolicy.ENABLED)
+                .networkCachePolicy(coil.request.CachePolicy.ENABLED)
+                .build()
+        }
+        val painter = coil.compose.rememberAsyncImagePainter(model = request)
+        LaunchedEffect(painter.state, sourceIndex) {
+            if (painter.state is coil.compose.AsyncImagePainter.State.Error && sourceIndex < sources.lastIndex) {
+                sourceIndex++
+            }
+        }
+        if (painter.state is coil.compose.AsyncImagePainter.State.Success) {
+            Image(painter = painter, contentDescription = contentDescription, modifier = modifier, contentScale = contentScale)
+        } else {
+            Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Image, contentDescription = contentDescription, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     } else {
-        coil.compose.AsyncImage(model = imageUrl, contentDescription = contentDescription, modifier = modifier, contentScale = contentScale)
+        Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.Image, contentDescription = contentDescription, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -288,14 +327,15 @@ fun ProductCard(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (product.imageUrl.isNotBlank()) {
+                    if (product.imageUrl.isNotBlank() || product.images.any { it.isNotBlank() }) {
                         ProductImage(
-                            imageUrl = product.imageUrl,
+                            imageUrl = product.imageUrl.ifBlank { product.images.firstOrNull().orEmpty() },
                             contentDescription = product.name,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clip(RoundedCornerShape(12.dp)),
-                            contentScale = ContentScale.Crop
+                            contentScale = ContentScale.Crop,
+                            fallbackImageUrls = product.images
                         )
                     } else {
                         Icon(

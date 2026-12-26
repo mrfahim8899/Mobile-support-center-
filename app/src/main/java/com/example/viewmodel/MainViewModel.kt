@@ -411,11 +411,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun mapProductDocuments(documents: List<DocumentSnapshot>): List<Product> {
         return documents.mapNotNull { doc ->
                 runCatching {
+                    val imageUrls = com.example.model.ProductImageResolver.resolve(doc.data.orEmpty())
                     Product(
                         id = ((doc.get("id") as? Number)?.toInt() ?: doc.id.toIntOrNull() ?: return@runCatching null),
                         name = doc.getString("name") ?: return@runCatching null,
-                        price = doc.getDouble("price") ?: 0.0,
-                        originalPrice = doc.getDouble("originalPrice"),
+                        price = (doc.get("price") as? Number)?.toDouble() ?: doc.getString("price")?.toDoubleOrNull() ?: 0.0,
+                        originalPrice = (doc.get("originalPrice") as? Number)?.toDouble() ?: doc.getString("originalPrice")?.toDoubleOrNull(),
                         category = doc.getString("category")?.trim()?.takeIf { it.isNotBlank() } ?: "Other",
                         badge = doc.getString("badge"),
                         colors = (doc.get("colors") as? List<*>)?.mapNotNull { it as? String } ?: listOf("#2B2F33"),
@@ -423,14 +424,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         rating = (doc.getDouble("rating") ?: 4.8).toFloat(),
                         reviewsCount = (doc.getLong("reviewsCount") ?: 0L).toInt(),
                         type = doc.getString("type") ?: "bud",
-                        imageUrl = doc.getString("imageUrl") ?: "",
-                        images = (doc.get("images") as? List<*>)?.filterIsInstance<String>()?.filter { it.isNotBlank() }
-                            ?: listOfNotNull(doc.getString("imageUrl")?.takeIf { it.isNotBlank() }),
+                        // Read the canonical fields plus legacy Admin Panel aliases.
+                        // Keep every valid URL so the UI can retry when the first CDN URL fails.
+                        imageUrl = imageUrls.firstOrNull().orEmpty(),
+                        images = imageUrls,
                         brand = doc.getString("brand") ?: "",
                         modelSku = doc.getString("modelSku") ?: doc.getString("sku") ?: "",
                         warranty = doc.getString("warranty") ?: "",
-                        inStock = doc.getBoolean("inStock") ?: ((doc.get("stockQuantity") as? Number)?.toInt()?.let { it > 0 } ?: true),
-                        stockQuantity = (doc.get("stockQuantity") as? Number)?.toInt(),
+                        inStock = doc.getBoolean("inStock") ?: ((doc.get("stockQuantity") as? Number)?.toInt() ?: (doc.get("stock") as? Number)?.toInt())?.let { it > 0 } ?: true,
+                        stockQuantity = (doc.get("stockQuantity") as? Number)?.toInt() ?: (doc.get("stock") as? Number)?.toInt(),
                         specifications = (doc.get("specifications") as? Map<*, *>)
                             ?.mapNotNull { (key, value) ->
                                 val specKey = key as? String

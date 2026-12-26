@@ -130,7 +130,8 @@ fun CartScreen(
                                         imageUrl = cartImage,
                                         contentDescription = item.product.name,
                                         modifier = Modifier.fillMaxSize(),
-                                        contentScale = ContentScale.Crop
+                                        contentScale = ContentScale.Crop,
+                                        fallbackImageUrls = item.product.images
                                     )
                                 } else {
                                     Icon(

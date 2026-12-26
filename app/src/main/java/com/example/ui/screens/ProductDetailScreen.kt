@@ -63,7 +63,8 @@ fun ProductDetailScreen(
                     galleryImages[page],
                     product.name + " image " + (page + 1),
                     Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentScale = ContentScale.Crop
+                    contentScale = ContentScale.Crop,
+                    fallbackImageUrls = galleryImages.filterIndexed { index, _ -> index != page }
                 )
             }
             if (galleryImages.size > 1) {
