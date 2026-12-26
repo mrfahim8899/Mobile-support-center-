@@ -485,6 +485,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     return@addSnapshotListener
                 }
 
+                // If the catalogue was empty on launch, initialize pagination when the
+                // first Admin-published product arrives later in this same app session.
+                if (lastProductDocument == null && snapshot.documents.isNotEmpty()) {
+                    legacyProductPagination = false
+                    lastProductDocument = snapshot.documents.lastOrNull()
+                    _hasMoreProducts.value = snapshot.size() == 20
+                }
+
                 if (!hasInitializedProducts && !legacyProductPagination) {
                     lastProductDocument = snapshot.documents.lastOrNull()
                     _hasMoreProducts.value = snapshot.size() == 20
