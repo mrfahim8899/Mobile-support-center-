@@ -1213,6 +1213,13 @@ function showRepairDetails(path) {
   const id = repair.orderId || repair.id;
   const status = repair.status || repair.trackingStatus || "Pending";
   const photos = Array.isArray(repair.photos) && repair.photos.length ? repair.photos : (repair.photoUri ? [repair.photoUri] : []);
+  const history = Array.isArray(repair.statusHistory) ? repair.statusHistory : [];
+  const historyRows = history.slice().reverse().map((entry) => {
+    const rawTime = entry.at ?? entry.createdAt;
+    const date = rawTime instanceof Date ? rawTime : typeof rawTime === "number" ? new Date(rawTime) : rawTime ? new Date(rawTime) : null;
+    const timeLabel = date && !Number.isNaN(date.getTime()) ? date.toLocaleString() : "Time unavailable";
+    return '<li><b>' + esc(entry.status || "Status update") + '</b> · ' + esc(entry.note || "—") + ' <small>' + esc(timeLabel) + '</small></li>';
+  }).join("");
   $("repairDetailsContent").innerHTML =
     '<div class="order-detail-grid">' +
     '<div><small>Customer</small><b>' + esc(name) + '</b></div>' +
@@ -1231,6 +1238,7 @@ function showRepairDetails(path) {
     '<div><small>Estimated cost</small><b>৳' + esc(repair.estimatedCost ?? "—") + '</b></div>' +
     '<div><small>Final cost</small><b>৳' + esc(repair.finalCost ?? "—") + '</b></div>' +
     '<div class="full"><small>Technician note</small><b>' + esc(repair.technicianNote || "—") + '</b></div></div>' +
+    '<h3>Status history</h3>' + (historyRows ? '<ol>' + historyRows + '</ol>' : '<p class="muted">No status history has been recorded for this booking.</p>') +
     (photos.length ? '<h3>Repair photos</h3><div class="product-image-previews">' + photos.map((url,index) => '<button type="button" class="image-preview-trigger" data-image-preview="' + esc(url) + '" aria-label="Repair photo ' + (index + 1) + ' বড় করে দেখুন"><img class="preview" src="' + esc(url) + '" alt="Repair photo ' + (index + 1) + '"></button>').join("") + '</div>' : "");
   const modal=$("repairDetailsModal");
   modal.dataset.repairPath=path;

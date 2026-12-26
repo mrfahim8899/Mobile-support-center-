@@ -1159,12 +1159,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun cancelRepairOrder(orderId: String) {
         val user = auth.currentUser ?: return
-        db.collection("users").document(user.uid).collection("repairOrders").document(orderId)
-            .update("status", "Cancelled")
-            .addOnSuccessListener {
-                _repairOrders.update { orders -> orders.map { if (it.orderId == orderId) it.copy(status = "Cancelled") else it }.distinctBy { it.orderId } }
-                showToast(if (_isBangla.value) "রিপেয়ার বুকিং বাতিল করা হয়েছে" else "Repair booking cancelled")
-            }.addOnFailureListener { showToast(it.localizedMessage ?: "Could not cancel booking") }
+        val repairRef = db.collection("users").document(user.uid).collection("repairOrders").document(orderId)
+        val statusEvent = mapOf(
+            "status" to "Cancelled",
+            "note" to "Cancelled by customer",
+            "at" to System.currentTimeMillis()
+        )
+        val updates = mapOf(
+            "status" to "Cancelled",
+            "trackingStatus" to "Cancelled",
+            "statusHistory" to FieldValue.arrayUnion(statusEvent),
+            "cancelledAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        db.runTransaction { transaction ->
+            val snapshot = transaction.get(repairRef)
+            if (!snapshot.exists()) throw IllegalStateException("Repair booking not found.")
+            val currentStatus = snapshot.getString("status") ?: ""
+            if (!currentStatus.equals("Pending", ignoreCase = true) &&
+                !currentStatus.equals("Confirmed", ignoreCase = true)) {
+                throw IllegalStateException("Only pending or confirmed repair bookings can be cancelled.")
+            }
+            transaction.update(repairRef, updates)
+            true
+        }.addOnSuccessListener {
+            _repairOrders.update { orders ->
+                orders.map { if (it.orderId == orderId) it.copy(status = "Cancelled") else it }.distinctBy { it.orderId }
+            }
+            showToast(if (_isBangla.value) "রিপেয়ার বুকিং বাতিল করা হয়েছে" else "Repair booking cancelled")
+        }.addOnFailureListener { error ->
+            showToast(error.localizedMessage ?: if (_isBangla.value) "রিপেয়ার বুকিং বাতিল করা যায়নি" else "Could not cancel booking")
+        }
     }
 
     fun showToast(message: String) {
@@ -1504,7 +1529,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         estimatedCost = doc.getDouble("estimatedCost") ?: doc.getLong("estimatedCost")?.toDouble() ?: 0.0,
                         finalCost = doc.getDouble("finalCost") ?: doc.getLong("finalCost")?.toDouble(),
                         technicianNote = doc.getString("technicianNote") ?: "",
-                        status = doc.getString("status") ?: "Pending",
+                        status = doc.getString("status") ?: doc.getString("trackingStatus") ?: "Unknown",
                         dateCreated = doc.getString("dateCreated") ?: ""
                     )
                 }.getOrNull()
@@ -1563,7 +1588,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         "repairCategory" to repairCategory, "issueType" to issueType, "customDescription" to customDescription,
         "photoUri" to (photos.firstOrNull() ?: photoUri), "photos" to (photos.ifEmpty { listOfNotNull(photoUri) }), "serviceMode" to serviceMode, "pickupAddress" to pickupAddress,
         "preferredDate" to preferredDate, "preferredTime" to preferredTime, "paymentMethod" to paymentMethod,
-        "estimatedCost" to estimatedCost, "finalCost" to finalCost, "technicianNote" to technicianNote, "status" to status, "dateCreated" to dateCreated
+        "estimatedCost" to estimatedCost, "finalCost" to finalCost, "technicianNote" to technicianNote,
+        "status" to status, "trackingStatus" to status,
+        "statusHistory" to listOf(mapOf("status" to status, "note" to "Repair booking created", "at" to System.currentTimeMillis())),
+        "createdAt" to FieldValue.serverTimestamp(), "updatedAt" to FieldValue.serverTimestamp(),
+        "dateCreated" to dateCreated
     )
 
     private fun loadUserProfile(uid: String) {
