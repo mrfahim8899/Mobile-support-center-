@@ -19,6 +19,47 @@ const $ = (id) => document.getElementById(id);
 const CLOUDINARY_UPLOAD_URL = "https://api.cloudinary.com/v1_1/dxzz341hj/image/upload";
 const CLOUDINARY_UPLOAD_PRESET = "msc_unsigned";
 const FIRESTORE_IMAGE_DATA_URL_LIMIT = 170 * 1024;
+const MAX_PRODUCT_IMAGE_FILE_BYTES = 15 * 1024 * 1024;
+const MAX_CLOUDINARY_IMAGE_BYTES = 4.5 * 1024 * 1024;
+
+function isSupportedProductImageFile(file) {
+  if (!file) return false;
+  if (String(file.type || "").toLowerCase().startsWith("image/")) return true;
+  return /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/i.test(String(file.name || ""));
+}
+
+async function prepareProductImageForUpload(file) {
+  if (!isSupportedProductImageFile(file)) throw new Error("Gallery থেকে একটি বৈধ ছবি নির্বাচন করুন।");
+  if (file.size > MAX_PRODUCT_IMAGE_FILE_BYTES) throw new Error("ছবির আকার ১৫ MB-এর বেশি। ছোট ছবি নির্বাচন করুন।");
+  try {
+    const bitmap = await createImageBitmap(file);
+    try {
+      const maxDimension = 1800;
+      const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext("2d", { alpha: false });
+      if (!context) throw new Error("এই ব্রাউজারে ছবি প্রস্তুত করা যাচ্ছে না।");
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      for (const quality of [0.88, 0.82, 0.76, 0.68, 0.58]) {
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", quality));
+        if (blob && blob.size <= MAX_CLOUDINARY_IMAGE_BYTES) {
+          const baseName = String(file.name || "product-image").replace(/\.[^.]+$/, "") || "product-image";
+          return new File([blob], baseName + ".jpg", { type: "image/jpeg", lastModified: Date.now() });
+        }
+      }
+      throw new Error("ছবিটি ৪.৫ MB-এর মধ্যে কমপ্রেস করা যায়নি।");
+    } finally {
+      bitmap.close?.();
+    }
+  } catch (error) {
+    if (error?.message?.includes("কমপ্রেস") || error?.message?.includes("প্রস্তুত")) throw error;
+    return file;
+  }
+}
 
 async function uploadImageToCloudinary(file) {
   const formData = new FormData();
@@ -61,11 +102,16 @@ async function compressImageToFirestoreDataUrl(file) {
 }
 
 async function uploadProductImage(file, onFallback) {
+  const preparedFile = await prepareProductImageForUpload(file);
   try {
-    return await uploadImageToCloudinary(file);
+    return await uploadImageToCloudinary(preparedFile);
   } catch (cloudinaryError) {
     onFallback?.(cloudinaryError);
-    return compressImageToFirestoreDataUrl(file);
+    try {
+      return await compressImageToFirestoreDataUrl(preparedFile);
+    } catch (fallbackError) {
+      throw new Error("ছবি আপলোড হয়নি। Cloudinary: " + (cloudinaryError?.message || "ব্যর্থ") + "। বিকল্প সংরক্ষণ: " + (fallbackError?.message || "ব্যর্থ"));
+    }
   }
 }
 
@@ -193,7 +239,7 @@ const CATEGORY_PRODUCT_PHOTOS = {
   ]
 };
 
-const PRODUCT_IMAGE_FIELDS = ["imageUrl", "image", "img", "thumbnail"];
+const PRODUCT_IMAGE_FIELDS = ["imageUrl", "imageURL", "image_url", "image", "img", "thumbnailUrl", "thumbnail", "photoUrl"];
 
 function hasProductImage(value) {
   if (typeof value !== "string" || !value.trim()) return false;
@@ -212,6 +258,7 @@ function hasProductImage(value) {
 
 function productHasAnyImage(product) {
   return PRODUCT_IMAGE_FIELDS.some(field => hasProductImage(product[field])) ||
+    ["imageUrls", "gallery", "photos", "productImages"].some(field => Array.isArray(product[field]) && product[field].some(hasProductImage)) ||
     (Array.isArray(product.images) && product.images.some(hasProductImage));
 }
 
@@ -295,7 +342,9 @@ async function runProductImageRepair(forceOverwriteAll = false) {
   if (status) status.textContent = "Firestore-এর সব পণ্য যাচাই করা হচ্ছে…";
   try {
     const products = await fetchAllProductsForImageFix();
-    const targets = forceOverwriteAll ? products : products.filter(product => !productHasAnyImage(product));
+    // Auto-image repair must never replace a photo deliberately uploaded by the Admin.
+    const targets = products.filter(product => product.imageSource !== "admin-upload" && product.imageSource !== "manual-url" &&
+      (forceOverwriteAll || !productHasAnyImage(product)));
     if (!targets.length) {
       if (status) status.textContent = "সব " + products.length + "টি পণ্যে ছবি আছে; পরিবর্তন প্রয়োজন নেই।";
       msg("কোনো অনুপস্থিত বা placeholder ছবি পাওয়া যায়নি।");
@@ -324,7 +373,7 @@ async function runProductImageRepair(forceOverwriteAll = false) {
       const imageField = resolveProductImageField(product, primaryField);
       return [{
         path: product.ref.path,
-        data: { image: imageUrl, imageUrl, [imageField]: imageUrl, images: [imageUrl], updatedAt: new Date() }
+        data: { image: imageUrl, imageUrl, [imageField]: imageUrl, images: [imageUrl], imageSource: "auto-category", updatedAt: new Date() }
       }];
     });
 
@@ -451,6 +500,7 @@ const state = {
   unsubs: [],
   imageUrl: "",
   productImages: [],
+  productImageSource: "",
   selectedProductFiles: [],
   lang: localStorage.getItem("msc-lang") || "en",
   theme: localStorage.getItem("msc-theme") || "dark",
@@ -1374,6 +1424,7 @@ function clearForm() {
   $("productDocId").value = "";
   state.imageUrl = "";
   state.productImages = [];
+  state.productImageSource = "";
   state.selectedProductFiles = [];
   $("pImage").value = "";
   $("pCamera").value = "";
@@ -1758,6 +1809,7 @@ function edit(product) {
   state.productImages = Array.isArray(product.images) && product.images.length
     ? product.images.filter((value) => typeof value === "string" && value)
     : (product.imageUrl ? [product.imageUrl] : []);
+  state.productImageSource = String(product.imageSource || "");
   state.imageUrl = state.productImages[0] || "";
   state.selectedProductFiles = [];
   $("pImage").value = "";
@@ -1834,8 +1886,8 @@ async function saveProduct(event) {
     if (state.productImages.length + state.selectedProductFiles.length > 4) {
       throw new Error("A product can have a maximum of 4 images.");
     }
-    if (state.selectedProductFiles.some((file) => !file.type.startsWith("image/") || file.size >= 5 * 1024 * 1024)) {
-      throw new Error("Each image must be an image file under 5 MB.");
+    if (state.selectedProductFiles.some((file) => !isSupportedProductImageFile(file) || file.size > MAX_PRODUCT_IMAGE_FILE_BYTES)) {
+      throw new Error("প্রতিটি ছবি বৈধ image file এবং ১৫ MB বা তার কম হতে হবে।");
     }
     const newImages = [];
     for (let index = 0; index < state.selectedProductFiles.length; index += 1) {
@@ -1847,9 +1899,10 @@ async function saveProduct(event) {
         if (uploadStatus) uploadStatus.textContent = "Cloudinary upload failed; using compressed Firestore fallback: " + (cloudinaryError?.message || "upload unavailable");
       }));
     }
-    const images = [...state.productImages, ...newImages].slice(0, 4);
-    const imageUrl = images[0] || categoryImageUrl(category);
-    if (!images.length) images.push(imageUrl);
+    // A newly selected gallery image must become primary, ahead of any old auto-generated image.
+    const images = [...newImages, ...state.productImages].slice(0, 4);
+    const imageUrl = images[0] || "";
+    const imageSource = newImages.length ? "admin-upload" : state.productImageSource;
     const data = {
       id,
       name,
@@ -1872,6 +1925,7 @@ async function saveProduct(event) {
       ...Object.fromEntries(COMPATIBILITY_FIELDS.map(([field, inputId]) => [field, parseModelList($(inputId).value)])),
       imageUrl,
       images,
+      imageSource,
       updatedAt: new Date(),
       ...(!oldId ? { createdAt: new Date() } : {}),
     };
@@ -2116,6 +2170,7 @@ $("pImageUrlAddBtn").addEventListener("click", async (event) => {
   try {
     await verifyProductImageUrl(raw);
     state.productImages.unshift(raw);
+    state.productImageSource = "manual-url";
     state.imageUrl = raw;
     input.value = "";
     renderProductImagePreviews();
@@ -2130,9 +2185,12 @@ $("pImageUrlAddBtn").addEventListener("click", async (event) => {
 });
 const addSelectedProductFiles = (event) => {
   const incoming = Array.from(event.target.files || []);
+  const valid = incoming.filter(file => isSupportedProductImageFile(file) && file.size <= MAX_PRODUCT_IMAGE_FILE_BYTES);
+  const invalid = incoming.length - valid.length;
   const remaining = Math.max(0, 4 - state.productImages.length - state.selectedProductFiles.length);
-  if (incoming.length > remaining) msg("You can select a maximum of 4 product images.", true);
-  state.selectedProductFiles.push(...incoming.slice(0, remaining));
+  if (invalid) msg("কিছু ছবি বাদ গেছে। শুধু image file এবং সর্বোচ্চ ১৫ MB-এর ছবি নির্বাচন করুন।", true);
+  if (valid.length > remaining) msg("সর্বোচ্চ ৪টি Product image রাখা যাবে।", true);
+  state.selectedProductFiles.push(...valid.slice(0, remaining));
   event.target.value = "";
   renderProductImagePreviews();
 };
@@ -2393,8 +2451,8 @@ $("productsTable").onclick = async (event) => {
       const file = picker.files?.[0];
       picker.remove();
       if (!file) return;
-      if (!file.type.startsWith("image/") || file.size >= 5 * 1024 * 1024) {
-        msg("একটি Image file দিন, যার আকার ৫ MB-এর কম।", true);
+      if (!isSupportedProductImageFile(file) || file.size > MAX_PRODUCT_IMAGE_FILE_BYTES) {
+        msg("একটি বৈধ Image file দিন, যার আকার ১৫ MB বা তার কম।", true);
         return;
       }
       replaceImageButton.disabled = true;
@@ -2405,9 +2463,10 @@ $("productsTable").onclick = async (event) => {
         });
         const currentImages = Array.isArray(product.images) ? product.images.filter(Boolean) : (product.imageUrl ? [product.imageUrl] : []);
         const nextImages = [nextImageUrl, ...currentImages.filter((url) => url !== nextImageUrl)].slice(0, 4);
-        await patchDocument("products/" + product.id, { imageUrl: nextImageUrl, images: nextImages, updatedAt: new Date() });
+        await patchDocument("products/" + product.id, { imageUrl: nextImageUrl, images: nextImages, imageSource: "admin-upload", updatedAt: new Date() });
         product.imageUrl = nextImageUrl;
         product.images = nextImages;
+        product.imageSource = "admin-upload";
         render();
         msg("Product image successfully replaced and saved.");
         document.dispatchEvent(new CustomEvent("msc:products-changed"));
