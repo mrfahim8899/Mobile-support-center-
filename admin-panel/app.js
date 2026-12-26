@@ -1796,7 +1796,8 @@ async function uploadBulkJsonProducts() {
       type: product.subCategory,
       originalPrice: product.regularPrice ?? "",
       compatibility: {},
-      imageUrl: product.imageUrl || categoryImageUrl(product.category)
+      imageUrl: product.imageUrl || categoryImageUrl(product.category),
+      imageSource: product.imageUrl ? "manual-url" : "auto-category"
     }));
     renderBulkPreview();
     $("bulkPreviewWrap").classList.remove("hidden");
@@ -1828,7 +1829,9 @@ function renderBulkPreview() {
     <h4>${i + 1}. ${esc(p.name || p.model || "Product")}</h4>
     <img class="bulk-preview-image" data-bulk-image-preview="${i}" src="${esc(p.imageUrl || "")}" alt="Product image" style="${p.imageUrl ? "" : "display:none"}"><div class="bulk-preview-image" data-bulk-image-empty="${i}" style="display:${p.imageUrl ? "none" : "grid"};place-items:center;color:var(--muted)">ছবি যোগ করুন</div>
     <label>Product Name</label><input data-bulk-field="name" value="${esc(p.name)}">
-    <label>Product Image URL (HTTPS)</label><input data-bulk-field="imageUrl" type="url" value="${esc(p.imageUrl || "")}" placeholder="https://...">
+    <label>Product Image</label>
+    <div class="toolbar" style="gap:8px;flex-wrap:wrap"><button type="button" data-bulk-gallery="${i}" class="primary">📱 ফোন থেকে ছবি নির্বাচন</button><input data-bulk-gallery-input="${i}" type="file" accept="image/*" hidden><small data-bulk-image-status="${i}" class="muted" role="status" aria-live="polite"></small></div>
+    <label>অথবা Product Image URL (HTTPS)</label><input data-bulk-field="imageUrl" type="url" value="${esc(p.imageUrl || "")}" placeholder="https://...">
     <div class="bulk-two"><div><label>Brand</label><input data-bulk-field="brand" value="${esc(p.brand)}"></div><div><label>Model / SKU</label><input data-bulk-field="model" value="${esc(p.model)}"></div></div>
     <div class="bulk-two"><div><label>Price (৳)</label><input data-bulk-field="price" type="number" min="0" step=".01" value="${esc(p.price)}"></div><div><label>Regular / MRP Price (৳)</label><input data-bulk-field="originalPrice" type="number" min="0" step=".01" value="${esc(p.originalPrice || "")}"></div></div>
     <div class="bulk-two"><div><label>Stock</label><input data-bulk-field="stock" type="number" min="0" step="1" value="${esc(p.stock)}"></div><div><label>Warranty</label><input data-bulk-field="warranty" value="${esc(p.warranty)}"></div></div>
@@ -1849,7 +1852,7 @@ $("bulkPreviewCards").addEventListener("input", event => {
   if (!p) return;
   if (field === "specifications") p.specifications = specs(event.target.value);
   else if (field === "colors") p.colors = parseModelList(event.target.value);
-  else if (field === "imageUrl") { p.imageUrl = event.target.value.trim(); const image = card.querySelector("[data-bulk-image-preview]"); const empty = card.querySelector("[data-bulk-image-empty]"); if (image) { image.src = p.imageUrl; image.style.display = p.imageUrl ? "" : "none"; } if (empty) empty.style.display = p.imageUrl ? "none" : "grid"; }
+  else if (field === "imageUrl") { p.imageUrl = event.target.value.trim(); p.imageSource = p.imageUrl ? "manual-url" : "auto-category"; const image = card.querySelector("[data-bulk-image-preview]"); const empty = card.querySelector("[data-bulk-image-empty]"); if (image) { image.src = p.imageUrl; image.style.display = p.imageUrl ? "" : "none"; } if (empty) empty.style.display = p.imageUrl ? "none" : "grid"; }
   else if (COMPATIBILITY_FIELDS.some(([key]) => key === field)) {
     p.compatibility ||= {};
     p.compatibility[field] = parseModelList(event.target.value);
@@ -1857,10 +1860,48 @@ $("bulkPreviewCards").addEventListener("input", event => {
   if (field === "name") card.querySelector("h4").textContent = (Number(card.dataset.bulkCard)+1)+". "+event.target.value;
 });
 $("bulkPreviewCards").addEventListener("click", event => {
+  const galleryButton = event.target.closest("[data-bulk-gallery]");
+  if (galleryButton) {
+    const card = galleryButton.closest("[data-bulk-card]");
+    card?.querySelector("[data-bulk-gallery-input]")?.click();
+    return;
+  }
   const button = event.target.closest("[data-bulk-remove]");
   if (!button) return;
   bulkProductDrafts.splice(Number(button.dataset.bulkRemove),1);
   renderBulkPreview();
+});
+$("bulkPreviewCards").addEventListener("change", async event => {
+  const input = event.target.closest("[data-bulk-gallery-input]");
+  if (!input) return;
+  const card = input.closest("[data-bulk-card]");
+  const index = Number(input.dataset.bulkGalleryInput);
+  const product = bulkProductDrafts[index];
+  const file = input.files?.[0];
+  input.value = "";
+  if (!card || !product || !file) return;
+  const button = card.querySelector("[data-bulk-gallery]");
+  const status = card.querySelector("[data-bulk-image-status]");
+  const image = card.querySelector("[data-bulk-image-preview]");
+  const empty = card.querySelector("[data-bulk-image-empty]");
+  const urlInput = card.querySelector('[data-bulk-field="imageUrl"]');
+  if (button) { button.disabled = true; button.textContent = "ছবি আপলোড হচ্ছে…"; }
+  if (status) status.textContent = "ফোনের ছবি প্রস্তুত ও আপলোড হচ্ছে…";
+  try {
+    const imageUrl = await uploadProductImage(file, cloudinaryError => {
+      if (status) status.textContent = "Cloudinary ব্যর্থ; বিকল্প নিরাপদ সংরক্ষণ চেষ্টা হচ্ছে…";
+    });
+    product.imageUrl = imageUrl;
+    product.imageSource = "admin-upload";
+    if (urlInput) urlInput.value = imageUrl;
+    if (image) { image.src = imageUrl; image.style.display = ""; }
+    if (empty) empty.style.display = "none";
+    if (status) status.textContent = "ফোনের ছবি যোগ হয়েছে। Add চাপলে পণ্যের সঙ্গে সেভ হবে।";
+  } catch (error) {
+    if (status) status.textContent = error.message || "ছবি আপলোড হয়নি। আবার চেষ্টা করুন।";
+  } finally {
+    if (button) { button.disabled = false; button.textContent = "📱 ফোন থেকে ছবি নির্বাচন"; }
+  }
 });
 async function generateBulkProducts() {
   const text = $("bulkProductText").value.trim();
@@ -1911,7 +1952,7 @@ async function saveBulkProducts() {
     const entries = drafts.map((p,i)=> {
       const id = startId+i;
       const images = p.imageUrl ? [p.imageUrl] : [categoryImageUrl(p.category)].filter(Boolean);
-      return {path:"products/"+id,data:{id,name:String(p.name).trim(),brand:String(p.brand||"").trim(),modelSku:String(p.model||"").trim(),warranty:String(p.warranty||"").trim(),specifications:p.specifications&&typeof p.specifications==="object"?p.specifications:{},description:String(p.description||"").trim(),price:Number(p.price),originalPrice:p.originalPrice===""||p.originalPrice==null?undefined:Number(p.originalPrice),stockQuantity:Number(p.stock),stock:Number(p.stock),inStock:Number(p.stock)>0,category:String(p.category).trim(),badge:String(p.badge||"").trim(),type:productTypeCode(p.category,p.type),productSubcategory:String(p.type||"").trim(),colors:Array.isArray(p.colors)?p.colors:[],productStatus:"published",...Object.fromEntries(COMPATIBILITY_FIELDS.map(([field])=>[field,parseModelList(p.compatibility?.[field])])),imageUrl:images[0]||"",images,createdAt:new Date(),updatedAt:new Date()},createOnly:true};
+      return {path:"products/"+id,data:{id,name:String(p.name).trim(),brand:String(p.brand||"").trim(),modelSku:String(p.model||"").trim(),warranty:String(p.warranty||"").trim(),specifications:p.specifications&&typeof p.specifications==="object"?p.specifications:{},description:String(p.description||"").trim(),price:Number(p.price),originalPrice:p.originalPrice===""||p.originalPrice==null?undefined:Number(p.originalPrice),stockQuantity:Number(p.stock),stock:Number(p.stock),inStock:Number(p.stock)>0,category:String(p.category).trim(),badge:String(p.badge||"").trim(),type:productTypeCode(p.category,p.type),productSubcategory:String(p.type||"").trim(),colors:Array.isArray(p.colors)?p.colors:[],productStatus:"published",...Object.fromEntries(COMPATIBILITY_FIELDS.map(([field])=>[field,parseModelList(p.compatibility?.[field])])),imageUrl:images[0]||"",images,imageSource:p.imageSource||(p.imageUrl?"manual-url":"auto-category"),createdAt:new Date(),updatedAt:new Date()},createOnly:true};
     });
     for (let offset=0;offset<entries.length;offset+=400) {
       $("bulkSaveStatus").textContent = "Firestore-এ "+Math.min(offset+400,entries.length)+"/"+entries.length+"টি সেভ হচ্ছে…";
