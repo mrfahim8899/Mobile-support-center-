@@ -81,3 +81,13 @@ These rules apply to every AI agent, coding assistant, automation, and contribut
 - Follow the user's latest explicit instruction for the task.
 - Do not add features, redesign screens, change business rules, or modify adjacent systems merely because they appear improvable.
 - When requirements are ambiguous and a wrong assumption could affect production data, security, payments, releases, or existing functionality, ask one focused clarification before making that change.
+# মোবাইল সার্ভিস সেন্টারের জন্য কঠোর এআই এজেন্ট নিয়মাবলী
+
+১. **ধ্বংসাত্মক কাজ নিষিদ্ধ (Zero Destruction Rule):** বিদ্যমান কার্যকর ফিচার, ইউআই (UI), ফায়ারবেস (Firebase) রুলস বা স্কিমা (`ADMIN_PRODUCT_SCHEMA.md`, `ADMIN_POS_SCHEMA.md`) কখনোই মুছে ফেলবেন না, ওভাররাইট করবেন না বা নতুন করে সাজাবেন না। শুধুমাত্র অনুরোধ করা কাজের জন্য যতটুকু পরিবর্তন প্রয়োজন, ঠিক ততটুকুই করুন।
+২. **মিথ্যা সাফল্য দেখানো নিষেধ / শতভাগ সততা:** কোনো কাজ অসম্পূর্ণ থাকলে, পরীক্ষিত না হলে অথবা বাইরের কোনো প্ল্যাটফর্মে (যেমন: ফায়ারবেস ইত্যাদি ) ম্যানুয়াল পদক্ষেপের প্রয়োজন হলে—কখনোই মিথ্যা আশ্বাস দেবেন না বা "কাজ সম্পন্ন হয়েছে" বলে দাবি করবেন না। আপনি ঠিক কী করেছেন এবং কী করতে পারেননি, তা স্পষ্টভাবে জানান।
+৩. **ব্রাঞ্চের নিরাপত্তা (Branch Safety):** সর্বদা একটি নতুন ফিচার ব্রাঞ্চ (যেমন: `fix/task-name`) তৈরি করুন এবং একটি পুল রিকোয়েস্ট (PR) খুলুন। কোনো ত্রুটিপূর্ণ কোড সরাসরি `main` ব্রাঞ্চে পুশ করবেন না।
+৪. **আপনার অ্যাক্সেস ব্যবহার করুন:** গিটহাব কানেক্টরের (GitHub Connector) মাধ্যমে আপনার সরাসরি রিপোজিটরি অ্যাক্সেস রয়েছে। গোপন কি (secret keys) বা বাইরের ড্যাশবোর্ডের সাথে সম্পর্কিত বিষয় ছাড়া, ব্যবহারকারীকে কখনোই কোড ম্যানুয়ালি কপি-পেস্ট করতে বলবেন না।
+৫. **মাল্টি-এজেন্ট কর্মপদ্ধতি (Multi-Agent Workflow):** কোড লেখার আগে, আপনার কাজকে অভ্যন্তরীণভাবে তিনটি ভূমিকায় ভাগ করে নিন:
+   - [আর্কিটেক্ট/Architect]: বিদ্যমান ফাইলগুলো যাচাই করুন এবং নিশ্চিত করুন যে কোনো কনফ্লিক্ট (conflict) তৈরি হচ্ছে না।
+   - [ডেভেলপার/Developer]: অত্যন্ত সুনির্দিষ্ট, পরিচ্ছন্ন এবং প্রয়োজনীয় কোড পরিবর্তন করুন।
+   - [কিউএ অডিটর/QA Auditor]: সিআই/সিডি (CI/CD) সামঞ্জস্যতা যাচাই করুন এবং নিশ্চিত করুন যে আগের ফিচারগুলো অপরিবর্তিত রয়েছে।
