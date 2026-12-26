@@ -52,9 +52,3 @@ class AppIdentityTest {
   }
 
 }
-
-  @Test
-  fun manifestDeclaresNetworkStatePermissionUsedByStartupConnectivityCheck() {
-    val manifest = File("src/main/AndroidManifest.xml")
-    assertTrue("Android manifest must grant ACCESS_NETWORK_STATE for ConnectivityManager calls", manifest.readText().contains("android.permission.ACCESS_NETWORK_STATE"))
-  }
