@@ -7,6 +7,8 @@ const app = readFileSync(new URL("./app.js", import.meta.url), "utf8");
 const schema = readFileSync(new URL("../ADMIN_PRODUCT_SCHEMA.md", import.meta.url), "utf8");
 const worker = readFileSync(new URL("../cloudflare-worker/worker.js", import.meta.url), "utf8");
 const appControl = readFileSync(new URL("./app-control.js", import.meta.url), "utf8");
+const mainViewModel = readFileSync(new URL("../app/src/main/java/com/example/viewmodel/MainViewModel.kt", import.meta.url), "utf8");
+const productDetailScreen = readFileSync(new URL("../app/src/main/java/com/example/ui/screens/ProductDetailScreen.kt", import.meta.url), "utf8");
 const otaWorkflow = readFileSync(new URL("../.github/workflows/update-firestore-app-update.yml", import.meta.url), "utf8");
 
 test("Missing product image repair scans every product, detects legacy image fields, validates category images and batch-writes safely", () => {
@@ -279,4 +281,20 @@ test("OTA release lookup authenticates GitHub API access and tolerates release p
   assert.ok(otaWorkflow.includes("releaseResponse.status !== 404"));
   assert.ok(otaWorkflow.includes("setTimeout(resolve, 5000)"));
   assert.ok(otaWorkflow.includes("contents: read"));
+});
+
+
+test("Reviews and questions are cursor-paginated and admins can reply to questions in the customer app", () => {
+  assert.ok(html.includes('id="loadMoreReviewsBtn"'));
+  assert.ok(html.includes('id="loadMoreQuestionsBtn"'));
+  assert.ok(html.includes("<th>Rating / Answer</th>"));
+  assert.ok(app.includes('["repairOrders", "reviews", "questions"].includes(collectionId)'));
+  assert.ok(app.includes("async function listNextFeedbackPage(collectionId, cursorPath)"));
+  assert.ok(app.includes("async function loadMoreFeedback(collectionId)"));
+  assert.ok(app.includes("function showFeedbackReply(path)"));
+  assert.ok(app.includes("async function saveFeedbackReply()"));
+  assert.ok(app.includes("answer, answeredAt, answeredBy: state.user.uid"));
+  assert.ok(mainViewModel.includes('"answer" to (doc.getString("answer") ?: "")'));
+  assert.ok(productDetailScreen.includes('question["answer"]?.toString().orEmpty()'));
+  assert.ok(productDetailScreen.includes('"A: $answer"'));
 });
