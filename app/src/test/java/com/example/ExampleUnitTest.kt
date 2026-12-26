@@ -37,8 +37,8 @@ class CommerceModelTest {
         val urls = ProductImageResolver.resolve(
             mapOf(
                 "imageUrl" to "",
-                "image" to "https://cdn.example.com/legacy-product.jpg",
-                "images" to listOf("https://cdn.example.com/gallery-1.jpg")
+                "img" to "https://cdn.example.com/legacy-product.jpg",
+                "imageUrls" to listOf("https://cdn.example.com/gallery-1.jpg")
             )
         )
         assertEquals(
