@@ -14,7 +14,7 @@ import {
   getDocs,
   setDoc,
   updateDoc,
-  whereEqualTo,
+  where,
 } from "firebase/firestore";
 
 const emulator = process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085";
@@ -180,7 +180,7 @@ try {
   }));
 
   const customerReviewGroup = await assertSucceeds(getDocs(
-    query(collectionGroup(alice, "reviews"), whereEqualTo("userId", "alice"), limit(50))
+    query(collectionGroup(alice, "reviews"), where("userId", "==", "alice"), limit(50))
   ));
   if (customerReviewGroup.size !== 1) {
     throw new Error("Customer collection-group review query returned an unexpected document count.");
