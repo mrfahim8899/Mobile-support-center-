@@ -1175,7 +1175,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         db.runTransaction { transaction ->
             val snapshot = transaction.get(repairRef)
             if (!snapshot.exists()) throw IllegalStateException("Repair booking not found.")
-            val currentStatus = snapshot.getString("status") ?: "Pending"
+            val currentStatus = snapshot.getString("status") ?: ""
             if (!currentStatus.equals("Pending", ignoreCase = true) &&
                 !currentStatus.equals("Confirmed", ignoreCase = true)) {
                 throw IllegalStateException("Only pending or confirmed repair bookings can be cancelled.")
