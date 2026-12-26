@@ -1404,6 +1404,8 @@ function render() {
     const payment = order.paymentStatus || "—";
     const canVerify = ["bKash", "Nagad", "Rocket"].includes(order.paymentMethod)
       && Boolean(order.transactionId) && payment === "Pending verification";
+    const canCollectCash = order.paymentMethod === "Cash on Delivery"
+      && status === "Delivered" && payment === "Unpaid - Cash on Delivery";
     const isNew = order.viewedByAdmin !== true;
     return row([
       (isNew ? '<span class="order-new-badge">NEW</span><br>' : "") + esc(order.orderId || order.id),
@@ -1417,6 +1419,7 @@ function render() {
       '<button type="button" data-view-order="' + esc(order.id) + '">View</button> ' +
       '<button data-pay="Verified" data-id="' + esc(order.id) + '"' + (canVerify ? "" : " disabled") + '>Verify</button> ' +
       '<button class="danger" data-pay="Rejected" data-id="' + esc(order.id) + '"' + (canVerify ? "" : " disabled") + '>Reject</button> ' +
+      (canCollectCash ? '<button data-pay="Collected" data-id="' + esc(order.id) + '">Mark Cash Received</button> ' : "") +
       '<select data-order="' + esc(order.id) + '">' +
       ["Pending", "Verified", "Shipped", "Delivered", "Cancelled"].map((value) =>
         '<option value="' + value + '"' + (value === status ? " selected" : "") + '>' + value + "</option>"
@@ -2280,32 +2283,36 @@ async function applyOrderPatch(order, patch) {
 async function pay(id, status) {
   const order = state.orders.find((item) => item.id === id);
   if (!order) return;
-  if (!["bKash", "Nagad", "Rocket"].includes(order.paymentMethod) || !order.transactionId) {
-    msg("Only wallet orders with a Transaction ID can be verified or rejected.", true);
-    return;
-  }
-  if (order.paymentStatus !== "Pending verification") {
-    msg("This payment is no longer awaiting verification.", true);
+  const isWalletPayment = ["bKash", "Nagad", "Rocket"].includes(order.paymentMethod)
+    && Boolean(order.transactionId) && order.paymentStatus === "Pending verification";
+  const isCashCollection = status === "Collected" && order.paymentMethod === "Cash on Delivery"
+    && getOrderStatus(order) === "Delivered" && order.paymentStatus === "Unpaid - Cash on Delivery";
+  if (status === "Collected" ? !isCashCollection : !isWalletPayment) {
+    msg("This payment is not eligible for the selected action.", true);
     return;
   }
   if (status === "Verified" && !confirm("Confirm you checked this transaction in the merchant account and the amount matches?")) return;
   if (status === "Rejected" && !confirm("Reject this payment submission?")) return;
+  if (status === "Collected" && !confirm("Confirm that the full Cash on Delivery amount was received from the customer?")) return;
   try {
     const reviewedAt = new Date();
+    const paymentStatus = status === "Collected" ? "Paid - Cash on Delivery" : status;
     const paymentPatch = {
-      paymentStatus: status,
+      paymentStatus,
       paymentReviewedAt: reviewedAt,
       paymentReviewedBy: state.user.uid,
       viewedByAdmin: true,
       ...(status === "Verified"
         ? { paymentVerifiedAt: reviewedAt, paymentVerifiedBy: state.user.uid }
-        : { paymentRejectedAt: reviewedAt, paymentRejectedBy: state.user.uid }),
+        : status === "Rejected"
+          ? { paymentRejectedAt: reviewedAt, paymentRejectedBy: state.user.uid }
+          : { paymentCollectedAt: reviewedAt, paymentCollectedBy: state.user.uid }),
     };
     await applyOrderPatch(order, paymentPatch);
-    order.paymentStatus = status;
+    order.paymentStatus = paymentStatus;
     order.viewedByAdmin = true;
     render();
-    msg("Payment status updated.");
+    msg(status === "Collected" ? "Cash collection recorded." : "Payment status updated.");
   } catch (error) {
     msg(error.message, true);
   }
