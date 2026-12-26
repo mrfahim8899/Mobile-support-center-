@@ -38,7 +38,7 @@ async function firebaseSigningKeys() {
   return firebaseJwksCache;
 }
 async function requireAdmin(request) {
-  const token = (request.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "");
+  const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token || token.length > 10000) throw new Error("Admin sign-in required.");
   const parts = token.split(".");
   if (parts.length !== 3) throw new Error("Invalid Firebase ID token.");
