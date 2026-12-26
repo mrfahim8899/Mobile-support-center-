@@ -77,7 +77,7 @@ fun ProductImage(
                 Icon(Icons.Outlined.Image, contentDescription = contentDescription, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-    } else if (activeSource.startsWith("https://", ignoreCase = true) || activeSource.startsWith("http://", ignoreCase = true)) {
+    } else if (activeSource.startsWith("https://", ignoreCase = true)) {
         val context = androidx.compose.ui.platform.LocalContext.current
         val request = remember(activeSource) {
             coil.request.ImageRequest.Builder(context)
