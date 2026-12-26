@@ -921,6 +921,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "transactionId" to if (isCashOnDelivery) "" else trxId,
             "paymentSenderPhone" to if (isCashOnDelivery) "" else senderPhone,
             "paymentSubmittedAt" to if (isCashOnDelivery) "" else FieldValue.serverTimestamp(),
+            // Explicit opt-in marker: the Admin Panel only deducts stock for newly flagged orders.
+            "stockDeducted" to false,
+            "stockProcessingAttempted" to false,
             "status" to "Pending",
             "trackingStatus" to "Order placed",
             "statusHistory" to listOf(mapOf("status" to "Pending", "note" to "Order placed", "at" to System.currentTimeMillis())),
