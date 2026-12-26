@@ -7,11 +7,14 @@ import {
 import {
   collectionGroup,
   deleteDoc,
+  limit,
+  query,
   doc,
   getDoc,
   getDocs,
   setDoc,
   updateDoc,
+  where,
 } from "firebase/firestore";
 
 const emulator = process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085";
@@ -175,6 +178,19 @@ try {
     userName: "Alice",
     message: "Is this compatible?",
   }));
+
+  const customerReviewGroup = await assertSucceeds(getDocs(
+    query(collectionGroup(alice, "reviews"), where("userId", "==", "alice"), limit(50))
+  ));
+  if (customerReviewGroup.size !== 1) {
+    throw new Error("Customer collection-group review query returned an unexpected document count.");
+  }
+  const publicReviewGroup = await assertSucceeds(getDocs(
+    query(collectionGroup(bob, "reviews"), limit(10))
+  ));
+  if (publicReviewGroup.size !== 1) {
+    throw new Error("Public collection-group review query returned an unexpected document count.");
+  }
 
   // The Admin Panel uses collection-group queries for repairOrders, reviews and questions.
   const adminRepairs = await assertSucceeds(getDocs(collectionGroup(admin, "repairOrders")));

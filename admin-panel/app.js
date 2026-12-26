@@ -989,7 +989,7 @@ function customerUpdateMessage(kind, name, id, status) {
   const itemLabel = kind === "Repair" ? "Repair ID" : "Order ID";
   return greeting + "\n\nআপনার " + (kind === "Repair" ? "রিপেয়ারের" : "অর্ডারের") + " আপডেট / Your " + kind.toLowerCase() + " update:\n" +
     itemLabel + ": " + id + "\nবর্তমান স্ট্যাটাস / Current Status: " + status +
-    "\n\nMobile Support Centre";
+    "\n\nMobile Service Center";
 }
 function exportCsv(filename, headers, rows) {
   const quote = (value) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
@@ -1007,7 +1007,7 @@ function printOrderInvoice(order) {
   const date = Number.isNaN(dateValue.getTime()) ? "—" : dateValue.toLocaleString("en-BD");
   const rows = items.map((item) => "<tr><td>" + esc(item.name) + "</td><td>" + esc(item.quantity) + "</td><td>৳" + esc(item.price) + "</td><td>৳" + esc(item.subtotal) + "</td></tr>").join("");
   const total = order.total ?? items.reduce((sum, item) => sum + item.subtotal, 0);
-  popup.document.write('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Invoice ' + esc(order.orderId || order.id) + '</title><style>body{font:14px Arial,sans-serif;color:#111;margin:0;padding:24px}.invoice{max-width:760px;margin:auto}.head{text-align:center;border-bottom:2px solid #222;padding-bottom:14px}h1{margin:0 0 5px;font-size:25px}.meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:20px 0}.meta div{padding:8px;border:1px solid #ddd}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{padding:10px;border:1px solid #ccc;text-align:left}th{background:#f2f2f2}.total{text-align:right;font-size:19px;font-weight:bold;margin-top:18px}.foot{text-align:center;margin-top:35px;color:#555}@media print{body{padding:0}.no-print{display:none}}</style></head><body><main class="invoice"><header class="head"><h1>Mobile Support Centre</h1><div>S.D Arfa Center, Alhaj Kabir Ahmed Chowdhury Bazar, Pekua Pourashava, Pekua, Cox\'s Bazar, 1st Floor, Shop #39</div><div>Business Email: mobilesupportcenter00@gmail.com</div><div>Helpline: 01789106501</div><h2>INVOICE / MEMO</h2></header><section class="meta"><div><b>Customer:</b> ' + esc(order.customerName || order.name || "—") + '</div><div><b>Phone:</b> ' + esc(order.customerPhone || order.phone || "—") + '</div><div><b>Address:</b> ' + esc(address || "—") + '</div><div><b>Order ID:</b> ' + esc(order.orderId || order.id) + '</div><div><b>Date:</b> ' + esc(date) + '</div><div><b>Payment Status:</b> ' + esc(order.paymentStatus || order.status || "—") + '</div></section><table><thead><tr><th>Product</th><th>Qty</th><th>Unit Price</th><th>Amount</th></tr></thead><tbody>' + (rows || '<tr><td colspan="4">Product details unavailable</td></tr>') + '</tbody></table><div class="total">Total: ৳' + esc(total) + '</div><p>Payment Method: ' + esc(order.paymentMethod || "—") + '</p><footer class="foot">Thank you for shopping with Mobile Support Centre.</footer><p class="no-print"><button onclick="window.print()">Print / Save PDF</button></p></main><script>window.onload=function(){window.print()}<\/script></body></html>');
+  popup.document.write('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Invoice ' + esc(order.orderId || order.id) + '</title><style>body{font:14px Arial,sans-serif;color:#111;margin:0;padding:24px}.invoice{max-width:760px;margin:auto}.head{text-align:center;border-bottom:2px solid #222;padding-bottom:14px}h1{margin:0 0 5px;font-size:25px}.meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:20px 0}.meta div{padding:8px;border:1px solid #ddd}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{padding:10px;border:1px solid #ccc;text-align:left}th{background:#f2f2f2}.total{text-align:right;font-size:19px;font-weight:bold;margin-top:18px}.foot{text-align:center;margin-top:35px;color:#555}@media print{body{padding:0}.no-print{display:none}}</style></head><body><main class="invoice"><header class="head"><h1>Mobile Service Center</h1><div>S.D Arfa Center, Alhaj Kabir Ahmed Chowdhury Bazar, Pekua Pourashava, Pekua, Cox\'s Bazar, 1st Floor, Shop #39</div><div>Business Email: fahimpekua87@gmail.com</div><div>Helpline: 01789106501</div><h2>INVOICE / MEMO</h2></header><section class="meta"><div><b>Customer:</b> ' + esc(order.customerName || order.name || "—") + '</div><div><b>Phone:</b> ' + esc(order.customerPhone || order.phone || "—") + '</div><div><b>Address:</b> ' + esc(address || "—") + '</div><div><b>Order ID:</b> ' + esc(order.orderId || order.id) + '</div><div><b>Date:</b> ' + esc(date) + '</div><div><b>Payment Status:</b> ' + esc(order.paymentStatus || order.status || "—") + '</div></section><table><thead><tr><th>Product</th><th>Qty</th><th>Unit Price</th><th>Amount</th></tr></thead><tbody>' + (rows || '<tr><td colspan="4">Product details unavailable</td></tr>') + '</tbody></table><div class="total">Total: ৳' + esc(total) + '</div><p>Payment Method: ' + esc(order.paymentMethod || "—") + '</p><footer class="foot">Thank you for shopping with Mobile Service Center.</footer><p class="no-print"><button onclick="window.print()">Print / Save PDF</button></p></main><script>window.onload=function(){window.print()}<\/script></body></html>');
   popup.document.close();
 }
 
@@ -1461,9 +1461,12 @@ async function autoFillProductFromAI() {
   }
   if (button) { button.disabled = true; button.dataset.originalText ||= button.textContent; button.textContent = "✨ AI তথ্য খুঁজছে…"; }
   try {
+    const user = auth.currentUser;
+    if (!user) throw new Error("Admin sign-in required.");
+    const idToken = await user.getIdToken();
     const response = await fetch(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + idToken },
       body: JSON.stringify({ modelName })
     });
     let result;
@@ -1696,7 +1699,10 @@ async function generateBulkProducts() {
   const button = $("bulkGenerateBtn");
   button.disabled = true; button.textContent = "✨ AI তালিকা তৈরি করছে…";
   try {
-    const response = await fetch(bulkWorkerEndpoint("ai-bulk-products"), {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,categoryPrefix:prefix,defaultPrice:priceRaw ? Number(priceRaw) : 0,defaultStock:stockRaw ? Number(stockRaw) : 0})});
+    const user = auth.currentUser;
+    if (!user) throw new Error("Admin sign-in required.");
+    const idToken = await user.getIdToken();
+    const response = await fetch(bulkWorkerEndpoint("ai-bulk-products"), {method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+idToken},body:JSON.stringify({text,categoryPrefix:prefix,defaultPrice:priceRaw ? Number(priceRaw) : 0,defaultStock:stockRaw ? Number(stockRaw) : 0})});
     const result = await response.json().catch(()=>({}));
     if (!response.ok || result?.ok !== true || !Array.isArray(result.products) || !result.products.length) {
       const failures = Array.isArray(result?.failedProducts) ? result.failedProducts : [];

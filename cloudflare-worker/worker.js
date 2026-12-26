@@ -7,6 +7,9 @@ const ALLOWED_ORIGINS = new Set([
   "https://mrfahim8899.github.io",
 ]);
 const MAX_BODY_BYTES = 50000;
+const FIREBASE_PROJECT_ID = "gen-lang-client-0403862543";
+let firebaseJwksCache = null;
+let firebaseJwksExpiresAt = 0;
 const recentRequests = new Map();
 
 function json(data, status = 200, origin = "") {
@@ -18,10 +21,42 @@ function json(data, status = 200, origin = "") {
   if (ALLOWED_ORIGINS.has(origin)) {
     headers["Access-Control-Allow-Origin"] = origin;
     headers["Access-Control-Allow-Methods"] = "POST, OPTIONS";
-    headers["Access-Control-Allow-Headers"] = "Content-Type";
+    headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type";
     headers["Access-Control-Max-Age"] = "86400";
   }
   return new Response(JSON.stringify(data), { status, headers });
+}
+function b64url(value) {
+  return Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4)), char => char.charCodeAt(0));
+}
+async function firebaseSigningKeys() {
+  if (firebaseJwksCache && Date.now() < firebaseJwksExpiresAt) return firebaseJwksCache;
+  const response = await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com");
+  if (!response.ok) throw new Error("Firebase signing keys unavailable");
+  firebaseJwksCache = await response.json();
+  firebaseJwksExpiresAt = Date.now() + 30 * 60 * 1000;
+  return firebaseJwksCache;
+}
+async function requireAdmin(request) {
+  const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token || token.length > 10000) throw new Error("Admin sign-in required.");
+  const parts = token.split(".");
+  if (parts.length !== 3) throw new Error("Invalid Firebase ID token.");
+  const header = JSON.parse(new TextDecoder().decode(b64url(parts[0])));
+  const claims = JSON.parse(new TextDecoder().decode(b64url(parts[1])));
+  if (header.alg !== "RS256" || !header.kid || claims.aud !== FIREBASE_PROJECT_ID ||
+      claims.iss !== "https://securetoken.google.com/" + FIREBASE_PROJECT_ID ||
+      !claims.sub || claims.sub.length > 128 || !Number.isFinite(claims.exp) ||
+      !Number.isFinite(claims.iat) || claims.exp * 1000 <= Date.now() ||
+      claims.iat * 1000 > Date.now() + 60000 || claims.admin !== true) {
+    throw new Error("এই অ্যাকাউন্টে admin == true অনুমতি নেই।");
+  }
+  const key = (await firebaseSigningKeys()).keys.find(item => item.kid === header.kid);
+  if (!key) throw new Error("Firebase signing key not found.");
+  const cryptoKey = await crypto.subtle.importKey("jwk", key, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+  const signed = new TextEncoder().encode(parts[0] + "." + parts[1]);
+  if (!await crypto.subtle.verify("RSASSA-PKCS1-v1_5", cryptoKey, b64url(parts[2]), signed)) throw new Error("Firebase ID token signature invalid.");
+  return { uid: claims.sub, token };
 }
 function clean(value, max = 250) {
   return String(value ?? "").replace(/[\u0000-\u001F\u007F]/g, " ").trim().slice(0, max);
@@ -348,7 +383,7 @@ async function generateProductDetails(env, modelName, origin) {
 
 
 function corsHeaders(origin, methods = "GET, POST, OPTIONS") {
-  const headers = new Headers({ "Access-Control-Allow-Methods": methods, "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "86400", "Vary": "Origin" });
+  const headers = new Headers({ "Access-Control-Allow-Methods": methods, "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Max-Age": "86400", "Vary": "Origin" });
   if (ALLOWED_ORIGINS.has(origin)) headers.set("Access-Control-Allow-Origin", origin);
   return headers;
 }
@@ -498,6 +533,14 @@ export default {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return json({ ok: false, error: "Origin not allowed" }, 403, origin);
     const requestUrl = new URL(request.url);
     const routePath = requestUrl.pathname.replace(/\/+$/, "");
+    const isAiRoute = routePath.endsWith("/ai-product") || routePath.endsWith("/ai-bulk-products");
+    if (isAiRoute) {
+      try { await requireAdmin(request); }
+      catch (error) {
+        const message = clean(error?.message, 250) || "Admin sign-in required.";
+        return json({ ok: false, error: message }, message.includes("admin == true") ? 403 : 401, origin);
+      }
+    }
     if (request.method === "GET" && routePath.endsWith("/proxy-image")) {
       const sourceUrl = requestUrl.searchParams.get("url") || "";
       if (!sourceUrl || sourceUrl.length > 2048 || !isPublicHttpUrl(sourceUrl)) return json({ ok:false, error:"A valid public HTTP(S) image or webpage URL is required." }, 400, origin);
