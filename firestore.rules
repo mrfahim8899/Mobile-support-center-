@@ -142,7 +142,8 @@ service cloud.firestore {
       allow read: if admin();
     }
     match /{path=**}/reviews/{reviewId} {
-      allow read: if admin();
+      // Product reviews are already public; this permits bounded collection-group queries too.
+      allow read: if true;
       allow update, delete: if admin();
     }
     match /{path=**}/questions/{questionId} {
