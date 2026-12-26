@@ -302,10 +302,9 @@
 
   async function startLiveDashboard() {
     try {
-      const [{ getApp, getApps, initializeApp }, { getAuth, onAuthStateChanged }, { collection, getDocs, getFirestore, query, orderBy, limit }] = await Promise.all([
+      const [{ getApp, getApps, initializeApp }, { getAuth, onAuthStateChanged }] = await Promise.all([
         import("https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js"),
-        import("https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js"),
-        import("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js")
+        import("https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js")
       ]);
       const config = await fetch("./firebase-config.json", { cache: "no-store" }).then((response) => {
         if (!response.ok) throw new Error("Firebase config could not be loaded.");
@@ -313,7 +312,6 @@
       });
       const app = getApps().length ? getApp() : initializeApp(config.firebaseConfig);
       const auth = getAuth(app);
-      const db = getFirestore(app, config.firestoreDatabaseId);
       let liveUnsubs = [];
       let thresholdListenerAdded = false;
       onAuthStateChanged(auth, async (user) => {
@@ -395,27 +393,36 @@
               const more = document.createElement("small"); more.className = "muted"; more.textContent = "আরও " + (low.length - 30) + "টি পণ্য কম স্টকে আছে। Products পেজে সব দেখুন।"; host.append(more);
             }
           };
-          // Read dashboard summaries once at sign-in and again only on explicit refresh.
-          const refreshDashboardSnapshot = async () => {
-            const [ordersSnapshot, posSnapshot, productsSnapshot] = await Promise.all([
-              getDocs(query(collection(db, "orders"), orderBy("createdAt", "desc"), limit(100))),
-              getDocs(query(collection(db, "posSales"), orderBy("createdAt", "desc"), limit(100))),
-              getDocs(query(collection(db, "products"), limit(100)))
-            ]);
-            orderRows = ordersSnapshot.docs.map((doc) => doc.data());
-            posRows = posSnapshot.docs.map((doc) => doc.data());
-            products = productsSnapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+          // Reuse the single bounded snapshot fetched by admin-data-v3.js; do not issue duplicate reads.
+          const applyDashboardSnapshot = (snapshot) => {
+            if (!snapshot) {
+              orderRows = [];
+              posRows = [];
+              products = [];
+              drawChart();
+              drawLowStock();
+              if (chartStatus) chartStatus.textContent = "অ্যাডমিন ডেটার অপেক্ষায়…";
+              return;
+            }
+            orderRows = Array.isArray(snapshot.orders) ? snapshot.orders : [];
+            posRows = Array.isArray(snapshot.posSales) ? snapshot.posSales : [];
+            products = Array.isArray(snapshot.products) ? snapshot.products : [];
             drawChart();
             drawLowStock();
-            if (chartStatus && (ordersSnapshot.size === 100 || posSnapshot.size === 100 || productsSnapshot.size === 100)) {
+            if (chartStatus && snapshot.limited) {
               chartStatus.textContent = "সীমিত Snapshot: Orders, POS Sales ও Products-এর প্রতিটি তালিকায় সর্বোচ্চ ১০০টি রেকর্ড। সম্পূর্ণ ইতিহাস নয়।";
             }
           };
-          await refreshDashboardSnapshot();
+          const handleDashboardSnapshot = (event) => applyDashboardSnapshot(event.detail);
+          window.addEventListener("msc:dashboard-snapshot", handleDashboardSnapshot);
+          liveUnsubs.push(() => window.removeEventListener("msc:dashboard-snapshot", handleDashboardSnapshot));
+          if (window.__MSC_DASHBOARD_SNAPSHOT__) {
+            applyDashboardSnapshot(window.__MSC_DASHBOARD_SNAPSHOT__);
+          } else if (chartStatus) {
+            chartStatus.textContent = "একটি শেয়ার্ড Firestore Snapshot-এর অপেক্ষায়…";
+          }
           const handleAdminRefresh = () => {
-            refreshDashboardSnapshot().catch((error) => {
-              if (chartStatus) chartStatus.textContent = "ড্যাশবোর্ড রিফ্রেশ হয়নি: " + error.message;
-            });
+            if (chartStatus) chartStatus.textContent = "ড্যাশবোর্ড ডেটা রিফ্রেশ হচ্ছে…";
           };
           window.addEventListener("msc:admin-refresh", handleAdminRefresh);
           liveUnsubs.push(() => window.removeEventListener("msc:admin-refresh", handleAdminRefresh));
