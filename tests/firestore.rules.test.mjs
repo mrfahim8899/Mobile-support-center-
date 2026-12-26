@@ -94,6 +94,18 @@ try {
     total: 125,
     status: "Pending",
   }));
+  const mirroredOrderRef = doc(alice, "users/alice/orders/mirrored-order");
+  await assertSucceeds(getDoc(mirroredOrderRef));
+  await assertFails(getDoc(doc(bob, "users/alice/orders/mirrored-order")));
+  await assertSucceeds(updateDoc(doc(admin, "users/alice/orders/mirrored-order"), {
+    status: "Shipped",
+    trackingStatus: "Shipped",
+    statusHistory: [{ status: "Shipped", note: "Dispatched", at: Date.now() }],
+  }));
+  const mirroredAfterAdminUpdate = await assertSucceeds(getDoc(mirroredOrderRef));
+  if (mirroredAfterAdminUpdate.data().trackingStatus !== "Shipped") {
+    throw new Error("Admin tracking update was not readable from the customer order mirror.");
+  }
   const adminOrders = await assertSucceeds(getDocs(collectionGroup(admin, "orders")));
   if (adminOrders.size !== 5) {
     throw new Error("Admin collection-group orders query returned an unexpected document count: " + adminOrders.size);
