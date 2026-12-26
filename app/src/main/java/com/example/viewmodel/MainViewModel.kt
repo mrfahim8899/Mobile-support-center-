@@ -1593,11 +1593,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val productId = (document.getLong("productId")
                         ?: document.reference.parent.parent?.id?.toLongOrNull())?.toInt()
                         ?: return@mapNotNull null
-                    val product = productsById[productId] ?: return@mapNotNull null
+                    val product = productsById[productId]
                     val createdAt = document.getTimestamp("createdAt")?.toDate()
                     mapOf(
                         "productId" to productId,
-                        "productName" to product.name,
+                        "productName" to (product?.name ?: "Product #$productId"),
                         "message" to (document.getString("message") ?: ""),
                         "rating" to ((document.getLong("rating")
                             ?: document.getDouble("rating")?.toLong())?.toInt()?.coerceIn(1, 5) ?: 5),
