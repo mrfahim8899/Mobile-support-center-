@@ -645,7 +645,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         questionsListener = productRef.collection("questions")
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
-            .limit(50)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     showToast(error.localizedMessage ?: "Questions could not be loaded")
@@ -1429,7 +1428,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // to the customer's latest 50 orders.
         ordersListener = db.collection("users").document(uid).collection("orders")
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
-            .limit(50)
             .addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 _orderHistory.value = snapshot.documents.map { d ->
