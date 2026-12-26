@@ -66,8 +66,8 @@ test("Product save preserves Android type codes and writes optional compatibilit
 });
 
 test("Bulk editable preview lets Admin choose a phone-gallery image and saves it with the product", () => {
-  assert.match(app, /data-bulk-gallery="${i}"/);
-  assert.match(app, /data-bulk-gallery-input="${i}" type="file" accept="image\/\*" hidden/);
+  assert.ok(app.includes('data-bulk-gallery="${i}"'));
+  assert.ok(app.includes('data-bulk-gallery-input="${i}" type="file" accept="image/*" hidden'));
   assert.match(app, /addEventListener\("change", async event => \{\s*const input = event\.target\.closest\("\[data-bulk-gallery-input\]"\)/);
   assert.match(app, /await uploadProductImage\(file, cloudinaryError =>/);
   assert.match(app, /product\.imageSource = "admin-upload"/);
