@@ -341,7 +341,7 @@ test("bulk product AI retries Groq rate limits using the provider wait time", as
     groqCalls++;
     if (groqCalls === 1) return new Response(JSON.stringify({ error: { message: "Rate limit. Please try again in 0.01s." } }), { status: 429 });
     return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(product) } }] }), { status: 200 });
-  };
+  });
   try {
     const request = aiRequest("https://worker.example/ai-bulk-products", {
       method: "POST",
@@ -377,7 +377,7 @@ test("bulk product AI retries Groq failed_generation with a compact JSON prompt"
     }), { status: 400 });
     compactPromptSeen = body.messages?.[0]?.content?.includes("compact JSON") === true;
     return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(product) } }] }), { status: 200 });
-  };
+  });
   try {
     const request = aiRequest("https://worker.example/ai-bulk-products", {
       method: "POST",
