@@ -126,6 +126,31 @@ const CATEGORY_IMAGE_MAP = {
   "mobile accessories": { key: "accessories", label: "Mobile Accessories" }
 };
 
+function normalizeProductCategory(category) {
+  return String(category || "").trim().toLocaleLowerCase().replace(/\s+/g, " ");
+}
+
+function resolveCategoryImage(category) {
+  const normalized = normalizeProductCategory(category);
+  if (CATEGORY_IMAGE_MAP[normalized]) return CATEGORY_IMAGE_MAP[normalized];
+  const fallbackRules = [
+    [/power\s*bank|powerbank/, "powerbank"],
+    [/charger/, "charger"],
+    [/cable|wire/, "cable"],
+    [/battery|batt\b/, "battery"],
+    [/memory|sd\s*card/, "memory"],
+    [/earphone|headphone|earbud|audio|neckband|speaker/, "earphone"],
+    [/otg|adapter|connector/, "adapter"],
+    [/glass|screen\s*protector|tempered/, "protector"],
+    [/cover|case/, "cover"],
+    [/pen\s*drive|flash\s*drive|storage|usb\s*drive/, "storage"],
+    [/accessor|mobile\s*accessories/, "accessories"]
+  ];
+  const match = fallbackRules.find(([pattern]) => pattern.test(normalized));
+  const key = match?.[1] || "accessories";
+  return Object.values(CATEGORY_IMAGE_MAP).find(item => item.key === key) || CATEGORY_IMAGE_MAP["mobile accessories"];
+}
+
 const CATEGORY_PRODUCT_PHOTOS = {
   charger: [
     "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2b/Black_USB_Phone_Charger.jpg/960px-Black_USB_Phone_Charger.jpg",
@@ -174,8 +199,15 @@ function hasProductImage(value) {
   if (typeof value !== "string" || !value.trim()) return false;
   const imageUrl = value.trim();
   if (/^data:image\/svg\+xml/i.test(imageUrl)) return false;
-  if (/^https:\/\//i.test(imageUrl) && /(^|\.)unsplash\.com$/i.test(new URL(imageUrl).hostname)) return false;
-  return /^https:\/\//i.test(imageUrl) || /^data:image\/(?!svg\+xml)/i.test(imageUrl);
+  if (/^https:\/\//i.test(imageUrl)) {
+    try {
+      if (/(^|\.)unsplash\.com$/i.test(new URL(imageUrl).hostname)) return false;
+    } catch {
+      return false;
+    }
+    return true;
+  }
+  return /^data:image\/(?!svg\+xml)/i.test(imageUrl);
 }
 
 function productHasAnyImage(product) {
