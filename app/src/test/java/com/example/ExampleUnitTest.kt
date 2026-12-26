@@ -57,9 +57,10 @@ class CommerceModelTest {
                 "thumbnail" to mapOf("url" to "https://cdn.example.com/thumb.jpg"),
                 "images" to listOf(
                     mapOf("src" to "https://cdn.example.com/second.jpg"),
-                    "http://insecure.example.com/broken.jpg",
+                    "http://res.cloudinary.com/demo/image/upload/legacy.jpg",
                     "gs://bucket/product.jpg",
                     "https://cdn.example.com/thumb.jpg",
+                    "//cdn.example.com/third.jpg",
                     "data:image/svg+xml;base64,PHN2Zz4=" 
                 )
             )
@@ -67,7 +68,9 @@ class CommerceModelTest {
         assertEquals(
             listOf(
                 "https://cdn.example.com/thumb.jpg",
-                "https://cdn.example.com/second.jpg"
+                "https://cdn.example.com/second.jpg",
+                "https://res.cloudinary.com/demo/image/upload/legacy.jpg",
+                "https://cdn.example.com/third.jpg"
             ),
             urls
         )
