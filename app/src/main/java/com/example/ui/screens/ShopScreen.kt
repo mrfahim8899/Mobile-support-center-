@@ -44,8 +44,19 @@ fun ShopScreen(
     var sortLowToHigh by remember { mutableStateOf(true) }
     var selectedBrand by remember { mutableStateOf("All") }
 
+    // Keep remote App Control categories, and also surface categories from
+    // products already loaded through the existing paginated product query.
+    val categoryOptions = remember(categories, products) {
+        val seen = mutableSetOf<String>()
+        (categories + products.map { it.category }).mapNotNull { raw ->
+            val name = raw.trim()
+            if (name.isBlank() || !seen.add(name.lowercase(java.util.Locale.ROOT))) null else name
+        }
+    }
+
     val filteredProducts = products.filter { product ->
-        val matchesCategory = selectedCategory == "All" || product.category == selectedCategory
+        val matchesCategory = selectedCategory.equals("All", ignoreCase = true) ||
+            product.category.trim().equals(selectedCategory.trim(), ignoreCase = true)
         val matchesBrand = selectedBrand == "All" || product.brand.equals(selectedBrand, ignoreCase = true)
         val matchesQuery = searchQuery.isBlank() || listOf(product.name, product.description, product.brand, product.modelSku).any { it.contains(searchQuery.trim(), ignoreCase = true) }
         matchesCategory && matchesBrand && matchesQuery
@@ -92,7 +103,7 @@ fun ShopScreen(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                (listOf("All") + categories).forEach { cat ->
+                (listOf("All") + categoryOptions).forEach { cat ->
                     FilterChip(
                         selected = selectedCategory == cat,
                         onClick = { onSetCategory(cat) },
