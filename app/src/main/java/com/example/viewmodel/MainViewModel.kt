@@ -585,41 +585,50 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadCustomerReviews() {
-        val currentProducts = _products.value
-        if (currentProducts.isEmpty()) {
+        val productsById = _products.value.associateBy { it.id }
+        if (productsById.isEmpty()) {
             _customerReviews.value = emptyList()
             return
         }
-        val results = java.util.Collections.synchronizedList(mutableListOf<CustomerReview>())
-        var remaining = currentProducts.size
-        currentProducts.forEach { product ->
-            db.collection("products").document(product.id.toString()).collection("reviews")
-                .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
-                .limit(5)
-                .get()
-                .addOnCompleteListener { task ->
-                    if (task.isSuccessful) {
-                        task.result?.documents?.forEach { document ->
-                            val message = document.getString("message")?.trim().orEmpty()
-                            if (message.isNotBlank()) {
-                                results.add(CustomerReview(
-                                    userName = document.getString("userName")?.takeIf(String::isNotBlank) ?: "Customer",
-                                    message = message,
-                                    productName = product.name,
-                                    createdAtMillis = document.getTimestamp("createdAt")?.toDate()?.time ?: 0L
-                                ))
-                            }
-                        }
-                    }
-                    remaining--
-                    if (remaining == 0) {
-                        _customerReviews.value = results.sortedByDescending { it.createdAtMillis }.take(10)
-                    }
-                }
-        }
+
+        // One bounded collection-group query replaces up to 20 per-product reads.
+        db.collectionGroup("reviews")
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(10)
+            .get()
+            .addOnSuccessListener { snapshot ->
+                _customerReviews.value = snapshot.documents.mapNotNull { document ->
+                    val productId = (document.getLong("productId")
+                        ?: document.reference.parent.parent?.id?.toLongOrNull())?.toInt()
+                        ?: return@mapNotNull null
+                    val product = productsById[productId] ?: return@mapNotNull null
+                    val message = document.getString("message")?.trim().orEmpty()
+                    if (message.isBlank()) return@mapNotNull null
+                    CustomerReview(
+                        userName = document.getString("userName")?.takeIf(String::isNotBlank) ?: "Customer",
+                        message = message,
+                        productName = product.name,
+                        createdAtMillis = document.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+                    )
+                }.take(10)
+            }
+            .addOnFailureListener { error ->
+                showToast(error.localizedMessage ?: "Customer reviews could not be loaded")
+            }
+    }
+
+    private fun clearProductFeedbackListeners() {
+        reviewsListener?.remove()
+        reviewsListener = null
+        questionsListener?.remove()
+        questionsListener = null
+        _productReviews.value = emptyList()
+        _productQuestions.value = emptyList()
     }
 
     fun loadProductFeedback(productId: Int) {
+        clearProductFeedbackListeners()
+
         reviewsListener?.remove()
         questionsListener?.remove()
         _productReviews.value = emptyList()
@@ -627,6 +636,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val productRef = db.collection("products").document(productId.toString())
         reviewsListener = productRef.collection("reviews")
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(50)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     showToast(error.localizedMessage ?: "Reviews could not be loaded")
@@ -687,6 +697,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             showToast(if (_isBangla.value) "প্রথমে লগইন করুন" else "Please sign in first")
             return
         }
+        if (screen !is Screen.ProductDetail) clearProductFeedbackListeners()
         if (_currentScreen.value != screen) {
             _screenHistory.add(_currentScreen.value)
             _currentScreen.value = screen
@@ -695,7 +706,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun goBack(): Boolean {
         if (_screenHistory.isNotEmpty()) {
-            _currentScreen.value = _screenHistory.removeAt(_screenHistory.size - 1)
+            val target = _screenHistory.removeAt(_screenHistory.size - 1)
+            if (target !is Screen.ProductDetail) clearProductFeedbackListeners()
+            _currentScreen.value = target
             return true
         }
         return false
@@ -1478,37 +1491,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadMyReviews(uid: String) {
-        val currentProducts = _products.value
-        if (currentProducts.isEmpty()) {
+        val productsById = _products.value.associateBy { it.id }
+        if (productsById.isEmpty()) {
             _myReviews.value = emptyList()
             return
         }
-        val results = java.util.Collections.synchronizedList(mutableListOf<Map<String, Any>>())
-        var remaining = currentProducts.size
-        currentProducts.forEach { product ->
-            db.collection("products").document(product.id.toString()).collection("reviews")
-                .whereEqualTo("userId", uid)
-                .get()
-                .addOnSuccessListener { snapshot ->
-                    snapshot.documents.forEach { document ->
-                        results.add(
-                            mapOf(
-                                "productId" to product.id,
-                                "productName" to product.name,
-                                "message" to (document.getString("message") ?: ""),
-                                "rating" to ((document.getLong("rating") ?: (document.getDouble("rating")?.toLong()))?.toInt()?.coerceIn(1, 5) ?: 5),
-                                "createdAt" to (document.getTimestamp("createdAt")?.toDate()?.toString() ?: "")
-                            )
-                        )
-                    }
-                    remaining--
-                    if (remaining == 0) _myReviews.value = results.sortedByDescending { it["createdAt"].toString() }
-                }
-                .addOnFailureListener {
-                    remaining--
-                    if (remaining == 0) _myReviews.value = results.sortedByDescending { row -> row["createdAt"].toString() }
-                }
-        }
+
+        // Read only this customer's latest bounded review set across all products.
+        db.collectionGroup("reviews")
+            .whereEqualTo("userId", uid)
+            .limit(50)
+            .get()
+            .addOnSuccessListener { snapshot ->
+                _myReviews.value = snapshot.documents.mapNotNull { document ->
+                    val productId = (document.getLong("productId")
+                        ?: document.reference.parent.parent?.id?.toLongOrNull())?.toInt()
+                        ?: return@mapNotNull null
+                    val product = productsById[productId] ?: return@mapNotNull null
+                    val createdAt = document.getTimestamp("createdAt")?.toDate()
+                    mapOf(
+                        "productId" to productId,
+                        "productName" to product.name,
+                        "message" to (document.getString("message") ?: ""),
+                        "rating" to ((document.getLong("rating")
+                            ?: document.getDouble("rating")?.toLong())?.toInt()?.coerceIn(1, 5) ?: 5),
+                        "createdAt" to (createdAt?.toString() ?: ""),
+                        "createdAtMillis" to (createdAt?.time ?: 0L)
+                    )
+                }.sortedByDescending { it["createdAtMillis"] as? Long ?: 0L }
+            }
+            .addOnFailureListener { error ->
+                showToast(error.localizedMessage ?: "Your reviews could not be loaded")
+            }
     }
 
     override fun onCleared() {
