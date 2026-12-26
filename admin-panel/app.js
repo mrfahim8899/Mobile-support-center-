@@ -1162,6 +1162,7 @@ function orderItemView(item) {
 function showOrderDetails(orderId) {
   const order = state.orders.find((item) => item.id === orderId);
   if (!order) return;
+  $("orderDetailsModal").dataset.customerUid = "";
   $("orderDetailsTitle").textContent = "Order details";
   void markOrderViewed(order);
   const modal = $("orderDetailsModal");
@@ -1243,6 +1244,7 @@ function closeOrderDetails() {
   modal.classList.add("hidden");
   modal.setAttribute("aria-hidden", "true");
   modal.dataset.orderId = "";
+  modal.dataset.customerUid = "";
   modal.dataset.feedbackPath = "";
   clearAdminModalState("orderDetailsModal");
 }
@@ -1489,7 +1491,7 @@ function render() {
   $("customersTable").innerHTML = state.customers.map((customer) => row([
     esc(customer.id), esc(customer.name), esc(customer.email), esc(customer.phone),
     '<button type="button" data-view-customer="' + esc(customer.id) + '">View</button> ' +
-    '<button type="button" class="danger" data-delete-customer="' + esc(customer.id) + '">Delete Customer</button>',
+    '<button type="button" class="danger" data-delete-customer="' + esc(customer.id) + '">Delete Profile</button>',
   ])).join("");
   const loadMoreCustomersBtn = $("loadMoreCustomersBtn");
   if (loadMoreCustomersBtn) {
@@ -2968,23 +2970,41 @@ function showCustomerDetails(uid) {
       return '<li>' + esc([item.name, item.phone, item.district, item.thana, item.details].filter(Boolean).join(" · ")) + '</li>';
     }),
   ];
+  const orderRows = orders.map((order) =>
+    '<li><b>' + esc(order.orderId || order.id) + '</b> · ' + esc(getOrderStatus(order)) +
+    ' · ' + esc(order.paymentStatus || "Payment status unavailable") + ' · ৳' + esc(order.total ?? "—") + '</li>'
+  ).join("");
+  const repairRows = repairs.map((repair) =>
+    '<li><b>' + esc(repair.orderId || repair.id || repair.ref?.path) + '</b> · ' +
+    esc(repair.status || repair.trackingStatus || "Pending") + ' · ' +
+    esc([repair.deviceBrand, repair.deviceModel].filter(Boolean).join(" ") || "Device not specified") + '</li>'
+  ).join("");
   const modal = $("orderDetailsModal");
   modal.dataset.orderId = "";
+  modal.dataset.customerUid = uid;
   $("orderDetailsTitle").textContent = "Customer details";
   $("orderDetailsContent").innerHTML =
     '<div class="order-detail-grid">' +
     '<div><small>Customer UID</small><b>' + esc(customer.id) + '</b></div>' +
-    '<div><small>Name</small><b>' + esc(customer.name || "—") + '</b></div>' +
-    '<div><small>Email</small><b>' + esc(customer.email || "—") + '</b></div>' +
-    '<div><small>Phone</small><b>' + esc(customer.phone || "—") + '</b></div>' +
+    '<div><small>Email / Login</small><b>' + esc(customer.email || "—") + '</b></div>' +
     '<div><small>Profile created</small><b>' + esc(formatDate(customer.createdAt)) + '</b></div>' +
     '<div><small>Last profile update</small><b>' + esc(formatDate(customer.updatedAt)) + '</b></div>' +
-    '<div><small>Orders in current Admin Panel data</small><b>' + orders.length + '</b></div>' +
-    '<div><small>Repairs in current Admin Panel data</small><b>' + repairs.length + '</b></div>' +
+    '<div><small>Orders loaded</small><b>' + orders.length + '</b></div>' +
+    '<div><small>Repairs loaded</small><b>' + repairs.length + '</b></div>' +
     '<div><small>Wishlist products</small><b>' + wishlistIds.length + '</b></div></div>' +
+    '<h3>Edit customer profile</h3><div class="form-grid">' +
+    '<div><label for="mscCustomerName">Customer name</label><input id="mscCustomerName" data-customer-name value="' + esc(customer.name || "") + '" maxlength="120"></div>' +
+    '<div><label for="mscCustomerPhone">Phone number</label><input id="mscCustomerPhone" data-customer-phone value="' + esc(customer.phone || "") + '" inputmode="tel" maxlength="11"></div>' +
+    '<div class="full"><small class="muted">Email is the Firebase Authentication login and is shown read-only here.</small></div></div>' +
+    '<div class="toolbar" style="margin:10px 0"><button type="button" class="primary" data-save-customer>Save Profile Changes</button> ' +
+    whatsappButton(customer.phone, customerUpdateMessage("Customer", customer.name, uid, "Profile update")) + '</div>' +
+    '<h3>Order history in current session</h3>' +
+    (orderRows ? '<ul>' + orderRows + '</ul>' : '<p class="muted">No loaded orders found for this customer.</p>') +
+    '<h3>Repair history in current session</h3>' +
+    (repairRows ? '<ul>' + repairRows + '</ul>' : '<p class="muted">No loaded repair bookings found for this customer.</p>') +
     '<h3>Saved addresses</h3>' +
     (addressRows.length ? '<ul>' + addressRows.join("") + '</ul>' : '<p class="muted">No saved addresses on this profile.</p>') +
-    '<p class="notice">Order and repair counts above use records already loaded in this Admin Panel session; they are not complete historical totals.</p>';
+    '<p class="notice">Order and repair history above includes only records already loaded in this Admin Panel session. Profile edits do not change the Firebase Authentication email or account credentials.</p>';
   openAdminModal("orderDetailsModal");
 }
 
@@ -3083,6 +3103,30 @@ $("repairDetailsModal").addEventListener("click", (event) => {
   if (event.target.matches("[data-repair-modal-close]") || event.target === $("repairDetailsModal")) closeRepairDetails();
 });
 $("orderDetailsModal").addEventListener("click", async (event) => {
+  const saveCustomerButton = event.target.closest("[data-save-customer]");
+  if (saveCustomerButton) {
+    const modal = $("orderDetailsModal");
+    const uid = modal.dataset.customerUid;
+    const customer = state.customers.find((item) => item.id === uid);
+    const name = modal.querySelector("[data-customer-name]")?.value.trim() || "";
+    const phone = modal.querySelector("[data-customer-phone]")?.value.trim() || "";
+    if (!customer || !uid) return;
+    if (!name) { msg("Customer name is required.", true); return; }
+    if (phone && !/^01[3-9]\d{8}$/.test(phone)) { msg("Enter a valid 11-digit Bangladesh mobile number.", true); return; }
+    saveCustomerButton.disabled = true;
+    try {
+      await patchDocument("users/" + uid, { name, phone, updatedAt: new Date() });
+      Object.assign(customer, { name, phone, updatedAt: new Date() });
+      render();
+      showCustomerDetails(uid);
+      msg("Customer profile updated.");
+    } catch (error) {
+      msg(error.message || "Customer profile could not be updated.", true);
+    } finally {
+      saveCustomerButton.disabled = false;
+    }
+    return;
+  }
   if (event.target.matches("[data-modal-close]")) closeOrderDetails();
   if (event.target.closest("[data-print-invoice]")) {
     const order = state.orders.find((item) => item.id === $("orderDetailsModal").dataset.orderId);
