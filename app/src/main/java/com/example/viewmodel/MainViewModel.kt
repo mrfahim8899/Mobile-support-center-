@@ -1161,8 +1161,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val user = auth.currentUser ?: return
         val repair = _repairOrders.value.firstOrNull { it.orderId == orderId }
             ?: return showToast(if (_isBangla.value) "রিপেয়ার বুকিং পাওয়া যায়নি" else "Repair booking not found")
-        if (!repair.status.equals("Pending", ignoreCase = true)) {
-            return showToast(if (_isBangla.value) "শুধু Pending রিপেয়ার বুকিং বাতিল করা যাবে" else "Only pending repair bookings can be cancelled")
+        if (!repair.status.equals("Pending", ignoreCase = true) &&
+            !repair.status.equals("Confirmed", ignoreCase = true)) {
+            return showToast(if (_isBangla.value) "শুধু Pending বা Confirmed রিপেয়ার বুকিং বাতিল করা যাবে" else "Only pending or confirmed repair bookings can be cancelled")
         }
         val statusEvent = mapOf(
             "status" to "Cancelled",
@@ -1582,7 +1583,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         "repairCategory" to repairCategory, "issueType" to issueType, "customDescription" to customDescription,
         "photoUri" to (photos.firstOrNull() ?: photoUri), "photos" to (photos.ifEmpty { listOfNotNull(photoUri) }), "serviceMode" to serviceMode, "pickupAddress" to pickupAddress,
         "preferredDate" to preferredDate, "preferredTime" to preferredTime, "paymentMethod" to paymentMethod,
-        "estimatedCost" to estimatedCost, "finalCost" to finalCost, "technicianNote" to technicianNote, "status" to status, "dateCreated" to dateCreated
+        "estimatedCost" to estimatedCost, "finalCost" to finalCost, "technicianNote" to technicianNote,
+        "status" to status, "trackingStatus" to status,
+        "statusHistory" to listOf(mapOf("status" to status, "note" to "Repair booking created", "at" to System.currentTimeMillis())),
+        "createdAt" to FieldValue.serverTimestamp(), "updatedAt" to FieldValue.serverTimestamp(),
+        "dateCreated" to dateCreated
     )
 
     private fun loadUserProfile(uid: String) {
