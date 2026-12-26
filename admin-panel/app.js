@@ -1057,6 +1057,7 @@ function showOrderDetails(orderId) {
     '<div><small>Phone</small><b>' + esc(order.customerPhone || order.phone || "—") + '</b> ' + whatsappButton(order.customerPhone || order.phone, customerUpdateMessage("Order", order.customerName || order.name, order.orderId || order.id, getOrderStatus(order))) + '</div>' +
     '<div class="full"><small>Delivery address</small><b>' + esc(address || "—") + '</b></div>' +
     '<div><small>Payment method</small><b>' + esc(order.paymentMethod || "—") + '</b></div>' +
+    '<div><small>Payment sender phone</small><b>' + esc(order.paymentSenderPhone || "—") + '</b></div>' +
     '<div><small>Transaction ID</small><b>' + esc(order.transactionId || "—") + '</b></div>' +
     '<div><small>Payment status</small><b>' + esc(order.paymentStatus || "—") + '</b></div>' +
     '<div><small>Order status</small><b>' + esc(order.status || "Pending") + '</b></div></div>' +
@@ -1315,6 +1316,7 @@ function render() {
       esc(order.customerName || order.name || order.userId) + "<br><small>" + esc(order.customerPhone || order.phone || "") + "</small> " + whatsappButton(order.customerPhone || order.phone, customerUpdateMessage("Order", order.customerName || order.name, order.orderId || order.id, status)) + "<br><small>" + esc(order.customerEmail || "") + "</small>",
       esc([order.shippingAddress, order.city, order.postalCode].filter(Boolean).join(", ") || "—"),
       esc(order.paymentMethod || "—") + "<br>" + esc(payment),
+      esc(order.paymentSenderPhone || "—"),
       esc(order.transactionId || "—"),
       "৳" + esc(order.total ?? "—"),
       esc(status),
@@ -1326,7 +1328,7 @@ function render() {
         '<option value="' + value + '"' + (value === status ? " selected" : "") + '>' + value + "</option>"
       ).join("") + '</select> <button type="button" class="danger" data-delete-order="' + esc(order.id) + '">Delete Order</button>',
     ]);
-  }).join("") || '<tr><td class="order-empty" colspan="8">No orders in this filter.</td></tr>';
+  }).join("") || '<tr><td class="order-empty" colspan="9">No orders in this filter.</td></tr>';
 
   $("customersTable").innerHTML = state.customers.map((customer) => row([
     esc(customer.id), esc(customer.name), esc(customer.email), esc(customer.phone),
@@ -2014,7 +2016,8 @@ async function processPendingOrderStock() {
       const result = await runTransaction(realtimeDb, async transaction => {
         const latestOrder = await transaction.get(orderRef);
         if (!latestOrder.exists() || latestOrder.data().stockDeducted === true ||
-            latestOrder.data().stockProcessingAttempted === true) return { skipped: true };
+            latestOrder.data().stockProcessingAttempted === true ||
+            String(latestOrder.data().status || latestOrder.data().trackingStatus || "").trim().toLowerCase() === "cancelled") return { skipped: true };
         const snapshots = [];
         for (const ref of refs) snapshots.push(await transaction.get(ref));
         let stockIssue = "";
@@ -2105,12 +2108,17 @@ async function pay(id, status) {
   if (status === "Verified" && !confirm("Confirm you checked this transaction in the merchant account and the amount matches?")) return;
   if (status === "Rejected" && !confirm("Reject this payment submission?")) return;
   try {
-    await applyOrderPatch(order, {
+    const reviewedAt = new Date();
+    const paymentPatch = {
       paymentStatus: status,
-      paymentVerifiedAt: new Date(),
-      paymentVerifiedBy: state.user.uid,
+      paymentReviewedAt: reviewedAt,
+      paymentReviewedBy: state.user.uid,
       viewedByAdmin: true,
-    });
+      ...(status === "Verified"
+        ? { paymentVerifiedAt: reviewedAt, paymentVerifiedBy: state.user.uid }
+        : { paymentRejectedAt: reviewedAt, paymentRejectedBy: state.user.uid }),
+    };
+    await applyOrderPatch(order, paymentPatch);
     order.paymentStatus = status;
     order.viewedByAdmin = true;
     render();
@@ -2777,7 +2785,7 @@ $("feedbackTable").onclick = async (event) => {
   }
 };
 
-$("exportOrdersBtn").onclick = () => exportCsv("mobile-support-centre-orders.csv", ["Order ID","Customer Name","Phone","Email","Address","Payment Method","Transaction ID","Payment Status","Order Status","Total","Created At"], state.orders.map((order) => [order.orderId || order.id, order.customerName || order.name, order.customerPhone || order.phone, order.customerEmail, [order.shippingAddress, order.city, order.postalCode].filter(Boolean).join(", "), order.paymentMethod, order.transactionId, order.paymentStatus, order.status, order.total, order.createdAt instanceof Date ? order.createdAt.toISOString() : order.createdAt]));
+$("exportOrdersBtn").onclick = () => exportCsv("mobile-support-centre-orders.csv", ["Order ID","Customer Name","Phone","Email","Address","Payment Method","Payment Sender Phone","Transaction ID","Payment Status","Order Status","Total","Created At"], state.orders.map((order) => [order.orderId || order.id, order.customerName || order.name, order.customerPhone || order.phone, order.customerEmail, [order.shippingAddress, order.city, order.postalCode].filter(Boolean).join(", "), order.paymentMethod, order.paymentSenderPhone, order.transactionId, order.paymentStatus, order.status, order.total, order.createdAt instanceof Date ? order.createdAt.toISOString() : order.createdAt]));
 $("exportCustomersBtn").onclick = () => exportCsv("mobile-support-centre-customers.csv", ["UID","Name","Email","Phone","Created At"], state.customers.map((customer) => [customer.id, customer.name, customer.email, customer.phone, customer.createdAt instanceof Date ? customer.createdAt.toISOString() : customer.createdAt]));
 
 $("langBtn").onclick = () => {

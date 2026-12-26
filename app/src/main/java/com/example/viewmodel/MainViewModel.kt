@@ -385,6 +385,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         bkashNumber = string(checkout, "bkashNumber", "01789106501"),
                         nagadEnabled = bool(checkout, "nagadEnabled", true),
                         nagadNumber = string(checkout, "nagadNumber", "01847663254"),
+                        rocketEnabled = bool(checkout, "rocketEnabled", false),
+                        rocketMerchantNumber = string(checkout, "rocketMerchantNumber"),
                         codEnabled = bool(checkout, "codEnabled", true),
                         pekuaDelivery = number(checkout, "pekuaDelivery"),
                         outsideDelivery = number(checkout, "outsideDelivery"),
@@ -866,11 +868,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         val normalizedMethod = paymentMethod.trim()
         val isCashOnDelivery = normalizedMethod.equals("Cash on Delivery", ignoreCase = true)
-        val isWalletPayment = normalizedMethod.equals("bKash", ignoreCase = true) || normalizedMethod.equals("Nagad", ignoreCase = true)
+        val isWalletPayment = normalizedMethod.equals("bKash", ignoreCase = true) || normalizedMethod.equals("Nagad", ignoreCase = true) || normalizedMethod.equals("Rocket", ignoreCase = true)
         val checkoutSettings = _appSettings.value.checkout
         val paymentEnabled = when {
             normalizedMethod.equals("bKash", ignoreCase = true) -> checkoutSettings.bkashEnabled && checkoutSettings.bkashNumber.isNotBlank()
             normalizedMethod.equals("Nagad", ignoreCase = true) -> checkoutSettings.nagadEnabled && checkoutSettings.nagadNumber.isNotBlank()
+            normalizedMethod.equals("Rocket", ignoreCase = true) -> checkoutSettings.rocketEnabled && checkoutSettings.rocketMerchantNumber.isNotBlank()
             isCashOnDelivery -> checkoutSettings.codEnabled
             else -> false
         }
@@ -921,6 +924,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "transactionId" to if (isCashOnDelivery) "" else trxId,
             "paymentSenderPhone" to if (isCashOnDelivery) "" else senderPhone,
             "paymentSubmittedAt" to if (isCashOnDelivery) "" else FieldValue.serverTimestamp(),
+            // Explicit opt-in marker: the Admin Panel only deducts stock for newly flagged orders.
+            "stockDeducted" to false,
+            "stockProcessingAttempted" to false,
             "status" to "Pending",
             "trackingStatus" to "Order placed",
             "statusHistory" to listOf(mapOf("status" to "Pending", "note" to "Order placed", "at" to System.currentTimeMillis())),
