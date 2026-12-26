@@ -2227,14 +2227,54 @@ async function getOrderStockRestoration(order) {
 }
 
 async function applyOrderPatch(order, patch) {
-  const updates = [];
-  const restoring = patch.status === "Cancelled" && getOrderStatus(order) !== "Cancelled" && order.stockRestored !== true;
-  if (restoring) updates.push(...await getOrderStockRestoration(order));
-  const orderPatch = restoring ? { ...patch, stockRestored: true } : patch;
-  updates.push({ path: "orders/" + order.id, data: orderPatch });
-  if (order.userId) updates.push({ path: "users/" + order.userId + "/orders/" + order.id, data: orderPatch });
-  await commitDocumentUpdates(updates);
-  if (restoring) order.stockRestored = true;
+  if (patch.status !== "Cancelled") {
+    const updates = [{ path: "orders/" + order.id, data: patch }];
+    if (order.userId) updates.push({ path: "users/" + order.userId + "/orders/" + order.id, data: patch });
+    await commitDocumentUpdates(updates);
+    return;
+  }
+
+  // Cancellation and stock restoration must be one Firestore transaction.
+  // A read-then-batch-write could overwrite stock deducted by another order.
+  const orderRef = doc(realtimeDb, "orders", order.id);
+  await runTransaction(realtimeDb, async (transaction) => {
+    const orderSnapshot = await transaction.get(orderRef);
+    if (!orderSnapshot.exists()) throw new Error("Order no longer exists.");
+    const latest = orderSnapshot.data();
+    const userId = latest.userId || order.userId;
+    const mirrorRef = userId ? doc(realtimeDb, "users", userId, "orders", order.id) : null;
+    const shouldRestore = latest.stockDeducted === true && latest.stockRestored !== true;
+    const totals = new Map();
+    if (shouldRestore) {
+      for (const item of orderLineItems(latest)) {
+        const productId = item.productId ?? item.id ?? item.productID;
+        const quantity = Number(item.quantity ?? item.qty ?? item.count ?? 1);
+        if (productId === undefined || productId === null || !Number.isSafeInteger(quantity) || quantity <= 0) continue;
+        const key = String(productId);
+        totals.set(key, (totals.get(key) || 0) + quantity);
+      }
+    }
+    const productRefs = [...totals.keys()].map((id) => doc(realtimeDb, "products", id));
+    const productSnapshots = [];
+    for (const ref of productRefs) productSnapshots.push(await transaction.get(ref));
+
+    productSnapshots.forEach((snapshot, index) => {
+      if (!snapshot.exists()) return;
+      const product = snapshot.data();
+      const quantity = totals.get([...totals.keys()][index]);
+      const stock = Math.max(0, Number(product.stockQuantity ?? product.stock ?? 0)) + quantity;
+      transaction.update(productRefs[index], {
+        stockQuantity: stock, stock, inStock: stock > 0, updatedAt: new Date()
+      });
+    });
+
+    const orderPatch = { ...patch, stockRestored: true };
+    transaction.update(orderRef, orderPatch);
+    if (mirrorRef) transaction.set(mirrorRef, orderPatch, { merge: true });
+  });
+  order.status = "Cancelled";
+  order.trackingStatus = "Cancelled";
+  order.stockRestored = true;
 }
 
 async function pay(id, status) {
@@ -2739,13 +2779,37 @@ async function deleteOrder(orderId) {
   const paths = ["orders/" + order.id];
   if (order.userId) paths.push("users/" + order.userId + "/orders/" + order.id);
   try {
-    const stockUpdates = await getOrderStockRestoration(order);
-    const writes = stockUpdates.map(({ path, data }) => ({
-      update: { name: documentsUrl.replace("https://firestore.googleapis.com/v1/", "") + "/" + path, fields: encodeFields(data) },
-      updateMask: { fieldPaths: Object.keys(data) },
-    }));
-    paths.forEach((path) => writes.push({ delete: documentsUrl.replace("https://firestore.googleapis.com/v1/", "") + "/" + path }));
-    await firestoreRequest(":commit", { method: "POST", body: { writes } });
+    // Restore inventory and remove both order copies atomically to avoid lost stock updates.
+    const orderRef = doc(realtimeDb, "orders", order.id);
+    await runTransaction(realtimeDb, async (transaction) => {
+      const snapshot = await transaction.get(orderRef);
+      const latest = snapshot.exists() ? snapshot.data() : order;
+      const totals = new Map();
+      if (latest.stockDeducted === true && latest.stockRestored !== true) {
+        for (const item of orderLineItems(latest)) {
+          const productId = item.productId ?? item.id ?? item.productID;
+          const quantity = Number(item.quantity ?? item.qty ?? item.count ?? 1);
+          if (productId === undefined || productId === null || !Number.isSafeInteger(quantity) || quantity <= 0) continue;
+          const key = String(productId);
+          totals.set(key, (totals.get(key) || 0) + quantity);
+        }
+      }
+      const productRefs = [...totals.keys()].map((id) => doc(realtimeDb, "products", id));
+      const productSnapshots = [];
+      for (const ref of productRefs) productSnapshots.push(await transaction.get(ref));
+      productSnapshots.forEach((productSnapshot, index) => {
+        if (!productSnapshot.exists()) return;
+        const product = productSnapshot.data();
+        const quantity = totals.get([...totals.keys()][index]);
+        const stock = Math.max(0, Number(product.stockQuantity ?? product.stock ?? 0)) + quantity;
+        transaction.update(productRefs[index], {
+          stockQuantity: stock, stock, inStock: stock > 0, updatedAt: new Date()
+        });
+      });
+      transaction.delete(orderRef);
+      const userId = latest.userId || order.userId;
+      if (userId) transaction.delete(doc(realtimeDb, "users", userId, "orders", order.id));
+    });
     state.orders = state.orders.filter((item) => item.id !== orderId);
     closeOrderDetails();
     render();
