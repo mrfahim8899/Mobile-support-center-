@@ -385,6 +385,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         bkashNumber = string(checkout, "bkashNumber", "01789106501"),
                         nagadEnabled = bool(checkout, "nagadEnabled", true),
                         nagadNumber = string(checkout, "nagadNumber", "01847663254"),
+                        rocketEnabled = bool(checkout, "rocketEnabled", false),
+                        rocketMerchantNumber = string(checkout, "rocketMerchantNumber"),
                         codEnabled = bool(checkout, "codEnabled", true),
                         pekuaDelivery = number(checkout, "pekuaDelivery"),
                         outsideDelivery = number(checkout, "outsideDelivery"),
