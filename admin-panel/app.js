@@ -487,6 +487,9 @@ const state = {
   user: null,
   products: [],
   orders: [],
+  ordersCursor: null,
+  ordersHasMore: false,
+  ordersLoadingMore: false,
   orderFilter: "unchecked",
   repairFilter: "unchecked",
   cleanupInProgress: false,
@@ -720,6 +723,11 @@ async function listCollection(collectionName) {
         from: [{ collectionId: collectionName }],
         ...(collectionName === "users" ? {
           orderBy: [{ field: { fieldPath: "__name__" }, direction: "ASCENDING" }],
+        } : collectionName === "orders" ? {
+          orderBy: [
+            { field: { fieldPath: "createdAt" }, direction: "DESCENDING" },
+            { field: { fieldPath: "__name__" }, direction: "DESCENDING" },
+          ],
         } : {}),
         limit: ADMIN_STATE_READ_LIMIT,
       },
@@ -728,6 +736,34 @@ async function listCollection(collectionName) {
   return (response || [])
     .filter((item) => item.document)
     .map((item) => documentFromRest(item.document));
+}
+
+async function listNextOrdersPage(cursorOrder) {
+  if (!cursorOrder?.createdAt || !cursorOrder?.ref?.path) return { rows: [], hasMore: false };
+  const documentName = documentsUrl.replace(/^https:\/\/firestore.googleapis.com\/v1\//, "") + "/" + cursorOrder.ref.path;
+  const response = await firestoreRequest(":runQuery", {
+    method: "POST",
+    body: {
+      structuredQuery: {
+        from: [{ collectionId: "orders" }],
+        orderBy: [
+          { field: { fieldPath: "createdAt" }, direction: "DESCENDING" },
+          { field: { fieldPath: "__name__" }, direction: "DESCENDING" },
+        ],
+        startAt: {
+          values: [
+            { timestampValue: cursorOrder.createdAt.toISOString() },
+            { referenceValue: documentName },
+          ],
+          before: false,
+        },
+        limit: ADMIN_STATE_READ_LIMIT + 1,
+      },
+    },
+  });
+  const raw = (response || []).filter((item) => item.document).map((item) => documentFromRest(item.document));
+  const rows = raw.filter((item) => item.id !== cursorOrder.id);
+  return { rows: rows.slice(0, ADMIN_STATE_READ_LIMIT), hasMore: raw.length >= ADMIN_STATE_READ_LIMIT + 1 };
 }
 
 async function listNextCustomersPage(cursorPath) {
@@ -1032,7 +1068,12 @@ function start() {
   renderReadDiagnostics();
   startRealtimeAlerts();
   watch("products", (rows) => { state.products = rows; void processPendingOrderStock(); });
-  watch("orders", (rows) => { state.orders = rows; void processPendingOrderStock(); });
+  watch("orders", (rows) => {
+    state.orders = rows;
+    state.ordersCursor = rows.at(-1) || null;
+    state.ordersHasMore = rows.length >= ADMIN_STATE_READ_LIMIT;
+    void processPendingOrderStock();
+  });
   watch("users", (rows) => {
     state.customers = rows;
     state.customersCursor = rows.at(-1)?.ref.path || null;
@@ -1429,6 +1470,21 @@ function render() {
       ).join("") + '</select> <button type="button" class="danger" data-delete-order="' + esc(order.id) + '">Delete Order</button>',
     ]);
   }).join("") || '<tr><td class="order-empty" colspan="9">No orders in this filter.</td></tr>';
+
+  const loadMoreOrdersBtn = $("loadMoreOrdersBtn");
+  if (loadMoreOrdersBtn) {
+    loadMoreOrdersBtn.hidden = !state.ordersHasMore;
+    loadMoreOrdersBtn.disabled = state.ordersLoadingMore;
+    loadMoreOrdersBtn.textContent = state.ordersLoadingMore ? "Loading…" : "Load More Orders";
+  }
+  const ordersLoadMoreStatus = $("ordersLoadMoreStatus");
+  if (ordersLoadMoreStatus) {
+    ordersLoadMoreStatus.textContent = state.ordersLoadingMore
+      ? "Loading the next page…"
+      : state.ordersHasMore
+        ? state.orders.length + " orders loaded. More records are available."
+        : state.orders.length + " orders loaded.";
+  }
 
   $("customersTable").innerHTML = state.customers.map((customer) => row([
     esc(customer.id), esc(customer.name), esc(customer.email), esc(customer.phone),
@@ -2829,6 +2885,26 @@ async function deleteOrder(orderId) {
   }
 }
 
+async function loadMoreOrders() {
+  if (state.ordersLoadingMore || !state.ordersHasMore || !state.ordersCursor) return;
+  state.ordersLoadingMore = true;
+  render();
+  try {
+    const page = await listNextOrdersPage(state.ordersCursor);
+    const byId = new Map(state.orders.map((order) => [order.id, order]));
+    page.rows.forEach((order) => byId.set(order.id, order));
+    state.orders = [...byId.values()];
+    if (page.rows.length) state.ordersCursor = page.rows.at(-1);
+    state.ordersHasMore = page.hasMore;
+    render();
+  } catch (error) {
+    msg(error.message || "More orders could not be loaded.", true);
+  } finally {
+    state.ordersLoadingMore = false;
+    render();
+  }
+}
+
 async function loadMoreRepairOrders() {
   if (state.repairsLoadingMore || !state.repairsHasMore || !state.repairsCursor) return;
   state.repairsLoadingMore = true;
@@ -2925,6 +3001,7 @@ $("customersTable").onclick = async (event) => {
   }
 };
 
+$("loadMoreOrdersBtn").onclick = () => { void loadMoreOrders(); };
 $("loadMoreCustomersBtn").onclick = () => { void loadMoreCustomers(); };
 $("loadMoreRepairsBtn").onclick = () => { void loadMoreRepairOrders(); };
 
