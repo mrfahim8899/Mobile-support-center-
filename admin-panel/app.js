@@ -797,23 +797,6 @@ async function listNextFeedbackPage(collectionId, cursorPath) {
   return (response || []).filter((item) => item.document).map((item) => documentFromRest(item.document));
 }
 
-async function listNextFeedbackPage(collectionId, cursorPath) {
-  if (!cursorPath || !["reviews", "questions"].includes(collectionId)) return [];
-  const documentName = documentsUrl.replace(/^https:\/\/firestore.googleapis.com\/v1\//, "") + "/" + cursorPath;
-  const response = await firestoreRequest(":runQuery", {
-    method: "POST",
-    body: {
-      structuredQuery: {
-        from: [{ collectionId, allDescendants: true }],
-        orderBy: [{ field: { fieldPath: "__name__" }, direction: "ASCENDING" }],
-        startAt: { values: [{ referenceValue: documentName }], before: false },
-        limit: ADMIN_STATE_READ_LIMIT,
-      },
-    },
-  });
-  return (response || []).filter((item) => item.document).map((item) => documentFromRest(item.document));
-}
-
 async function patchDocument(path, data) {
   const fieldPaths = Object.keys(data);
   if (!fieldPaths.length) return;
