@@ -735,39 +735,50 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             showToast(if (_isBangla.value) "এই পণ্যটি বর্তমানে স্টকে নেই" else "This product is out of stock")
             return
         }
-        _cartItems.update { current ->
-            val list = current.toMutableList()
-            val existing = list.find { it.product.id == product.id && it.selectedColor == color }
-            val requested = (existing?.quantity ?: 0) + quantity.coerceAtLeast(1)
-            val allowed = product.stockQuantity?.let { requested.coerceAtMost(it) } ?: requested
-            if (allowed <= 0) {
-                showToast(if (_isBangla.value) "স্টক শেষ" else "Out of stock")
-            } else if (existing != null) {
-                existing.quantity = allowed
-            } else {
-                list.add(CartItem(product, allowed, color))
-            }
-            showToast(if (_isBangla.value) "${product.name} কার্টে যোগ করা হয়েছে" else "Added ${product.name} to cart")
-            persistCart(list)
-            list
+        val list = _cartItems.value.toMutableList()
+        val existing = list.find { it.product.id == product.id && it.selectedColor == color }
+        val requested = (existing?.quantity ?: 0) + quantity.coerceAtLeast(1)
+        val allowed = product.stockQuantity?.let { requested.coerceAtMost(it) } ?: requested
+        if (allowed <= 0) {
+            showToast(if (_isBangla.value) "স্টক শেষ" else "Out of stock")
+            return
         }
+        val changedItem = if (existing != null) {
+            existing.quantity = allowed
+            existing
+        } else {
+            CartItem(product, allowed, color).also(list::add)
+        }
+        _cartItems.value = list
+        persistCart(list, changedItems = listOf(changedItem))
+        showToast(if (_isBangla.value) "${product.name} কার্টে যোগ করা হয়েছে" else "Added ${product.name} to cart")
     }
 
     fun updateCartQuantity(productId: Int, delta: Int) {
-        _cartItems.update { current ->
-            current.mapNotNull { item ->
-                if (item.product.id == productId) {
-                    val requested = item.quantity + delta
-                    val capped = item.product.stockQuantity?.let { requested.coerceAtMost(it) } ?: requested
-                    val newQty = if (!item.product.inStock || item.product.stockQuantity == 0) 0 else capped
-                    if (newQty > 0) item.copy(quantity = newQty) else null
-                } else item
-            }.also { persistCart(it) }
+        val current = _cartItems.value
+        val updated = current.mapNotNull { item ->
+            if (item.product.id == productId) {
+                val requested = item.quantity + delta
+                val capped = item.product.stockQuantity?.let { requested.coerceAtMost(it) } ?: requested
+                val newQty = if (!item.product.inStock || item.product.stockQuantity == 0) 0 else capped
+                if (newQty > 0) item.copy(quantity = newQty) else null
+            } else item
         }
+        val updatedByKey = updated.associateBy(::cartItemDocumentId)
+        val removed = current.filter { cartItemDocumentId(it) !in updatedByKey }
+        val changed = updated.filter { newItem ->
+            current.firstOrNull { cartItemDocumentId(it) == cartItemDocumentId(newItem) }?.quantity != newItem.quantity
+        }
+        _cartItems.value = updated
+        persistCart(updated, removedItems = removed, changedItems = changed)
     }
 
     fun removeFromCart(productId: Int) {
-        _cartItems.update { current -> current.filter { it.product.id != productId }.also { persistCart(it) } }
+        val current = _cartItems.value
+        val removed = current.filter { it.product.id == productId }
+        val updated = current.filterNot { it.product.id == productId }
+        _cartItems.value = updated
+        persistCart(updated, removedItems = removed, changedItems = emptyList())
         showToast(if (_isBangla.value) "কার্ট থেকে আইটেম সরানো হয়েছে" else "Removed item from cart")
     }
 
@@ -956,7 +967,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 _lastCompletedOrder.value = OrderCompletionData(orderId, total, normalizedMethod, paymentStatus, System.currentTimeMillis(), items.map { item -> OrderLineItem(item.product.id, item.product.name, item.product.price, item.quantity, item.product.images.firstOrNull { url -> url.isNotBlank() } ?: item.product.imageUrl, item.selectedColor) })
                 _cartItems.value = emptyList()
-                persistCart(emptyList())
+                persistCart(emptyList(), removedItems = items, changedItems = emptyList())
                 _couponDiscount.value = 0.0
                 _currentScreen.value = Screen.OrderComplete
                 showToast(
@@ -1342,21 +1353,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         showToast(if (_isBangla.value) "লগ আউট করা হয়েছে" else "Logged out successfully")
     }
 
-    private fun persistCart(items: List<CartItem>) {
+    private fun cartItemDocumentId(item: CartItem): String =
+        "${item.product.id}_${item.selectedColor.removePrefix("#")}"
+
+    private fun persistCart(
+        items: List<CartItem>,
+        removedItems: List<CartItem> = emptyList(),
+        changedItems: List<CartItem> = items
+    ) {
         val uid = auth.currentUser?.uid ?: return
+        if (removedItems.isEmpty() && changedItems.isEmpty()) return
         val cart = db.collection("users").document(uid).collection("cartItems")
-        cart.get().addOnSuccessListener { existing ->
-            val desired = items.associateBy { "${it.product.id}_${it.selectedColor.removePrefix("#")}" }
-            db.runBatch { batch ->
-                existing.documents.filter { it.id !in desired.keys }.forEach { batch.delete(it.reference) }
-                desired.forEach { (key, item) ->
-                    batch.set(cart.document(key), mapOf(
-                        "itemId" to key, "productId" to item.product.id, "productName" to item.product.name,
-                        "price" to item.product.price, "quantity" to item.quantity,
-                        "selectedColor" to item.selectedColor, "imageUrl" to item.product.imageUrl
-                    ))
-                }
-            }.addOnFailureListener { showToast(it.localizedMessage ?: "Cart sync failed") }
+        db.runBatch { batch ->
+            removedItems.forEach { item ->
+                batch.delete(cart.document(cartItemDocumentId(item)))
+            }
+            changedItems.forEach { item ->
+                batch.set(cart.document(cartItemDocumentId(item)), mapOf(
+                    "itemId" to cartItemDocumentId(item),
+                    "productId" to item.product.id,
+                    "productName" to item.product.name,
+                    "price" to item.product.price,
+                    "quantity" to item.quantity,
+                    "selectedColor" to item.selectedColor,
+                    "imageUrl" to item.product.imageUrl
+                ))
+            }
         }.addOnFailureListener { showToast(it.localizedMessage ?: "Cart sync failed") }
     }
 
