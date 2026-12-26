@@ -41,11 +41,16 @@ class AppIdentityTest {
     assertEquals("01789106501", ShopInfo.WHATSAPP)
     assertEquals("fahimpekua87@gmail.com", ShopInfo.EMAIL)
     assertEquals("Lot 39, 2nd Floor, Pekua New Market, Pekua, Cox's Bazar 4770, Bangladesh", ShopInfo.ADDRESS)
-    assertEquals("mobilesupportcenter00@gmail.com", ShopInfo.EMAIL)
     assertEquals(ShopInfo.SHOP_NAME, defaults.store.name)
     assertEquals(ShopInfo.ADDRESS, defaults.store.address)
     assertEquals(ShopInfo.MAPS_URL, defaults.store.mapsUrl)
   }
+  @Test
+  fun manifestDeclaresNetworkStatePermissionUsedByStartupConnectivityCheck() {
+    val manifest = File("src/main/AndroidManifest.xml")
+    assertTrue("Android manifest must grant ACCESS_NETWORK_STATE for ConnectivityManager calls", manifest.readText().contains("android.permission.ACCESS_NETWORK_STATE"))
+  }
+
 }
 
   @Test
