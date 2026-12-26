@@ -1516,7 +1516,7 @@ function render() {
     esc(item.userName || item.userId),
     esc(item.message),
     item.kind === "Review" ? (Number(item.rating || 0) + "/5") : (item.answer ? "Answered" : "Waiting for reply"),
-    (item.kind === "Question"
+    (item.kind === "Question" && item.ref.path.startsWith("products/")
       ? '<button type="button" data-reply-feedback="' + esc(item.ref.path) + '">' + (item.answer ? "Edit Reply" : "Reply") + '</button> '
       : "") +
     '<button type="button" class="danger" data-feedback="' + esc(item.ref.path) + '">Delete</button>',
