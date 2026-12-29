@@ -140,7 +140,7 @@ jobs:
               match = re.search(r'<link rel="canonical" href="([^"]+)"', html)
               assert match and match.group(1) == canonical, f"{filename}: canonical URL mismatch"
               assert "mobile-service-center-admin-panel.vercel.app" not in html, f"{filename}: stale Vercel SEO URL"
-              assert "RXM5+552" in html, f"{filename}: confirmed shop location missing"
+              assert "RXM5+545" in html, f"{filename}: confirmed shop location missing"
               for block in re.findall(r'<script\s+type="application/ld\+json">(.*?)</script>', html, re.S):
                   json.loads(block)
           for filename in ("robots.txt", "admin-panel/robots.txt"):
