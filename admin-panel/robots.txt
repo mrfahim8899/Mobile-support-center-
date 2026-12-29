@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://mobile-service-center-admin-panel.vercel.app/sitemap.xml
+Sitemap: https://mrfahim8899.github.io/Mobile-support-center-/sitemap.xml

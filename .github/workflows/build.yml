@@ -19,6 +19,8 @@ name: Build and Validate Mobile Service Center
       - "storage.rules"
       - "firebase-config.json"
       - "admin-panel/**"
+      - "robots.txt"
+      - "sitemap.xml"
       - "cloudflare-worker/**"
       - ".github/workflows/build.yml"
 permissions:
@@ -120,6 +122,37 @@ jobs:
         run: |
           test -f admin-panel/store-enhancements.css
           node --check admin-panel/store-enhancements.js
+      - name: Validate public website SEO and Google indexing assets
+        run: |
+          python - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+
+          base = "https://mrfahim8899.github.io/Mobile-support-center-"
+          expected = {
+              "admin-panel/mobile-support-centre.html": base + "/",
+              "admin-panel/store.html": base + "/admin-panel/store.html",
+              "admin-panel/app.html": base + "/admin-panel/app.html",
+          }
+          for filename, canonical in expected.items():
+              html = Path(filename).read_text(encoding="utf-8")
+              match = re.search(r'<link rel="canonical" href="([^"]+)"', html)
+              assert match and match.group(1) == canonical, f"{filename}: canonical URL mismatch"
+              assert "mobile-service-center-admin-panel.vercel.app" not in html, f"{filename}: stale Vercel SEO URL"
+              assert "RXM5+552" in html, f"{filename}: confirmed shop location missing"
+              for block in re.findall(r'<script\s+type="application/ld\+json">(.*?)</script>', html, re.S):
+                  json.loads(block)
+          for filename in ("robots.txt", "admin-panel/robots.txt"):
+              text = Path(filename).read_text(encoding="utf-8")
+              assert f"Sitemap: {base}/sitemap.xml" in text, f"{filename}: sitemap directive mismatch"
+          sitemap = Path("sitemap.xml").read_text(encoding="utf-8")
+          for url in (base + "/", base + "/admin-panel/store.html", base + "/admin-panel/app.html"):
+              assert f"<loc>{url}</loc>" in sitemap, f"Sitemap missing {url}"
+          assert Path("admin-panel/googlea90393e739908963.html").is_file(), "Search Console verification file missing"
+          assert "v1.0.18/app-debug.apk" in Path("admin-panel/app.html").read_text(encoding="utf-8"), "Current APK link missing"
+          print("Public SEO metadata, JSON-LD, location, sitemap, robots and APK link: PASS")
+          PY
       - name: Validate Admin Product Form bindings
         run: node --test admin-panel/product-form.test.mjs
       - name: Check trusted Admin setup script syntax
