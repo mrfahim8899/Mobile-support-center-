@@ -61,7 +61,7 @@ fun ContactScreen(
                 Text(ShopInfo.TAGLINE, fontSize = 13.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Spacer(Modifier.height(6.dp))
                 Text(ShopInfo.BUSINESS, fontSize = 13.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Text((if (isBangla) "স্বত্বাধিকারী: " else "Owner: ") + ShopInfo.OWNER_NAME, fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text((if (isBangla) "স্বত্বাধিকারী: " else "Owner: ") + remoteSettings.store.ownerName, fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -71,7 +71,7 @@ fun ContactScreen(
             Triple(Icons.Outlined.LocationOn, if (isBangla) "ঠিকানা" else "Address", remoteSettings.store.address),
             Triple(Icons.Outlined.Phone, if (isBangla) "ফোন" else "Phone", remoteSettings.store.phone),
             Triple(Icons.Outlined.Chat, "WhatsApp", remoteSettings.store.whatsapp),
-            Triple(Icons.Outlined.Email, if (isBangla) "ইমেইল" else "Email", ShopInfo.EMAIL)
+            Triple(Icons.Outlined.Email, if (isBangla) "ইমেইল" else "Email", remoteSettings.store.email)
         )
 
         Text((if (isBangla) "খোলা থাকার সময়: " else "Opening hours: ") + remoteSettings.store.openingHours, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
