@@ -22,7 +22,20 @@ jobs:
       - name: Checkout main repository state
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_run' && 'main' || github.ref }}
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
+          fetch-depth: 2
+
+      - name: Check whether Firestore rules changed
+        id: rules
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet HEAD^ HEAD -- firestore.rules; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Firestore rules are unchanged; production deployment skipped."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -30,9 +43,11 @@ jobs:
           node-version: "22"
 
       - name: Install Firebase CLI
+        if: steps.rules.outputs.changed == 'true'
         run: npm install --global firebase-tools
 
       - name: Deploy Firestore security rules only
+        if: steps.rules.outputs.changed == 'true'
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
         run: |
