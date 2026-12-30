@@ -43,10 +43,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.painterResource
 import com.example.viewmodel.Screen
 import com.example.data.ShopInfo
+import com.example.model.AppRemoteSettings
 
 @Composable
 fun SignInScreen(
     isBangla: Boolean,
+    remoteSettings: AppRemoteSettings = AppRemoteSettings(),
     rememberedEmail: String,
     onRememberEmail: (String, Boolean) -> Unit,
     onSignIn: (String, String, Boolean, (String?) -> Unit) -> Unit,
@@ -213,9 +215,9 @@ fun SignInScreen(
                     )
                 }
                 Spacer(Modifier.height(10.dp))
-                Text(ShopInfo.SHOP_NAME, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text(remoteSettings.store.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Text(ShopInfo.TAGLINE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(ShopInfo.OWNER_NAME, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(remoteSettings.store.ownerName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
