@@ -248,11 +248,11 @@ fun AccountScreen(
         Spacer(modifier = Modifier.height(20.dp))
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp)) {
-                Text(ShopInfo.SHOP_NAME, fontWeight = FontWeight.Bold)
+                Text(appSettings.store.name, fontWeight = FontWeight.Bold)
                 Text(ShopInfo.TAGLINE, style = MaterialTheme.typography.bodySmall)
-                Text((if (isBangla) "স্বত্বাধিকারী: " else "Owner: ") + ShopInfo.OWNER_NAME, style = MaterialTheme.typography.bodySmall)
-                Text(ShopInfo.PHONE + "  •  " + ShopInfo.EMAIL, style = MaterialTheme.typography.bodySmall)
-                Text(ShopInfo.ADDRESS, style = MaterialTheme.typography.bodySmall)
+                Text((if (isBangla) "স্বত্বাধিকারী: " else "Owner: ") + appSettings.store.ownerName, style = MaterialTheme.typography.bodySmall)
+                Text(appSettings.store.phone + "  •  " + appSettings.store.email, style = MaterialTheme.typography.bodySmall)
+                Text(appSettings.store.address, style = MaterialTheme.typography.bodySmall)
             }
         }
         Spacer(Modifier.height(14.dp))
