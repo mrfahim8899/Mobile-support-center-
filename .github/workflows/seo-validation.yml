@@ -1,0 +1,43 @@
+name: SEO and Structured Data Validation
+
+on:
+  pull_request:
+    paths:
+      - "admin-panel/*.html"
+      - "sitemap.xml"
+      - "robots.txt"
+      - "scripts/validate_seo.py"
+      - ".github/workflows/seo-validation.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "admin-panel/*.html"
+      - "sitemap.xml"
+      - "robots.txt"
+      - "scripts/validate_seo.py"
+      - ".github/workflows/seo-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seo-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-seo:
+    name: Validate SEO metadata and structured data
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Validate SEO and Structured Data
+        run: python scripts/validate_seo.py
