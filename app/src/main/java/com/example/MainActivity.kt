@@ -280,6 +280,7 @@ fun MainApp(viewModel: MainViewModel) {
                     onNavigate = { viewModel.navigateTo(it) },
                     reviews = productReviews,
                     questions = productQuestions,
+                    remoteSettings = appSettings,
                     onLoadFeedback = { viewModel.loadProductFeedback(it) },
                     onSubmitFeedback = { id, type, message, rating -> viewModel.submitProductFeedback(id, type, message, rating) }
                 )
@@ -362,6 +363,7 @@ fun MainApp(viewModel: MainViewModel) {
                 )
                 is Screen.SignIn -> SignInScreen(
                     isBangla = isBangla,
+                    remoteSettings = appSettings,
                     rememberedEmail = rememberedEmail,
                     onRememberEmail = { email, remember -> viewModel.setRememberedEmail(email, remember) },
                     onSignIn = { email, pass, remember, onResult ->
