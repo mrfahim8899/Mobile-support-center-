@@ -477,6 +477,12 @@ async function loadData(){
  renderStore();
  loadPublicProductReviews();
 }
+// Replay current product state after the enhancement module subscribes; this covers fresh-cache startups.
+window.addEventListener("msc:enhancements-ready",()=>{
+ const q=$("search").value.trim().toLowerCase(),cat=$("category").value;
+ const filtered=products.filter(p=>(!cat||String(p.category||"")===cat)&&(!q||[p.name,p.brand,p.modelSku,p.category,p.description].join(" ").toLowerCase().includes(q)));
+ window.dispatchEvent(new CustomEvent("msc:products-updated",{detail:{products,filtered}}));
+});
 const startupProductCache=readProductCache();
 if(startupProductCache?.products?.length){
  products=startupProductCache.products;
