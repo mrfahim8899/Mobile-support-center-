@@ -398,7 +398,7 @@ fun MainApp(viewModel: MainViewModel) {
                     )
                 }
                 Spacer(Modifier.height(18.dp))
-                Text(ShopInfo.SHOP_NAME, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                Text(appSettings.store.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
                 Text(ShopInfo.TAGLINE, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(18.dp))
                 CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
