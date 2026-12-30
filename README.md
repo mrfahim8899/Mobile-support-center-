@@ -39,7 +39,7 @@ Shop #39, 1st Floor, S.D Arfa Center, Alhaj Kabir Ahmed Chowdhury Bazar, Pekua P
 
 - WhatsApp / bKash: 01789106501
 - Nagad: 01847663254
-- Email: mobilesupportcentre00@gmail.com
+- Email: mobilesupportcenter00@gmail.com
 
 ## Technology
 
