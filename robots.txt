@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://mrfahim8899.github.io/Mobile-support-center-/sitemap.xml
+Sitemap: https://mrfahim8899.github.io/Mobile-support-center-/sitemap.txt
