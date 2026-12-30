@@ -8,6 +8,7 @@ on:
       - "admin-panel/**"
       - "robots.txt"
       - "sitemap.xml"
+      - "sitemap.txt"
       - "index.html"
       - ".github/workflows/deploy-github-pages.yml"
   workflow_dispatch:
@@ -43,19 +44,16 @@ jobs:
           test -f admin-panel/googlea90393e739908963.html
           test -f robots.txt
           test -f sitemap.xml
+          test -f sitemap.txt
           mkdir -p _site/admin-panel
           cp -a admin-panel/. _site/admin-panel/
           if [ -f index.html ]; then cp index.html _site/index.html; else cp admin-panel/mobile-support-centre.html _site/index.html; fi
           cp robots.txt _site/robots.txt
           cp sitemap.xml _site/sitemap.xml
+          cp sitemap.txt _site/sitemap.txt
           cp admin-panel/googlea90393e739908963.html _site/googlea90393e739908963.html
           touch _site/.nojekyll
 
-      - name: Upload GitHub Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
-
-      - name: Deploy to GitHub Pages
+      - name: Deploy GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
