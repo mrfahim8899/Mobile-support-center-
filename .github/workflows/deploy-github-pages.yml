@@ -54,6 +54,11 @@ jobs:
           cp admin-panel/googlea90393e739908963.html _site/googlea90393e739908963.html
           touch _site/.nojekyll
 
-      - name: Deploy GitHub Pages
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
