@@ -200,7 +200,7 @@ html,body{max-width:100%;overflow-x:clip}
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import {getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,getDocs,onSnapshot,writeBatch,runTransaction,serverTimestamp,query,limit,startAfter} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import {getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,collectionGroup,doc,getDoc,getDocs,onSnapshot,writeBatch,runTransaction,serverTimestamp,query,limit,startAfter} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 const $=id=>document.getElementById(id),money=n=>"৳"+Number(n||0).toLocaleString("en-BD",{maximumFractionDigits:2}),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const phoneOK=v=>/^01[3-9]\d{8}$/.test(String(v||"").trim());
 const wa="8801789106501";let db,auth,user,settings={notice:{enabled:false},store:{name:"Mobile Support Centre",address:"Shop #39, S.D, RXM5+545 Arfa Center, Pekua, Cox's Bazar 4700, Bangladesh",phone:"01789106501",email:"mobilesupportcentre00@gmail.com",whatsapp:"01789106501"},checkout:{bkashEnabled:true,bkashNumber:"01789106501",nagadEnabled:true,nagadNumber:"01847663254",codEnabled:true,pekuaDelivery:0,outsideDelivery:0,minimumOrder:0},categories:[]};
@@ -530,18 +530,19 @@ function renderReviewCards(){
 async function loadPublicProductReviews(){
  const root=$("reviewsCarousel");if(!root)return;
  try{
-  // Product documents are already public; each nested reviews subcollection is read independently.
-  const results=await Promise.all(products.map(async p=>{
-   try{const snap=await getDocs(query(collection(db,"products",p.id,"reviews"),limit(3)));return snap.docs.map(d=>({data:d.data(),product:p.name||p.title||"পণ্য"}))}
-   catch(err){if(err.code!=="permission-denied")console.warn("Review read failed",p.id,err);return[]}
-  }));
-  reviewCards=results.flat().map(({data,product})=>{
+  // One bounded collection-group query replaces one query per product.
+  const productNames=new Map(products.map(p=>[String(p.id),p.name||p.title||"পণ্য"]));
+  const snap=await getDocs(query(collectionGroup(db,"reviews"),limit(40)));
+  reviewCards=snap.docs.map(d=>{
+   const data=d.data(),productId=d.ref.parent.parent?.id||data.productId||data.product_id||"";
    const rating=Number(data.rating??data.stars??data.reviewRating??0);
    const text=data.reviewText||data.comment||data.text||data.message||data.review||"";
-   const rawDate=data.createdAt||data.timestamp||data.date;const sortAt=rawDate?.toMillis?rawDate.toMillis():rawDate?.seconds?rawDate.seconds*1000:Date.parse(rawDate)||0;return {rating,text:String(text).trim(),name:data.customerName||data.userName||data.name||data.displayName||"যাচাইকৃত কাস্টমার",product,date:reviewDate(rawDate),sortAt};
+   const rawDate=data.createdAt||data.timestamp||data.date;
+   const sortAt=rawDate?.toMillis?rawDate.toMillis():rawDate?.seconds?rawDate.seconds*1000:Date.parse(rawDate)||0;
+   return {rating,text:String(text).trim(),name:data.customerName||data.userName||data.name||data.displayName||"যাচাইকৃত কাস্টমার",product:productNames.get(String(productId))||data.productName||data.productTitle||"পণ্য",date:reviewDate(rawDate),sortAt};
   }).filter(r=>r.rating===5&&r.text).sort((a,b)=>b.sortAt-a.sortAt).slice(0,12);
   renderReviewCards();
- }catch(err){root.innerHTML='<div class="empty review-empty">রিভিউ লোড করা সম্ভব হয়নি।</div>'}
+ }catch(err){console.warn("Public review query failed",err);root.innerHTML='<div class="empty review-empty">রিভিউ লোড করা সম্ভব হয়নি।</div>'}
 }
 $("reviewsPrev")?.addEventListener("click",()=> $("reviewsCarousel")?.scrollBy({left:-300,behavior:"smooth"}));
 $("reviewsNext")?.addEventListener("click",()=> $("reviewsCarousel")?.scrollBy({left:300,behavior:"smooth"}));
