@@ -8,6 +8,7 @@ on:
       - "admin-panel/**"
       - "robots.txt"
       - "sitemap.xml"
+      - "index.html"
       - ".github/workflows/deploy-github-pages.yml"
   workflow_dispatch:
 
@@ -44,7 +45,7 @@ jobs:
           test -f sitemap.xml
           mkdir -p _site/admin-panel
           cp -a admin-panel/. _site/admin-panel/
-          cp admin-panel/mobile-support-centre.html _site/index.html
+          if [ -f index.html ]; then cp index.html _site/index.html; else cp admin-panel/mobile-support-centre.html _site/index.html; fi
           cp robots.txt _site/robots.txt
           cp sitemap.xml _site/sitemap.xml
           cp admin-panel/googlea90393e739908963.html _site/googlea90393e739908963.html
