@@ -549,7 +549,7 @@ fun HomeScreen(
             Spacer(Modifier.height(4.dp))
             Text("${remoteSettings.store.phone}  •  ${remoteSettings.store.email}", style = MaterialTheme.typography.bodySmall)
             Text(remoteSettings.store.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("© ${ShopInfo.SHOP_NAME}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+            Text("© ${remoteSettings.store.name}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
