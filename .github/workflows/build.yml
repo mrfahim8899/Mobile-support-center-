@@ -151,7 +151,7 @@ jobs:
           for url in (base + "/", base + "/admin-panel/store.html", base + "/admin-panel/app.html"):
               assert f"<loc>{url}</loc>" in sitemap, f"Sitemap missing {url}"
           assert Path("admin-panel/googlea90393e739908963.html").is_file(), "Search Console verification file missing"
-          assert "v1.0.18/app-debug.apk" in Path("admin-panel/app.html").read_text(encoding="utf-8"), "Current APK link missing"
+          assert "v1.0.19/app-debug.apk" in Path("admin-panel/app.html").read_text(encoding="utf-8"), "Current APK link missing"
           print("Public SEO metadata, JSON-LD, location, sitemap, robots and APK link: PASS")
           PY
       - name: Run comprehensive SEO and Structured Data validation

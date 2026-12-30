@@ -277,6 +277,10 @@ Never set `admin: true` from browser JavaScript or the customer app. Never share
 - Firestore rules source: `firestore.rules`; Storage rules source: `storage.rules`.
 - The committed Firestore rules make product catalogue and selected configuration/reviews public-readable, restrict product/config writes and moderation to `request.auth.token.admin == true`, and enforce customer ownership for cart, order and repair records. Payment submission rules currently allow Cash on Delivery or bKash/Nagad pending-verification submissions; do not assume Rocket is enabled by these rules without reviewing the current file.
 - Storage rules allow public reads of product images, admin-only product-image writes (image content type, under 5 MB), and owner/admin access to repair photos (under 5 MB).
+
+### Customer app remote store settings
+
+The Admin Panel → App Control & Store Settings writes the shared Firestore document `app_config/store_settings`. Its nested `store` map is read by the Android customer app for the store name, owner name, business email, address, helpline phone, WhatsApp number, Google Maps URL, and opening hours. Current supported keys are `name`, `ownerName`, `email`, `address`, `phone`, `whatsapp`, `mapsUrl`, and `openingHours` (all strings). The Android app uses the approved public business details in `ShopInfo.kt` only as backward-compatible defaults when a field is missing or blank. Keep these fields optional for older documents and update the Android reader and Admin Panel writer together when extending this map. Customer personal profile fields remain separate under `users/{uid}` and must never be overwritten by store settings.
 - A rules file committed to GitHub is not automatically the live Firebase ruleset. Confirm the target project and database before deploying; do not deploy blindly.
 
 Recovery procedure (trusted terminal, Firebase CLI installed and authenticated):

@@ -14,10 +14,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.data.ShopInfo
+import com.example.model.AppRemoteSettings
 
 @Composable
-fun StoreContactCard(isBangla: Boolean) {
+fun StoreContactCard(isBangla: Boolean, remoteSettings: AppRemoteSettings = AppRemoteSettings()) {
     val context = LocalContext.current
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -25,23 +25,23 @@ fun StoreContactCard(isBangla: Boolean) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(Modifier.padding(16.dp)) {
-            Text(ShopInfo.SHOP_NAME, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-            Text(ShopInfo.ADDRESS, style = MaterialTheme.typography.bodySmall)
-            Text(if (isBangla) "খোলা: সকাল ৯টা – রাত ১০টা" else "Open: 9:00 AM – 10:00 PM", style = MaterialTheme.typography.bodySmall)
+            Text(remoteSettings.store.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            Text(remoteSettings.store.address, style = MaterialTheme.typography.bodySmall)
+            Text(if (isBangla) "খোলা: ${remoteSettings.store.openingHours}" else "Open: ${remoteSettings.store.openingHours}", style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + ShopInfo.PHONE))) }, modifier = Modifier.weight(1f)) {
+                Button(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + remoteSettings.store.phone))) }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Outlined.Call, contentDescription = null)
                     Spacer(Modifier.width(4.dp))
-                    Text(if (isBangla) "কল করুন · 01789106501" else "Call Now · 01789106501")
+                    Text(if (isBangla) "কল করুন · ${remoteSettings.store.phone}" else "Call Now · ${remoteSettings.store.phone}")
                 }
-                Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ShopInfo.WHATSAPP_URL))) }, modifier = Modifier.weight(1f)) {
+                Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + remoteSettings.store.whatsapp.filter { it.isDigit() }.let { if (it.startsWith("0")) "88$it" else it }))) }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Outlined.Chat, contentDescription = null)
                     Spacer(Modifier.width(4.dp))
                     Text("WhatsApp")
                 }
             }
-            OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ShopInfo.MAPS_URL))) }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(remoteSettings.store.mapsUrl))) }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Outlined.LocationOn, contentDescription = null)
                 Spacer(Modifier.width(4.dp))
                 Text(if (isBangla) "Google Maps-এ লোকেশন" else "View on Google Maps")

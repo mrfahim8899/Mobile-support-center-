@@ -30,20 +30,22 @@ class AppIdentityTest {
     }
 
     assertEquals(ShopInfo.APP_NAME, appName)
-    assertEquals("Mobile Service Center", appName)
+    assertEquals("Mobile Support Centre", appName)
   }
 
   @Test
   fun customerAppUsesCurrentPublicShopContactDetailsByDefault() {
     val defaults = AppRemoteSettings()
-    assertEquals("Mobile Service Center", ShopInfo.SHOP_NAME)
+    assertEquals("Mobile Support Centre", ShopInfo.SHOP_NAME)
     assertEquals("01789106501", ShopInfo.PHONE)
     assertEquals("01789106501", ShopInfo.WHATSAPP)
-    assertEquals("fahimpekua87@gmail.com", ShopInfo.EMAIL)
-    assertEquals("Lot 39, 2nd Floor, Pekua New Market, Pekua, Cox's Bazar 4770, Bangladesh", ShopInfo.ADDRESS)
+    assertEquals("mobilesupportcenter00@gmail.com", ShopInfo.EMAIL)
+    assertEquals("S.D Arfa Center, Alhaj Kabir Ahmed Chowdhury Bazar, Pekua Pourashava, Pekua, Cox's Bazar, 1st Floor, Shop #39", ShopInfo.ADDRESS)
     assertEquals(ShopInfo.SHOP_NAME, defaults.store.name)
     assertEquals(ShopInfo.ADDRESS, defaults.store.address)
     assertEquals(ShopInfo.MAPS_URL, defaults.store.mapsUrl)
+    assertEquals(ShopInfo.EMAIL, defaults.store.email)
+    assertEquals(ShopInfo.OWNER_NAME, defaults.store.ownerName)
   }
   @Test
   fun manifestDeclaresNetworkStatePermissionUsedByStartupConnectivityCheck() {

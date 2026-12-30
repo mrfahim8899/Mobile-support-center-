@@ -434,6 +434,7 @@ fun HomeScreen(
                         product = product,
                         isWishlisted = wishlistIds.contains(product.id),
                         isBangla = isBangla,
+                        remoteSettings = remoteSettings,
                         onProductClick = { onNavigate(Screen.ProductDetail(product)) },
                         onWishlistClick = { onToggleWishlist(product.id) },
                         onAddToCart = { onAddToCart(product) },
@@ -542,13 +543,13 @@ fun HomeScreen(
         }
         Spacer(Modifier.height(24.dp))
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(20.dp)) {
-            Text(ShopInfo.SHOP_NAME, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            Text(remoteSettings.store.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
             Text(ShopInfo.TAGLINE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(ShopInfo.BUSINESS, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(4.dp))
-            Text("${ShopInfo.PHONE}  •  ${ShopInfo.EMAIL}", style = MaterialTheme.typography.bodySmall)
-            Text(ShopInfo.ADDRESS, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("© ${ShopInfo.SHOP_NAME}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+            Text("${remoteSettings.store.phone}  •  ${remoteSettings.store.email}", style = MaterialTheme.typography.bodySmall)
+            Text(remoteSettings.store.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("© ${remoteSettings.store.name}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
@@ -559,6 +560,7 @@ private fun RowScope.HomeGridProductCard(
     product: Product,
     isWishlisted: Boolean,
     isBangla: Boolean,
+    remoteSettings: AppRemoteSettings,
     onProductClick: () -> Unit,
     onWishlistClick: () -> Unit,
     onAddToCart: () -> Unit,
@@ -664,7 +666,8 @@ private fun RowScope.HomeGridProductCard(
             OutlinedButton(
                 onClick = {
                     val message = "আমি এই পণ্যটি অর্ডার করতে চাই: ${product.name} | দাম: ৳${product.price.toInt()} | SKU: $sku"
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${ShopInfo.WHATSAPP_URL}?text=${Uri.encode(message)}"))) }
+                    val whatsappNumber = remoteSettings.store.whatsapp.filter { it.isDigit() }.let { if (it.startsWith("0")) "88$it" else it }
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$whatsappNumber?text=${Uri.encode(message)}"))) }
                 },
                 modifier = Modifier.fillMaxWidth().height(38.dp),
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)

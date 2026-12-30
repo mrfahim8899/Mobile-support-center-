@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.*
 import com.example.model.Product
+import com.example.model.AppRemoteSettings
 import com.example.ui.components.ProductCard
 import com.example.ui.components.ProductImage
 import com.example.viewmodel.Screen
@@ -33,6 +34,7 @@ fun ProductDetailScreen(
     isBangla: Boolean, onBack: () -> Unit, onAddToCart: (Product, Int, String) -> Unit,
     onToggleWishlist: (Int) -> Unit, onNavigate: (Screen) -> Unit,
     reviews: List<Map<String, Any>>, questions: List<Map<String, Any>>,
+    remoteSettings: AppRemoteSettings = AppRemoteSettings(),
     onLoadFeedback: (Int) -> Unit, onSubmitFeedback: (Int, String, String, Int) -> Unit
 ) {
     val ctx = LocalContext.current
@@ -130,7 +132,8 @@ fun ProductDetailScreen(
             Spacer(Modifier.height(12.dp))
             Button(onClick = {
                 val m = Uri.encode("Hello Mobile Support Centre! Interested in: ${product.name} (৳${product.price.toInt()})")
-                try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(com.example.data.ShopInfo.WHATSAPP_URL))) } catch (e: Exception) { Toast.makeText(ctx, "WhatsApp not found", Toast.LENGTH_SHORT).show() }
+                val whatsappNumber = remoteSettings.store.whatsapp.filter { it.isDigit() }.let { if (it.startsWith("0")) "88$it" else it }
+                try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$whatsappNumber?text=$m"))) } catch (e: Exception) { Toast.makeText(ctx, "WhatsApp not found", Toast.LENGTH_SHORT).show() }
             }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth().height(44.dp)) {
                 Icon(Icons.Outlined.Chat, null, tint = Color.White, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
                 Text(if (isBangla) "হোয়াটসঅ্যাপে চ্যাট করুন" else "Chat on WhatsApp", color = Color.White, fontWeight = FontWeight.Bold)
