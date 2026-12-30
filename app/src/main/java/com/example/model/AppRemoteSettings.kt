@@ -41,6 +41,8 @@ data class AppCoupon(
 
 data class AppStoreInfo(
     val name: String = ShopInfo.SHOP_NAME,
+    val ownerName: String = ShopInfo.OWNER_NAME,
+    val email: String = ShopInfo.EMAIL,
     val address: String = ShopInfo.ADDRESS,
     val phone: String = ShopInfo.PHONE,
     val whatsapp: String = ShopInfo.WHATSAPP,
