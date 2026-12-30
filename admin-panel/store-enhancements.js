@@ -24,6 +24,8 @@ document.addEventListener("click",e=>{const heart=e.target.closest("[data-ms-hea
 $("mscWishlistOpen")?.addEventListener("click",openWishlist);
 document.addEventListener("click",e=>{if(e.target.closest("#mscWishlistOpen"))openWishlist()});
 window.addEventListener("msc:products-updated",e=>{state.products=e.detail?.products||[];state.filtered=e.detail?.filtered||[];state.page=1;renderCategories();addHearts();renderPagination();renderRecommendations();renderWishlist()});
+// Announce readiness so the storefront can replay its current (possibly cached) product state.
+window.dispatchEvent(new Event("msc:enhancements-ready"));
 $("search")?.addEventListener("input",()=>{state.page=1});
 $("category")?.addEventListener("change",()=>{state.page=1;renderCategories()});
 addHeaderButton();ensureWishlistModal();ensureCategoryPanel();bindNewsletter();updateCount();
