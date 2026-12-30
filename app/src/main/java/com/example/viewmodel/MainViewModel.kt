@@ -1616,6 +1616,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        appSettingsListener?.remove()
         reviewsListener?.remove()
         questionsListener?.remove()
         ordersListener?.remove()
