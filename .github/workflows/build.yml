@@ -23,6 +23,7 @@ name: Build and Validate Mobile Service Center
       - "sitemap.xml"
       - "cloudflare-worker/**"
       - ".github/workflows/build.yml"
+      - "scripts/validate_seo.py"
 permissions:
   contents: write
 jobs:
@@ -153,6 +154,8 @@ jobs:
           assert "v1.0.18/app-debug.apk" in Path("admin-panel/app.html").read_text(encoding="utf-8"), "Current APK link missing"
           print("Public SEO metadata, JSON-LD, location, sitemap, robots and APK link: PASS")
           PY
+      - name: Run comprehensive SEO and Structured Data validation
+        run: python scripts/validate_seo.py
       - name: Validate Admin Product Form bindings
         run: node --test admin-panel/product-form.test.mjs
       - name: Check trusted Admin setup script syntax
