@@ -542,12 +542,12 @@ fun HomeScreen(
         }
         Spacer(Modifier.height(24.dp))
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(20.dp)) {
-            Text(ShopInfo.SHOP_NAME, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            Text(remoteSettings.store.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
             Text(ShopInfo.TAGLINE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(ShopInfo.BUSINESS, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(4.dp))
-            Text("${ShopInfo.PHONE}  •  ${ShopInfo.EMAIL}", style = MaterialTheme.typography.bodySmall)
-            Text(ShopInfo.ADDRESS, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${remoteSettings.store.phone}  •  ${remoteSettings.store.email}", style = MaterialTheme.typography.bodySmall)
+            Text(remoteSettings.store.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("© ${ShopInfo.SHOP_NAME}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         }
     }
