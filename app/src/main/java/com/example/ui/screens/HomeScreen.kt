@@ -664,7 +664,8 @@ private fun RowScope.HomeGridProductCard(
             OutlinedButton(
                 onClick = {
                     val message = "আমি এই পণ্যটি অর্ডার করতে চাই: ${product.name} | দাম: ৳${product.price.toInt()} | SKU: $sku"
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${ShopInfo.WHATSAPP_URL}?text=${Uri.encode(message)}"))) }
+                    val whatsappNumber = remoteSettings.store.whatsapp.filter { it.isDigit() }.let { if (it.startsWith("0")) "88$it" else it }
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$whatsappNumber?text=${Uri.encode(message)}"))) }
                 },
                 modifier = Modifier.fillMaxWidth().height(38.dp),
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
