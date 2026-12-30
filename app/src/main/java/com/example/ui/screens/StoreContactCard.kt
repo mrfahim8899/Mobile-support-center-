@@ -27,7 +27,7 @@ fun StoreContactCard(isBangla: Boolean, remoteSettings: AppRemoteSettings = AppR
         Column(Modifier.padding(16.dp)) {
             Text(remoteSettings.store.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
             Text(remoteSettings.store.address, style = MaterialTheme.typography.bodySmall)
-            Text(if (isBangla) "খোলা: সকাল ৯টা – রাত ১০টা" else "Open: 9:00 AM – 10:00 PM", style = MaterialTheme.typography.bodySmall)
+            Text(if (isBangla) "খোলা: ${remoteSettings.store.openingHours}" else "Open: ${remoteSettings.store.openingHours}", style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + remoteSettings.store.phone))) }, modifier = Modifier.weight(1f)) {
