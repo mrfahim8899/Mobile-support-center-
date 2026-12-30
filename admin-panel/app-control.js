@@ -194,7 +194,7 @@ export function initAppControl(auth, config, databaseId) {
       if (settings.checkout.bkashEnabled && !settings.checkout.bkashNumber) return status("bKash চালু রাখতে bKash Number দিন।", true);
       if (settings.checkout.nagadEnabled && !settings.checkout.nagadNumber) return status("Nagad চালু রাখতে Nagad Number দিন।", true);
       if (settings.checkout.rocketEnabled && !settings.checkout.rocketMerchantNumber) return status("Rocket চালু রাখতে Rocket Merchant Number দিন।", true);
-      settings.store = { name: $("storeName").value.trim(), ownerName: $("storeOwnerName").value.trim(), email: $("storeEmail").value.trim(), address: $("storeAddress").value.trim(), phone: $("storePhone").value.trim(), whatsapp: $("storeWhatsapp").value.trim(), mapsUrl: $("storeMaps").value.trim(), openingHours: $("storeHours").value.trim() };
+      settings.store = { ...settings.store, name: $("storeName").value.trim(), ownerName: $("storeOwnerName").value.trim(), email: $("storeEmail").value.trim(), address: $("storeAddress").value.trim(), phone: $("storePhone").value.trim(), whatsapp: $("storeWhatsapp").value.trim(), mapsUrl: $("storeMaps").value.trim(), openingHours: $("storeHours").value.trim() };
       settings.maintenance = { enabled: $("maintenanceEnabled").checked, message: $("maintenanceMessage").value.trim() || DEFAULTS.maintenance.message };
       const versionCode = Number($("appVersionCode").value || 0);
       if (!Number.isSafeInteger(versionCode) || versionCode < 0) return status("Version Code সঠিক সংখ্যা হতে হবে।", true);
