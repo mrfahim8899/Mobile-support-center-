@@ -5,7 +5,7 @@ const DEFAULTS = {
   brands: [],
   checkout: { bkashEnabled: true, bkashAccountType: "personal", bkashNumber: "01789106501", nagadEnabled: true, nagadNumber: "01847663254", rocketEnabled: false, rocketMerchantNumber: "", codEnabled: true, pekuaDelivery: 0, outsideDelivery: 0, minimumOrder: 0 },
   coupons: [],
-  store: { name: "Mobile Support Centre", address: "S.D Arfa Center, Alhaj Kabir Ahmed Chowdhury Bazar, Pekua Pourashava, Pekua, Cox's Bazar, 1st Floor, Shop #39", email: "mobilesupportcenter00@gmail.com", phone: "01789106501", whatsapp: "01789106501", mapsUrl: "https://www.google.com/maps/search/?api=1&query=S.D+Arfa+Center+Alhaj+Kabir+Ahmed+Chowdhury+Bazar+Pekua+Cox%27s+Bazar", openingHours: "সকাল ৯টা – রাত ১০টা" },
+  store: { name: "Mobile Support Centre", ownerName: "Faizur Rahman Fahim", address: "S.D Arfa Center, Alhaj Kabir Ahmed Chowdhury Bazar, Pekua Pourashava, Pekua, Cox's Bazar, 1st Floor, Shop #39", email: "mobilesupportcenter00@gmail.com", phone: "01789106501", whatsapp: "01789106501", mapsUrl: "https://www.google.com/maps/search/?api=1&query=S.D+Arfa+Center+Alhaj+Kabir+Ahmed+Chowdhury+Bazar+Pekua+Cox%27s+Bazar", openingHours: "সকাল ৯টা – রাত ১০টা" },
   maintenance: { enabled: false, message: "মেইনটেন্যান্স চলছে, কিছুক্ষণ পর চেষ্টা করুন" },
   appUpdate: { versionName: "", versionCode: 0, downloadUrl: "", forceUpdate: false },
   notifications: { telegramWorkerUrl: "" },
@@ -140,7 +140,7 @@ export function initAppControl(auth, config, databaseId) {
   function render() {
     root.innerHTML = `
       <div class="section-head"><div><h2>App Control & Store Settings</h2><p class="muted">Customer App configuration · Firestore: app_config/store_settings</p></div><button id="reloadAppControl">Reload</button></div>
-      <div class="notice">এই প্যানেল থেকে সেটিংস সংরক্ষণ করা হবে। Customer Android App-এ এই কনফিগারেশন কার্যকর করতে অ্যাপের কোডে remote config reader থাকা প্রয়োজন; এই ধাপে Android ফাইল পরিবর্তন করা হচ্ছে না।</div>
+      <div class="notice">এই সেটিংস Firestore-এ সংরক্ষিত হবে এবং Customer Android App-এর Store Information, Contact ও Map লিংকে প্রয়োগ হবে।</div>
       <section class="glass card"><h3>১. Home Banner & Offers</h3>
         <div class="form-grid"><div><label>Banner Title</label><input id="bannerTitle" maxlength="100"></div><div><label>Subtitle</label><input id="bannerSubtitle" maxlength="180"></div><div><label>Button Text</label><input id="bannerButton" maxlength="50"></div><div><label>Banner Image (Cloudinary / Base64)</label><input id="bannerImage" type="file" accept="image/*"></div></div>
         <div class="toolbar"><button id="addBanner" class="primary">Add Banner</button></div><div id="bannerList"></div>
@@ -163,7 +163,7 @@ export function initAppControl(auth, config, databaseId) {
         <div class="toolbar"><button id="addCoupon" class="primary">Add Coupon</button></div><div id="couponList"></div>
       </section>
       <section class="glass card"><h3>৭. Store Information</h3>
-        <div class="form-grid"><div><label>Store Name</label><input id="storeName"></div><div><label>Helpline Number</label><input id="storePhone" inputmode="tel"></div><div class="full"><label>Address</label><input id="storeAddress"></div><div><label>WhatsApp Number</label><input id="storeWhatsapp" inputmode="tel"></div><div><label>Google Maps URL</label><input id="storeMaps" type="url"></div><div class="full"><label>Opening / Closing Hours</label><input id="storeHours"></div></div>
+        <div class="form-grid"><div><label>Store Name</label><input id="storeName"></div><div><label>Owner Name</label><input id="storeOwnerName"></div><div><label>Business Email</label><input id="storeEmail" type="email"></div><div><label>Helpline Number</label><input id="storePhone" inputmode="tel"></div><div class="full"><label>Address</label><input id="storeAddress"></div><div><label>WhatsApp Number</label><input id="storeWhatsapp" inputmode="tel"></div><div><label>Google Maps URL</label><input id="storeMaps" type="url"></div><div class="full"><label>Opening / Closing Hours</label><input id="storeHours"></div></div>
       </section>
       <section class="glass card"><h3>৮. Maintenance Mode</h3><label><input id="maintenanceEnabled" type="checkbox" style="width:auto"> Maintenance Mode চালু</label><label>Maintenance Message</label><textarea id="maintenanceMessage" maxlength="300"></textarea></section>
       <section class="glass card"><h3>৯. App Version & Update</h3>
@@ -178,7 +178,7 @@ export function initAppControl(auth, config, databaseId) {
       const value = settings.checkout[key]; key.endsWith("Enabled") ? check(key, value) : set(key, value);
     }
     set("bkashAccountType", settings.checkout.bkashAccountType || "personal");
-    for (const [id,key] of [["storeName","name"],["storeAddress","address"],["storePhone","phone"],["storeWhatsapp","whatsapp"],["storeMaps","mapsUrl"],["storeHours","openingHours"]]) set(id, settings.store[key]);
+    for (const [id,key] of [["storeName","name"],["storeOwnerName","ownerName"],["storeEmail","email"],["storeAddress","address"],["storePhone","phone"],["storeWhatsapp","whatsapp"],["storeMaps","mapsUrl"],["storeHours","openingHours"]]) set(id, settings.store[key]);
     check("maintenanceEnabled", settings.maintenance.enabled); set("maintenanceMessage", settings.maintenance.message);
     set("appVersionName", settings.appUpdate.versionName); set("appVersionCode", settings.appUpdate.versionCode); set("appDownloadUrl", settings.appUpdate.downloadUrl); check("forceUpdate", settings.appUpdate.forceUpdate);
     set("telegramWorkerUrl", settings.notifications?.telegramWorkerUrl || "");
@@ -194,7 +194,7 @@ export function initAppControl(auth, config, databaseId) {
       if (settings.checkout.bkashEnabled && !settings.checkout.bkashNumber) return status("bKash চালু রাখতে bKash Number দিন।", true);
       if (settings.checkout.nagadEnabled && !settings.checkout.nagadNumber) return status("Nagad চালু রাখতে Nagad Number দিন।", true);
       if (settings.checkout.rocketEnabled && !settings.checkout.rocketMerchantNumber) return status("Rocket চালু রাখতে Rocket Merchant Number দিন।", true);
-      settings.store = { name: $("storeName").value.trim(), address: $("storeAddress").value.trim(), phone: $("storePhone").value.trim(), whatsapp: $("storeWhatsapp").value.trim(), mapsUrl: $("storeMaps").value.trim(), openingHours: $("storeHours").value.trim() };
+      settings.store = { name: $("storeName").value.trim(), ownerName: $("storeOwnerName").value.trim(), email: $("storeEmail").value.trim(), address: $("storeAddress").value.trim(), phone: $("storePhone").value.trim(), whatsapp: $("storeWhatsapp").value.trim(), mapsUrl: $("storeMaps").value.trim(), openingHours: $("storeHours").value.trim() };
       settings.maintenance = { enabled: $("maintenanceEnabled").checked, message: $("maintenanceMessage").value.trim() || DEFAULTS.maintenance.message };
       const versionCode = Number($("appVersionCode").value || 0);
       if (!Number.isSafeInteger(versionCode) || versionCode < 0) return status("Version Code সঠিক সংখ্যা হতে হবে।", true);
