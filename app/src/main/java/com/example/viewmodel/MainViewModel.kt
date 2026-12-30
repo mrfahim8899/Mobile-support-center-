@@ -400,12 +400,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     coupons = coupons,
                     store = AppStoreInfo(
                         name = string(store, "name", ShopInfo.SHOP_NAME).ifBlank { ShopInfo.SHOP_NAME },
-                        // Customer-facing shop contact details are fixed to the approved public values.
-                        address = ShopInfo.ADDRESS,
+                        ownerName = string(store, "ownerName", ShopInfo.OWNER_NAME).ifBlank { ShopInfo.OWNER_NAME },
+                        email = string(store, "email", ShopInfo.EMAIL).ifBlank { ShopInfo.EMAIL },
+                        address = string(store, "address", ShopInfo.ADDRESS).ifBlank { ShopInfo.ADDRESS },
                         phone = string(store, "phone", ShopInfo.PHONE).ifBlank { ShopInfo.PHONE },
                         whatsapp = string(store, "whatsapp", ShopInfo.WHATSAPP).ifBlank { ShopInfo.WHATSAPP },
-                        mapsUrl = ShopInfo.MAPS_URL,
-                        openingHours = string(store, "openingHours", ShopInfo.OPENING_HOURS)
+                        mapsUrl = string(store, "mapsUrl", ShopInfo.MAPS_URL).ifBlank { ShopInfo.MAPS_URL },
+                        openingHours = string(store, "openingHours", ShopInfo.OPENING_HOURS).ifBlank { ShopInfo.OPENING_HOURS }
                     ),
                     maintenance = AppMaintenance(
                         enabled = bool(maintenance, "enabled", false),
