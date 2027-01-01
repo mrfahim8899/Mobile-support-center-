@@ -13,7 +13,7 @@ const app = initializeApp(config);
 const auth = getAuth(app);
 const realtimeDb = getFirestore(app, databaseId);
 const documentsUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(config.projectId)}/databases/${encodeURIComponent(databaseId)}/documents`;
-const ADMIN_STATE_READ_LIMIT = 100;
+const ADMIN_STATE_READ_LIMIT = 20;
 const $ = (id) => document.getElementById(id);
 
 const CLOUDINARY_UPLOAD_URL = "https://api.cloudinary.com/v1_1/dxzz341hj/image/upload";
@@ -1023,7 +1023,7 @@ function watchNewDocuments(collectionRef, kind, onError) {
   let initialized = false;
   const knownIds = new Set();
   // Keep the live listener bounded to the 50 newest records. The initial snapshot is ignored for alerts, as before.
-  const boundedQuery = query(collectionRef, orderBy("createdAt", "desc"), limit(50));
+  const boundedQuery = query(collectionRef, orderBy("createdAt", "desc"), limit(10));
   const unsubscribe = onSnapshot(boundedQuery, snapshot => {
     if (!initialized) {
       snapshot.docs.forEach(document => knownIds.add(document.id));
