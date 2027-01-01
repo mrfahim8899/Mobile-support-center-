@@ -200,7 +200,7 @@ html,body{max-width:100%;overflow-x:clip}
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import {getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,collectionGroup,doc,getDoc,getDocs,onSnapshot,writeBatch,runTransaction,serverTimestamp,query,limit,startAfter} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import {getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,collectionGroup,doc,getDoc,getDocs,onSnapshot,writeBatch,runTransaction,serverTimestamp,query,orderBy,limit,startAfter} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 const $=id=>document.getElementById(id),money=n=>"৳"+Number(n||0).toLocaleString("en-BD",{maximumFractionDigits:2}),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const phoneOK=v=>/^01[3-9]\d{8}$/.test(String(v||"").trim());
 const wa="8801789106501";let db,auth,user,settings={notice:{enabled:false},store:{name:"Mobile Support Centre",address:"Shop #39, S.D, RXM5+545 Arfa Center, Pekua, Cox's Bazar 4700, Bangladesh",phone:"01789106501",email:"mobilesupportcentre00@gmail.com",whatsapp:"01789106501"},checkout:{bkashEnabled:true,bkashNumber:"01789106501",nagadEnabled:true,nagadNumber:"01847663254",codEnabled:true,pekuaDelivery:0,outsideDelivery:0,minimumOrder:0},categories:[]};
@@ -370,7 +370,7 @@ function openMyOrders(){
  $("myOrdersResult").textContent="অর্ডার লোড হচ্ছে…";
  openModal("myOrdersModal");
  if(myOrdersUnsub)myOrdersUnsub();
- myOrdersUnsub=onSnapshot(query(collection(db,"users",user.uid,"orders"),limit(20)),snap=>{
+ myOrdersUnsub=onSnapshot(query(collection(db,"users",user.uid,"orders"),orderBy("createdAt","desc"),limit(20)),snap=>{
   myOrdersCache=snap.docs.map(d=>({id:d.id,...d.data()}));
   renderMyOrders();
  },err=>{$("myOrdersResult").textContent="অর্ডার লোড করা যায়নি: "+(err.code==="permission-denied"?"নিজের অর্ডার পড়ার অনুমতি নেই।":err.message)});
@@ -503,7 +503,7 @@ repairLookupForm?.addEventListener("submit",e=>{
  if(repairLookupUnsub){repairLookupUnsub();repairLookupUnsub=null}
  result.textContent="আপনার বুকিং খোঁজা হচ্ছে…";
  // Real-time listener is scoped to the authenticated user's own subcollection.
- repairLookupUnsub=onSnapshot(query(collection(db,"users",user.uid,"repairOrders"),limit(20)),snap=>{
+ repairLookupUnsub=onSnapshot(query(collection(db,"users",user.uid,"repairOrders"),orderBy("createdAt","desc"),limit(20)),snap=>{
   const digits=v=>String(v||"").replace(/\D/g,"");
   const needle=term.toUpperCase().startsWith("REP-")?term.toUpperCase():digits(term);
   const match=snap.docs.map(d=>({id:d.id,...d.data()})).find(x=>{
