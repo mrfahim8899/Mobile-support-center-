@@ -1022,7 +1022,7 @@ function showOrderBrowserNotification(kind, data, id) {
 function watchNewDocuments(collectionRef, kind, onError) {
   let initialized = false;
   const knownIds = new Set();
-  // Keep the live listener bounded to the 50 newest records. The initial snapshot is ignored for alerts, as before.
+  // Keep the live listener bounded to the 10 newest records. The initial snapshot is ignored for alerts, as before.
   const boundedQuery = query(collectionRef, orderBy("createdAt", "desc"), limit(10));
   const unsubscribe = onSnapshot(boundedQuery, snapshot => {
     if (!initialized) {
