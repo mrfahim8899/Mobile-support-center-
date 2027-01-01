@@ -370,7 +370,7 @@ function openMyOrders(){
  $("myOrdersResult").textContent="অর্ডার লোড হচ্ছে…";
  openModal("myOrdersModal");
  if(myOrdersUnsub)myOrdersUnsub();
- myOrdersUnsub=onSnapshot(collection(db,"users",user.uid,"orders"),snap=>{
+ myOrdersUnsub=onSnapshot(query(collection(db,"users",user.uid,"orders"),limit(20)),snap=>{
   myOrdersCache=snap.docs.map(d=>({id:d.id,...d.data()}));
   renderMyOrders();
  },err=>{$("myOrdersResult").textContent="অর্ডার লোড করা যায়নি: "+(err.code==="permission-denied"?"নিজের অর্ডার পড়ার অনুমতি নেই।":err.message)});
@@ -405,7 +405,7 @@ function applyProductSnapshot(snap,append=false){
  renderProductData();
 }
 // Load exactly three complete storefront pages (8 products each) in the first bounded query.
-const PRODUCT_PAGE_SIZE=24;
+const PRODUCT_PAGE_SIZE=12;
 async function refreshProducts(){
  if(productsLoading)return;
  productsLoading=true;
@@ -453,8 +453,6 @@ async function loadMoreProducts(){
  }finally{productsLoading=false;$("loadMoreProducts").disabled=false;$("loadMoreProducts").textContent="আরও পণ্য দেখুন";$("loadMoreProducts").hidden=!productsHasMore}
 }
 const loadMoreButton=$("loadMoreProducts");
-["pointerenter","focus","touchstart"].forEach(type=>loadMoreButton.addEventListener(type,()=>prefetchNextProducts(),{passive:true}));
-if("IntersectionObserver"in window){const productPrefetchObserver=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting))prefetchNextProducts()},{rootMargin:"450px 0px"});productPrefetchObserver.observe(loadMoreButton)}
 loadMoreButton.addEventListener("click",loadMoreProducts);
 let started=false;
 async function loadData(){
@@ -505,7 +503,7 @@ repairLookupForm?.addEventListener("submit",e=>{
  if(repairLookupUnsub){repairLookupUnsub();repairLookupUnsub=null}
  result.textContent="আপনার বুকিং খোঁজা হচ্ছে…";
  // Real-time listener is scoped to the authenticated user's own subcollection.
- repairLookupUnsub=onSnapshot(collection(db,"users",user.uid,"repairOrders"),snap=>{
+ repairLookupUnsub=onSnapshot(query(collection(db,"users",user.uid,"repairOrders"),limit(20)),snap=>{
   const digits=v=>String(v||"").replace(/\D/g,"");
   const needle=term.toUpperCase().startsWith("REP-")?term.toUpperCase():digits(term);
   const match=snap.docs.map(d=>({id:d.id,...d.data()})).find(x=>{
@@ -532,7 +530,7 @@ async function loadPublicProductReviews(){
  try{
   // One bounded collection-group query replaces one query per product.
   const productNames=new Map(products.map(p=>[String(p.id),p.name||p.title||"পণ্য"]));
-  const snap=await getDocs(query(collectionGroup(db,"reviews"),limit(40)));
+  const snap=await getDocs(query(collectionGroup(db,"reviews"),limit(10)));
   reviewCards=snap.docs.map(d=>{
    const data=d.data(),productId=d.ref.parent.parent?.id||data.productId||data.product_id||"";
    const rating=Number(data.rating??data.stars??data.reviewRating??0);
