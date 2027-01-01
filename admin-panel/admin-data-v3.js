@@ -20,7 +20,7 @@ let revenueUnsubs = [];
 let revenueObserver = null;
 let revenueLoading = false;
 let revenueRefreshQueued = false;
-const ADMIN_READ_PAGE_SIZE = 100;
+const ADMIN_READ_PAGE_SIZE = 20;
 
 const money = (value) => "৳" + (Number.isFinite(Number(value)) ? Number(value).toLocaleString("en-BD", { maximumFractionDigits: 2 }) : "0");
 const dateText = (value) => {
@@ -176,7 +176,7 @@ async function startProductRevenueSync() {
     revenueProducts = productsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
     updateProductRevenue();
     const limited = ordersSnapshot.size === ADMIN_READ_PAGE_SIZE || posSnapshot.size === ADMIN_READ_PAGE_SIZE || productsSnapshot.size === ADMIN_READ_PAGE_SIZE;
-    if (limited) target.title = "Orders, POS Sales ও Products থেকে সর্বোচ্চ ১০০টি করে রেকর্ড; সম্পূর্ণ ঐতিহাসিক মোট নয়।";
+    if (limited) target.title = "Orders, POS Sales ও Products থেকে সর্বোচ্চ ২০টি করে রেকর্ড; সম্পূর্ণ ঐতিহাসিক মোট নয়।";
     publishDashboardSnapshot(limited);
   } catch (error) {
     console.error("Bounded shared dashboard snapshot failed:", error);
@@ -320,7 +320,7 @@ async function renderPage(pageId) {
     const cards = names.map(([label]) => [label, String(lookup[label]?.rows.length ?? "—")]);
     cards.push(["নিশ্চিত বিক্রয়", money(verifiedRevenue)]);
     const content = [statCards(cards), node("p", "এই পরিসংখ্যান সরাসরি Firestore collection থেকে গণনা করা। কোনো historical snapshot না থাকায় আগের সময়ের তুলনামূলক শতাংশ দেখানো হচ্ছে না।", "notice")];
-    finish("Analytics", "প্রতিটি Collection থেকে সর্বোচ্চ ১০০টি রেকর্ড নিয়ে হিসাব; এটি সম্পূর্ণ ঐতিহাসিক মোট নয়।", content);
+    finish("Analytics", "প্রতিটি Collection থেকে সর্বোচ্চ ২০টি রেকর্ড নিয়ে হিসাব; এটি সম্পূর্ণ ঐতিহাসিক মোট নয়।", content);
     appendErrors(root, Object.fromEntries(results.map(([label, result]) => [label, result])));
     return;
   }
