@@ -1538,6 +1538,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         repairsListener = db.collection("users").document(uid).collection("repairOrders")
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
             .limit(20)
             .addSnapshotListener { snapshot, error ->
             if (error != null || snapshot == null) return@addSnapshotListener
