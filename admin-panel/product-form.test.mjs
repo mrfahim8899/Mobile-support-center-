@@ -246,7 +246,7 @@ test("Single product Add/Edit/Delete updates the bounded local Admin list withou
   const saveEnd = app.indexOf("const stockProcessingOrders", saveStart);
   assert.ok(saveStart >= 0 && saveEnd > saveStart);
   assert.ok(!app.slice(saveStart, saveEnd).includes("listCollection("), "Product save must not trigger another collection read.");
-  assert.ok(app.includes("const ADMIN_STATE_READ_LIMIT = 100;"));
+  assert.ok(app.includes("const ADMIN_STATE_READ_LIMIT = 20;"));
 });
 
 

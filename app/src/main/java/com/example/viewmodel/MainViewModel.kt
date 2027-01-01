@@ -287,7 +287,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             _customerEmail.value = user.email ?: ""
             _customerName.value = user.displayName ?: user.email?.substringBefore("@") ?: "User"
-            loadUserProfile(user.uid)
             loadUserData(user.uid)
         }
     }
@@ -639,7 +638,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val productRef = db.collection("products").document(productId.toString())
         reviewsListener = productRef.collection("reviews")
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
-            .limit(50)
+            .limit(20)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     showToast(error.localizedMessage ?: "Reviews could not be loaded")
@@ -1232,7 +1231,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             } else {
                                 _customerEmail.value = user.email ?: ""
                                 _customerName.value = user.displayName ?: email.substringBefore("@")
-                                loadUserProfile(user.uid)
                                 loadUserData(user.uid)
                                 _currentScreen.value = Screen.Home
                                 showToast(if (_isBangla.value) "সফলভাবে সাইন ইন হয়েছে!" else "Signed in successfully!")
@@ -1244,7 +1242,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (user != null) {
                         _customerEmail.value = user.email ?: email
                         _customerName.value = user.displayName ?: email.substringBefore("@")
-                        loadUserProfile(user.uid)
                         loadUserData(user.uid)
                         _currentScreen.value = Screen.Home
                         showToast(if (_isBangla.value) "সফলভাবে সাইন ইন হয়েছে!" else "Signed in successfully!")
@@ -1491,6 +1488,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _orderHistory.value = emptyList()
         _repairOrders.value = emptyList()
         db.collection("users").document(uid).get().addOnSuccessListener { doc ->
+            doc.getString("name")?.takeIf { it.isNotBlank() }?.let { _customerName.value = it }
+            doc.getString("phone")?.takeIf { it.isNotBlank() }?.let { _customerPhone.value = it }
+            doc.getString("email")?.takeIf { it.isNotBlank() }?.let { _customerEmail.value = it }
             _savedAddresses.value = (doc.get("addresses") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
             _savedAddressItems.value = (doc.get("savedAddresses") as? List<*>)?.mapNotNull { raw ->
                 val item = raw as? Map<*, *> ?: return@mapNotNull null
@@ -1538,7 +1538,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         repairsListener = db.collection("users").document(uid).collection("repairOrders")
-            .limit(50)
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(20)
             .addSnapshotListener { snapshot, error ->
             if (error != null || snapshot == null) return@addSnapshotListener
             _repairOrders.value = snapshot.documents.mapNotNull { doc ->
@@ -1581,7 +1582,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // One bounded customer-filtered collection-group query replaces per-product review reads.
         db.collectionGroup("reviews")
             .whereEqualTo("userId", uid)
-            .limit(50)
+            .limit(20)
             .get()
             .addOnSuccessListener { snapshot ->
                 if (requestVersion != myReviewsRequestVersion || auth.currentUser?.uid != uid) {
