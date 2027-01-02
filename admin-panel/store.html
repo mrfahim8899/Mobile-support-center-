@@ -384,6 +384,16 @@ $("repairForm").addEventListener("submit",async e=>{e.preventDefault();if(!user)
 async function boot(){try{const response=await fetch("./firebase-config.json");if(!response.ok)throw new Error("Firebase config file পাওয়া যায়নি।");const cfg=await response.json();const app=initializeApp(cfg.firebaseConfig);let dbRef;try{dbRef=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})},cfg.firestoreDatabaseId)}catch(cacheError){console.warn("Persistent Firestore cache unavailable; using standard Firestore cache",cacheError);dbRef=getFirestore(app,cfg.firestoreDatabaseId)}db=dbRef;auth=getAuth(app);onAuthStateChanged(auth,async u=>{if(!u){try{await signInAnonymously(auth)}catch(err){console.warn("Anonymous Authentication unavailable; continuing with public storefront reads.",err);user=null}return}user=u});loadData();if("serviceWorker"in navigator)navigator.serviceWorker.register("./store-sw.js").catch(()=>{})}catch(err){$("productMeta").textContent="স্টোর চালু করা যায়নি: "+err.message}}
 const PRODUCT_CACHE_KEY="msc-store-products-v2";
 const PRODUCT_CACHE_TTL=15*60*1000;
+const STORE_SETTINGS_CACHE_KEY="msc-store-settings-v1";
+const STORE_SETTINGS_CACHE_TTL=15*60*1000;
+const PUBLIC_REVIEWS_CACHE_KEY="msc-public-reviews-v1";
+const PUBLIC_REVIEWS_CACHE_TTL=60*60*1000;
+function readTimedCache(key,ttl){
+ try{const value=JSON.parse(localStorage.getItem(key)||"null");return value&&Number.isFinite(value.savedAt)&&(Date.now()-value.savedAt)<ttl?value.data:null}catch{return null}
+}
+function writeTimedCache(key,data){
+ try{localStorage.setItem(key,JSON.stringify({savedAt:Date.now(),data}))}catch(e){console.warn("Store cache unavailable",e)}
+}
 function renderProductData(){
  const cats=[...new Set(products.map(p=>p.category).filter(Boolean))].sort();
  $("category").innerHTML='<option value="">সব ক্যাটাগরি</option>'+cats.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join("");
@@ -469,10 +479,19 @@ async function loadData(){
    else $("productMeta").textContent="Firestore quota/সংযোগ সীমার কারণে সংরক্ষিত পুরোনো পণ্য দেখানো হচ্ছে।";
   }
  }
- try{
-  const snap=await getDoc(doc(db,"app_config","store_settings"));
-  if(snap.exists())settings={...settings,...snap.data(),store:{...settings.store,...(snap.data().store||{})},checkout:{...settings.checkout,...(snap.data().checkout||{})},notice:{...settings.notice,...(snap.data().notice||{})}};
- }catch(err){console.warn("Store settings read skipped",err)}
+ const cachedSettings=readTimedCache(STORE_SETTINGS_CACHE_KEY,STORE_SETTINGS_CACHE_TTL);
+ if(cachedSettings){
+  settings={...settings,...cachedSettings,store:{...settings.store,...(cachedSettings.store||{})},checkout:{...settings.checkout,...(cachedSettings.checkout||{})},notice:{...settings.notice,...(cachedSettings.notice||{})}};
+ }else{
+  try{
+   const snap=await getDoc(doc(db,"app_config","store_settings"));
+   if(snap.exists()){
+    const data=snap.data();
+    settings={...settings,...data,store:{...settings.store,...(data.store||{})},checkout:{...settings.checkout,...(data.checkout||{})},notice:{...settings.notice,...(data.notice||{})}};
+    writeTimedCache(STORE_SETTINGS_CACHE_KEY,data);
+   }
+  }catch(err){console.warn("Store settings read skipped",err)}
+ }
  renderStore();
  loadPublicProductReviews();
 }
@@ -527,6 +546,12 @@ function renderReviewCards(){
 }
 async function loadPublicProductReviews(){
  const root=$("reviewsCarousel");if(!root)return;
+ const cachedReviews=readTimedCache(PUBLIC_REVIEWS_CACHE_KEY,PUBLIC_REVIEWS_CACHE_TTL);
+ if(Array.isArray(cachedReviews)){
+  reviewCards=cachedReviews;
+  renderReviewCards();
+  return;
+ }
  try{
   // One bounded collection-group query replaces one query per product.
   const productNames=new Map(products.map(p=>[String(p.id),p.name||p.title||"পণ্য"]));
@@ -539,6 +564,7 @@ async function loadPublicProductReviews(){
    const sortAt=rawDate?.toMillis?rawDate.toMillis():rawDate?.seconds?rawDate.seconds*1000:Date.parse(rawDate)||0;
    return {rating,text:String(text).trim(),name:data.customerName||data.userName||data.name||data.displayName||"যাচাইকৃত কাস্টমার",product:productNames.get(String(productId))||data.productName||data.productTitle||"পণ্য",date:reviewDate(rawDate),sortAt};
   }).filter(r=>r.rating===5&&r.text).sort((a,b)=>b.sortAt-a.sortAt).slice(0,12);
+  writeTimedCache(PUBLIC_REVIEWS_CACHE_KEY,reviewCards);
   renderReviewCards();
  }catch(err){console.warn("Public review query failed",err);root.innerHTML='<div class="empty review-empty">রিভিউ লোড করা সম্ভব হয়নি।</div>'}
 }
