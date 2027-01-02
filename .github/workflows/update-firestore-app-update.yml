@@ -1,8 +1,7 @@
 name: Update Firestore App Update Config
 
 on:
-  # Keep manual publishing available, but derive version and URL from the current
-  # Android build/release when inputs are left blank.
+  # Manual publishing only: avoid unrelated Firestore writes after security-rule deployments.
   workflow_dispatch:
     inputs:
       version_code:
@@ -25,11 +24,6 @@ on:
         required: true
         default: false
         type: boolean
-  # Publish APK metadata only after the Firebase security rules deployment succeeds.
-  workflow_run:
-    workflows: ["Deploy Firestore Security Rules"]
-    types: [completed]
-    branches: [main]
 
 permissions:
   contents: read
@@ -40,13 +34,12 @@ concurrency:
 
 jobs:
   update-firestore:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout main repository state
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_run' && 'main' || github.ref }}
+          ref: ${{ github.ref }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -142,17 +135,10 @@ jobs:
             // Merge only the appUpdate map; preserve every other store setting.
             await docRef.set({ appUpdate: updateConfig }, { merge: true });
 
-            const snapshot = await docRef.get();
-            const saved = snapshot.get('appUpdate');
-            if (
-              saved?.versionCode !== versionCode ||
-              saved?.versionName !== versionName ||
-              saved?.downloadUrl !== downloadUrl ||
-              saved?.forceUpdate !== (process.env.FORCE_UPDATE === 'true')
-            ) {
-              throw new Error('Firestore read-back verification failed');
-            }
-            console.log(`Verified Firestore appUpdate: ${tag} (versionCode ${versionCode}) -> ${downloadUrl}`);
+            // Do not read the entire store_settings document back: this consumes
+            // another Firestore read unit and can fail after the free daily quota is exhausted.
+            console.log(`Firestore appUpdate write request completed: ${tag} (versionCode ${versionCode}).`);
+            console.log('Read-back verification intentionally skipped to conserve Firestore free-tier reads.');
           } finally {
             await app.delete();
           }
