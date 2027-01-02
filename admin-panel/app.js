@@ -492,6 +492,9 @@ function renderGroundingEvidence(targetId, result) {
 const state = {
   user: null,
   products: [],
+  productsCursor: null,
+  productsHasMore: false,
+  productsLoadingMore: false,
   orders: [],
   ordersCursor: null,
   ordersHasMore: false,
@@ -734,14 +737,35 @@ async function listCollection(collectionName) {
             { field: { fieldPath: "createdAt" }, direction: "DESCENDING" },
             { field: { fieldPath: "__name__" }, direction: "DESCENDING" },
           ],
+        } : collectionName === "products" ? {
+          orderBy: [{ field: { fieldPath: "__name__" }, direction: "ASCENDING" }],
         } : {}),
-        limit: ADMIN_STATE_READ_LIMIT,
+        limit: collectionName === "products" ? ADMIN_STATE_READ_LIMIT + 1 : ADMIN_STATE_READ_LIMIT,
       },
     },
   });
   return (response || [])
     .filter((item) => item.document)
     .map((item) => documentFromRest(item.document));
+}
+
+async function listNextProductsPage(cursorPath) {
+  if (!cursorPath) return { rows: [], hasMore: false };
+  const documentName = documentsUrl.replace(/^https:\/\/firestore.googleapis.com\/v1\//, "") + "/" + cursorPath;
+  const response = await firestoreRequest(":runQuery", {
+    method: "POST",
+    body: {
+      structuredQuery: {
+        from: [{ collectionId: "products" }],
+        orderBy: [{ field: { fieldPath: "__name__" }, direction: "ASCENDING" }],
+        startAt: { values: [{ referenceValue: documentName }], before: false },
+        limit: ADMIN_STATE_READ_LIMIT + 2,
+      },
+    },
+  });
+  const raw = (response || []).filter((item) => item.document).map((item) => documentFromRest(item.document));
+  const rows = raw.filter((item) => item.id !== cursorPath.split("/").at(-1));
+  return { rows: rows.slice(0, ADMIN_STATE_READ_LIMIT), hasMore: rows.length > ADMIN_STATE_READ_LIMIT };
 }
 
 async function listNextOrdersPage(cursorOrder) {
@@ -1073,7 +1097,12 @@ function start() {
   state.readStatus = {};
   renderReadDiagnostics();
   startRealtimeAlerts();
-  watch("products", (rows) => { state.products = rows; void processPendingOrderStock(); });
+  watch("products", (rows) => {
+    state.products = rows.slice(0, ADMIN_STATE_READ_LIMIT);
+    state.productsCursor = state.products.at(-1)?.ref?.path || null;
+    state.productsHasMore = rows.length > ADMIN_STATE_READ_LIMIT;
+    void processPendingOrderStock();
+  });
   watch("orders", (rows) => {
     state.orders = rows;
     state.ordersCursor = rows.at(-1) || null;
@@ -1452,6 +1481,18 @@ function render() {
       '<button type="button" data-replace-image="' + esc(product.id) + '">Replace image</button> <button data-edit="' + esc(product.id) + '">Edit</button> <button type="button" data-stock="' + esc(product.id) + '">' + (isProductInStock(product) ? "Mark Out of Stock" : "Mark In Stock") + '</button> <button class="danger" data-del="' + esc(product.id) + '">Delete</button>',
     ]);
   }).join("");
+  const loadMoreProductsButton = $("loadMoreProductsBtn");
+  const loadMoreProductsStatus = $("loadMoreProductsStatus");
+  if (loadMoreProductsButton) {
+    loadMoreProductsButton.hidden = !state.productsHasMore;
+    loadMoreProductsButton.disabled = state.productsLoadingMore;
+    loadMoreProductsButton.textContent = state.productsLoadingMore ? "লোড হচ্ছে…" : "আরো পণ্য";
+  }
+  if (loadMoreProductsStatus) {
+    loadMoreProductsStatus.textContent = state.productsLoadingMore
+      ? "আরো পণ্য লোড হচ্ছে…"
+      : state.products.length + "টি পণ্য দেখানো হচ্ছে" + (state.productsHasMore ? " · আরো পণ্য আছে" : " · সব পণ্য দেখানো হয়েছে");
+  }
 
   renderOrderFilterTabs();
   const visibleOrders = state.orders.filter((order) => {
@@ -2924,6 +2965,27 @@ async function deleteOrder(orderId) {
   }
 }
 
+async function loadMoreProducts() {
+  if (state.productsLoadingMore || !state.productsHasMore || !state.productsCursor) return;
+  state.productsLoadingMore = true;
+  render();
+  try {
+    const page = await listNextProductsPage(state.productsCursor);
+    const byId = new Map(state.products.map((product) => [String(product.id), product]));
+    page.rows.forEach((product) => byId.set(String(product.id), product));
+    state.products = [...byId.values()];
+    if (page.rows.length) state.productsCursor = page.rows.at(-1).ref.path;
+    state.productsHasMore = page.hasMore;
+  } catch (error) {
+    const status = $("loadMoreProductsStatus");
+    if (status) status.textContent = error.message || "আরো পণ্য লোড করা যায়নি।";
+    msg(error.message || "More products could not be loaded.", true);
+  } finally {
+    state.productsLoadingMore = false;
+    render();
+  }
+}
+
 async function loadMoreOrders() {
   if (state.ordersLoadingMore || !state.ordersHasMore || !state.ordersCursor) return;
   state.ordersLoadingMore = true;
@@ -3327,6 +3389,7 @@ $("feedbackTable").onclick = async (event) => {
   }
 };
 
+$("loadMoreProductsBtn")?.addEventListener("click", () => { void loadMoreProducts(); });
 $("loadMoreReviewsBtn").onclick = () => { void loadMoreFeedback("reviews"); };
 $("loadMoreQuestionsBtn").onclick = () => { void loadMoreFeedback("questions"); };
 
