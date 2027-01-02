@@ -236,6 +236,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val isLoadingMoreProducts: StateFlow<Boolean> = _isLoadingMoreProducts.asStateFlow()
     private var ordersListener: ListenerRegistration? = null
     private var repairsListener: ListenerRegistration? = null
+    private var accountDataUid: String? = null
     private var appSettingsListener: ListenerRegistration? = null
     private var cartLoadingUid: String? = null
     private var cartLoadedUid: String? = null
@@ -554,7 +555,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             hasInitializedProducts = true
             loadCustomerReviews()
             auth.currentUser?.uid?.let { uid ->
-                loadMyReviews(uid)
+                if (accountDataUid == uid) loadMyReviews(uid)
                 loadCartItems(uid)
             }
         }
@@ -694,7 +695,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     myReviewsLoadedUid = null
                     myReviewsLoadingUid = null
                     myReviewsRequestVersion++
-                    loadMyReviews(user.uid)
+                    if (accountDataUid == user.uid) loadMyReviews(user.uid)
                 }
                 showToast(if (_isBangla.value) "সফলভাবে Firestore-এ সংরক্ষিত হয়েছে" else "Your ${type} was saved")
             }
@@ -708,6 +709,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (screen !is Screen.ProductDetail) clearProductFeedbackListeners()
+        if (screen == Screen.Account) {
+            auth.currentUser?.uid?.let(::loadAccountData)
+        } else {
+            stopAccountData()
+        }
         if (_currentScreen.value != screen) {
             _screenHistory.add(_currentScreen.value)
             _currentScreen.value = screen
@@ -718,6 +724,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_screenHistory.isNotEmpty()) {
             val target = _screenHistory.removeAt(_screenHistory.size - 1)
             if (target !is Screen.ProductDetail) clearProductFeedbackListeners()
+            if (target == Screen.Account) {
+                auth.currentUser?.uid?.let(::loadAccountData)
+            } else {
+                stopAccountData()
+            }
             _currentScreen.value = target
             return true
         }
@@ -1373,10 +1384,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun signOut() {
-        ordersListener?.remove()
-        ordersListener = null
-        repairsListener?.remove()
-        repairsListener = null
+        stopAccountData()
         reviewsListener?.remove()
         reviewsListener = null
         questionsListener?.remove()
@@ -1481,9 +1489,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadUserData(uid: String) {
-        loadMyReviews(uid)
-        ordersListener?.remove()
-        repairsListener?.remove()
         _cartItems.value = emptyList()
         _orderHistory.value = emptyList()
         _repairOrders.value = emptyList()
@@ -1506,6 +1511,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _wishlistIds.value = (doc.get("wishlistIds") as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }?.toSet() ?: emptySet()
         }
         loadCartItems(uid)
+    }
+
+    private fun loadAccountData(uid: String) {
+        if (accountDataUid == uid) return
+        stopAccountData()
+        accountDataUid = uid
+        loadMyReviews(uid)
         // Read the owner's mirrored order path directly and cap the live result set.
         // This avoids an unbounded collection-wide listener and keeps reads proportional
         // to the customer's latest 50 orders.
@@ -1568,6 +1580,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }.getOrNull()
             }.distinctBy { it.orderId }
         }
+    }
+
+    private fun stopAccountData() {
+        ordersListener?.remove()
+        ordersListener = null
+        repairsListener?.remove()
+        repairsListener = null
+        accountDataUid = null
+        myReviewsRequestVersion++
+        myReviewsLoadingUid = null
     }
 
     private fun loadMyReviews(uid: String) {
