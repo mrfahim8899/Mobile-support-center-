@@ -15,6 +15,13 @@ function section(start, end) {
   return source.slice(from, to);
 }
 
+test("legacy product fallback cannot leave the canonical product listener running beside it", () => {
+  const fallback = section("private fun attachLegacyProductsListener()", "private fun publishLoadedProducts()");
+  assert.match(fallback, /productsListener\?\.remove\(\)/);
+  assert.match(fallback, /productsListener = null/);
+  assert.ok(fallback.indexOf("productsListener?.remove()") < fallback.indexOf('legacyProductsListener = db.collection("products")'));
+});
+
 test("account history and personal reviews are not read during sign-in", () => {
   const login = section(
     "private fun loadUserData(uid: String)",
