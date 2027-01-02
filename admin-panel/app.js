@@ -961,6 +961,7 @@ function renderReadDiagnostics() {
 function stop() {
   state.unsubs.forEach((unsubscribe) => unsubscribe());
   state.unsubs = [];
+  stopRealtimeAlerts();
 }
 
 function watch(collectionName, callback, group = false) {
