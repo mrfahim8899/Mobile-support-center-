@@ -60,5 +60,5 @@ test("product catalogue and public feedback remain separate from account-only re
   );
   assert.match(initialProductLoad, /loadCustomerReviews\(\)/);
   assert.match(initialProductLoad, /loadCartItems\(uid\)/);
-  assert.doesNotMatch(initialProductLoad, /loadMyReviews\(uid\)/);
+  assert.match(initialProductLoad, /if \(accountDataUid == uid\) loadMyReviews\(uid\)/);
 });
