@@ -961,6 +961,7 @@ function renderReadDiagnostics() {
 function stop() {
   state.unsubs.forEach((unsubscribe) => unsubscribe());
   state.unsubs = [];
+  stopRealtimeAlerts();
 }
 
 function watch(collectionName, callback, group = false) {
@@ -996,7 +997,7 @@ function watch(collectionName, callback, group = false) {
 }
 
 // Realtime order and repair notifications (Firestore listeners; no Cloud Functions).
-let alertSoundEnabled = localStorage.getItem("msc-alert-sound") !== "off";
+let alertSoundEnabled = localStorage.getItem("msc-alert-sound") === "on";
 let alertAudioContext = null;
 function updateAlertControls() {
   const soundButton = $("soundToggleBtn");
@@ -1047,7 +1048,7 @@ function watchNewDocuments(collectionRef, kind, onError) {
   let initialized = false;
   const knownIds = new Set();
   // Keep the live listener bounded to the 10 newest records. The initial snapshot is ignored for alerts, as before.
-  const boundedQuery = query(collectionRef, orderBy("createdAt", "desc"), limit(10));
+  const boundedQuery = query(collectionRef, orderBy("createdAt", "desc"), limit(5));
   const unsubscribe = onSnapshot(boundedQuery, snapshot => {
     if (!initialized) {
       snapshot.docs.forEach(document => knownIds.add(document.id));
@@ -1065,11 +1066,31 @@ function watchNewDocuments(collectionRef, kind, onError) {
     console.error("Realtime " + kind + " notification listener failed:", error);
     onError?.(error);
   });
-  state.unsubs.push(unsubscribe);
+  alertUnsubs.push(unsubscribe);
+}
+let alertUnsubs = [];
+let realtimeAlertsStarted = false;
+function stopRealtimeAlerts() {
+  alertUnsubs.forEach(unsubscribe => unsubscribe());
+  alertUnsubs = [];
+  realtimeAlertsStarted = false;
 }
 function startRealtimeAlerts() {
-  watchNewDocuments(collection(realtimeDb, "orders"), "order", error => msg("Orders realtime alerts: " + error.message, true));
-  watchNewDocuments(collectionGroup(realtimeDb, "repairOrders"), "repair", error => msg("Repair realtime alerts: " + error.message, true));
+  if (realtimeAlertsStarted || !auth.currentUser) return;
+  realtimeAlertsStarted = true;
+  watchNewDocuments(collection(realtimeDb, "orders"), "order", error => {
+    stopRealtimeAlerts();
+    msg("Orders realtime alerts paused after a Firestore error: " + error.message, true);
+  });
+  watchNewDocuments(collectionGroup(realtimeDb, "repairOrders"), "repair", error => {
+    stopRealtimeAlerts();
+    msg("Repair realtime alerts paused after a Firestore error: " + error.message, true);
+  });
+}
+function syncRealtimeAlerts() {
+  const browserNotificationsEnabled = "Notification" in window && Notification.permission === "granted";
+  if (alertSoundEnabled || browserNotificationsEnabled) startRealtimeAlerts();
+  else stopRealtimeAlerts();
 }
 $("soundToggleBtn")?.addEventListener("click", async () => {
   alertSoundEnabled = !alertSoundEnabled;
@@ -1081,12 +1102,14 @@ $("soundToggleBtn")?.addEventListener("click", async () => {
     } catch {}
   }
   updateAlertControls();
+  syncRealtimeAlerts();
 });
 $("notifyPermissionBtn")?.addEventListener("click", async () => {
   if (!("Notification" in window)) { msg("এই ব্রাউজারে Web Notification সমর্থিত নয়।", true); return; }
   try {
     const permission = await Notification.requestPermission();
     msg(permission === "granted" ? "Browser notifications enabled." : "Browser notification permission: " + permission, permission !== "granted");
+    syncRealtimeAlerts();
   } catch (error) { msg("Notification permission failed: " + error.message, true); }
 });
 updateAlertControls();
@@ -1096,7 +1119,8 @@ function start() {
   state.readErrors = {};
   state.readStatus = {};
   renderReadDiagnostics();
-  startRealtimeAlerts();
+  stopRealtimeAlerts();
+  syncRealtimeAlerts();
   watch("products", (rows) => {
     state.products = rows.slice(0, ADMIN_STATE_READ_LIMIT);
     state.productsCursor = state.products.at(-1)?.ref?.path || null;
