@@ -517,6 +517,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun attachLegacyProductsListener() {
         if (legacyFallbackAttached) return
         legacyFallbackAttached = true
+        // The canonical query returned no rows or failed. Stop it before attaching the
+        // compatibility query so legacy catalogues never keep two product listeners alive.
+        productsListener?.remove()
+        productsListener = null
         legacyProductsListener = db.collection("products")
             .limit(20)
             .addSnapshotListener { snapshot, error ->
