@@ -24,6 +24,7 @@ name: Build and Validate Mobile Service Center
       - "cloudflare-worker/**"
       - ".github/workflows/build.yml"
       - "scripts/validate_seo.py"
+      - "scripts/firestore-read-budget.test.mjs"
 permissions:
   contents: write
 jobs:
@@ -158,6 +159,8 @@ jobs:
         run: python scripts/validate_seo.py
       - name: Validate Admin Product Form bindings
         run: node --test admin-panel/product-form.test.mjs
+      - name: Validate Firestore read-budget safeguards
+        run: node --test scripts/firestore-read-budget.test.mjs
       - name: Check trusted Admin setup script syntax
         run: node --check functions/scripts/set-admin-claim.mjs
       - name: Verify shared Firebase configuration
